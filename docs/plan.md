@@ -45,7 +45,7 @@ As of v0.0.1. The commands will be renamed in v0.1.0 (see below).
 | v0.1.0: better captions | Captions word by word, in a style, from the word times whisper.cpp gives. An agent can pick the moments itself (`moment add`). |
 | v0.1.0: setup help | `engine` and `model` list the outside programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. It also prints the command to download a missing model, and checks the model file against its checksum. |
 | Motion graphics | `animation create` renders a short animation from a template on your machine, with ffmpeg: a title card, a quote whose words appear as they were spoken, a name bar for the bottom of a video, an audiogram for audio-only recordings, a list that appears point by point, a counter. Formats mp4, webm, mov, gif, or one png frame to check the look. |
-| Clips ready to post | Your own caption styles, square and vertical clips with a centre crop, and a file with a title and hashtags for each clip. Posting clips to social networks is planned for kongkow, a separate Efolusi command line. |
+| Clips ready to post | Your own caption styles, square and vertical clips with a centre crop, and a file with a title and hashtags for each clip. Posting clips to social networks is the job of [kongkow](https://github.com/sgnd/kongkow), a separate command line. |
 | Agents over MCP | A local MCP server over the same commands. |
 | Your own templates | Make and edit templates, and put an animation at the start or end of each clip. |
 | Vertical video that follows the speaker | A 9:16 crop that tracks the face of the person speaking. |
