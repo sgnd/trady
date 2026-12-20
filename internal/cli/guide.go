@@ -22,8 +22,7 @@ var isAgent = out.IsAgent
 
 func cmdGuide(args []string) int {
 	if len(args) > 0 && args[0] == "install" {
-		pos, vals, ok := parse("guide install", args[1:], map[string]bool{"--project": false, "--dry-run": false})
-		_ = pos
+		_, vals, ok := parse("guide install", args[1:], map[string]bool{"--project": false, "--dry-run": false})
 		if !ok {
 			return out.ExitUsage
 		}

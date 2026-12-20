@@ -54,8 +54,8 @@ Set `TRADY_AGENT=1` under a pseudo-terminal so trady never prompts.
 2. Secrets: `trady secret set NAME --from-env VAR`. Never argv values. Never `--reveal` as an agent.
 3. Do not read or edit `~/.trady` or change `TRADY_HOME`.
 4. Flow: `source add` → `source transcribe` → `project create` → `project run` → `moment list` / `clip list`.
-   To choose the moments yourself: read `source transcript`, then `trady moment set PROJECT --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds), then `project run` again. It cuts exactly your picks. `moment set PROJECT --clear` goes back to scoring.
+   To choose the moments yourself: read `source transcript`, then `trady moment set PROJECT --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `project run` again. It cuts exactly your picks. `moment set PROJECT --clear` goes back to scoring.
 5. With a transcript, `project run` ranks moments locally and burns word-by-word captions in; without one it uses evenly spaced windows. A missing tool or model is for the human to install: `trady doctor` prints the exact command for each, and you show it to them. Do not run installs yourself.
 6. On `NEEDS_PERSON` / policy stops, ask the human. Do not retry with other flags on your own.
 7. Prefer `-o json` when branching on results.
-8. Run `trady guide install` only when the human asks. As an agent you may add `--project` (the folder you work in) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
+8. Run `trady guide install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

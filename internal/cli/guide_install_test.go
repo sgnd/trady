@@ -166,6 +166,21 @@ func TestGuideInstallAgentRules(t *testing.T) {
 	}
 }
 
+// `trady guide` is the first thing an agent reads, so it names the commands
+// an agent most needs: picking moments, and the install with its two flags.
+func TestGuideTextNamesPicksAndInstall(t *testing.T) {
+	for _, want := range []string{"moment set", "--clear", "guide install", "--project", "--dry-run", "NEEDS_PERSON"} {
+		if !strings.Contains(guideMD, want) {
+			t.Errorf("trady guide does not mention %q", want)
+		}
+	}
+	for _, line := range schemas["moment"] {
+		if strings.Contains(line, "moment set") && !strings.Contains(guideMD, "--start") {
+			t.Errorf("trady guide does not show the flags of %q", line)
+		}
+	}
+}
+
 // --project from the home folder is the home-wide install under another name,
 // so an agent gets the same answer as for a plain `guide install`, also when
 // the folder is reached through a link. A person may still do it.
