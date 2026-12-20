@@ -25,6 +25,13 @@ macOS:
 brew install ffmpeg whisper-cpp
 ```
 
+Homebrew's `ffmpeg` is built without libass, so it cannot burn captions into
+a clip. With it, `project run` still cuts every clip and saves its captions
+as an `.srt` file beside it. For burned-in captions trady needs an ffmpeg
+built with libass; the Homebrew formula `ffmpeg-full` is. trady uses the
+first `ffmpeg` on your `PATH`, and `trady doctor` says whether it can burn
+captions.
+
 Linux (Debian, Ubuntu): install `ffmpeg` with apt, then build whisper.cpp
 and put `whisper-cli` on your `PATH`:
 
@@ -52,9 +59,11 @@ trady looks for the model in this order:
 Download the base model (about 150 MB) into that folder:
 
 ```bash
-mkdir -p ~/.trady/models
-curl -fL -o ~/.trady/models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+curl -fL --create-dirs -o ~/.trady/models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 ```
+
+On Windows, `trady doctor` prints the same command with `curl.exe` and your
+own path filled in. It runs in cmd and in PowerShell.
 
 Larger models (`ggml-small.bin`, `ggml-medium.bin`) are more accurate and
 slower. Point `TRADY_WHISPER_MODEL` at one to use it.

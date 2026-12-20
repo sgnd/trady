@@ -50,9 +50,14 @@ installs anything itself:
 
 | System | ffmpeg | whisper-cli | Model |
 |---|---|---|---|
-| macOS | `brew install ffmpeg` | `brew install whisper-cpp` | `mkdir -p ~/.trady/models && curl -fL -o ~/.trady/models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin` |
+| macOS | `brew install ffmpeg` | `brew install whisper-cpp` | `curl -fL --create-dirs -o ~/.trady/models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin` |
 | Linux | `sudo apt install ffmpeg` | build whisper.cpp from its repository ([steps](docs/features/captions.md)) | the same `curl` as on macOS |
-| Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | `curl.exe -fL -o %USERPROFILE%\.trady\models\ggml-base.bin` and the same URL |
+| Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | `trady doctor` prints one `curl.exe -fL --create-dirs -o "<your path>\ggml-base.bin"` line with the same URL; it runs in cmd and in PowerShell |
+
+Burned-in captions need an ffmpeg built with libass. Homebrew's `ffmpeg` is
+not: with it, `project run` cuts each clip and saves its captions as an
+`.srt` beside it. The Homebrew formula `ffmpeg-full` is built with libass.
+`trady doctor` says which ffmpeg it found.
 
 Untested on Windows so far: trady is built for Windows but has not been run there.
 

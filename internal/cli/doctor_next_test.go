@@ -15,11 +15,11 @@ func TestNextStepsNameTheExactCommand(t *testing.T) {
 		tools []string
 	}{
 		{"everything there", "darwin", tools{FFmpeg: true, FFprobe: true, Whisper: true, Model: true}, nil, nil},
-		{"mac, nothing", "darwin", tools{}, []string{"brew install ffmpeg", "brew install whisper-cpp", "curl -fL -o " + model}, []string{"ffmpeg", "whisper-cli", "whisper model"}},
-		{"linux, only the model", "linux", tools{FFmpeg: true, FFprobe: true, Whisper: true}, []string{"mkdir -p /home/me/.trady/models && curl -fL -o " + model}, []string{"whisper model"}},
+		{"mac, nothing", "darwin", tools{}, []string{"brew install ffmpeg", "brew install whisper-cpp", "curl -fL --create-dirs -o " + model}, []string{"ffmpeg", "whisper-cli", "whisper model"}},
+		{"linux, only the model", "linux", tools{FFmpeg: true, FFprobe: true, Whisper: true}, []string{"curl -fL --create-dirs -o " + model + " " + modelURL}, []string{"whisper model"}},
 		{"linux, no whisper", "linux", tools{FFmpeg: true, FFprobe: true, Model: true}, []string{"cmake -B build"}, []string{"whisper-cli"}},
 		{"linux, no ffmpeg", "linux", tools{Whisper: true, Model: true}, []string{"sudo apt install ffmpeg"}, []string{"ffmpeg"}},
-		{"windows", "windows", tools{}, []string{"winget install Gyan.FFmpeg", "whisper-bin-x64.zip", "curl.exe -fL -o"}, []string{"ffmpeg", "whisper-cli", "whisper model"}},
+		{"windows", "windows", tools{}, []string{"winget install Gyan.FFmpeg", "whisper-bin-x64.zip", "curl.exe -fL --create-dirs -o"}, []string{"ffmpeg", "whisper-cli", "whisper model"}},
 		{"mac, ffmpeg without libass", "darwin", tools{FFmpeg: true, FFprobe: true, Whisper: true, Model: true, NoLibass: true}, []string{"ffmpeg -filters | grep ass"}, []string{"libass"}},
 		{"linux, ffmpeg without libass", "linux", tools{FFmpeg: true, FFprobe: true, Whisper: true, Model: true, NoLibass: true}, []string{"sudo apt install ffmpeg"}, []string{"libass"}},
 		{"ffprobe missing means ffmpeg install", "darwin", tools{FFmpeg: true, Whisper: true, Model: true}, []string{"brew install ffmpeg"}, []string{"ffprobe"}},
@@ -34,6 +34,25 @@ func TestNextStepsNameTheExactCommand(t *testing.T) {
 			if !strings.Contains(s.Command, c.wants[i]) || s.Tool != c.tools[i] {
 				t.Errorf("%s: step %d = %+v, want tool %q and command with %q", c.name, i, s, c.tools[i], c.wants[i])
 			}
+		}
+	}
+}
+
+// On a fresh machine the models folder does not exist, so the download
+// command makes it itself (curl --create-dirs) and needs no mkdir, which cmd
+// and PowerShell spell differently. The Windows command is one line that cmd
+// and PowerShell both run: curl.exe, not the PowerShell alias, and a quoted
+// path.
+func TestModelHintCreatesItsFolder(t *testing.T) {
+	cases := []struct{ goos, path, want string }{
+		{"darwin", "/Users/me/.trady/models/ggml-base.bin", "curl -fL --create-dirs -o /Users/me/.trady/models/ggml-base.bin " + modelURL},
+		{"linux", "/home/me/my files/.trady/models/ggml-base.bin", `curl -fL --create-dirs -o "/home/me/my files/.trady/models/ggml-base.bin" ` + modelURL},
+		{"windows", `C:\Users\me\.trady\models\ggml-base.bin`, `curl.exe -fL --create-dirs -o "C:\Users\me\.trady\models\ggml-base.bin" ` + modelURL},
+	}
+	for _, c := range cases {
+		steps := nextSteps(c.goos, c.path, tools{FFmpeg: true, FFprobe: true, Whisper: true})
+		if len(steps) != 1 || steps[0].Command != c.want {
+			t.Errorf("%s: %+v, want the one command %q", c.goos, steps, c.want)
 		}
 	}
 }
@@ -61,22 +80,7 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
-// The model folder comes from the model path whatever the path's separators,
-// so a Linux path stays a Linux path when the test runs on Windows.
-func TestModelFolderKeepsTheSeparators(t *testing.T) {
-	cases := map[string]string{
-		"/home/me/.trady/models/ggml-base.bin":    "/home/me/.trady/models",
-		`C:\Users\me\.trady\models\ggml-base.bin`: `C:\Users\me\.trady\models`,
-		"ggml-base.bin": ".",
-	}
-	for in, want := range cases {
-		if got := modelDir(in); got != want {
-			t.Errorf("modelDir(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-// TR-b: doctor names what a missing ass filter means.
+// doctor names what a missing ass filter means.
 func TestDoctorWarnsWithoutLibass(t *testing.T) {
 	w := libassWarning(tools{FFmpeg: true, NoLibass: true})
 	if !strings.Contains(w, ".srt") || !strings.Contains(w, "not burned") {
