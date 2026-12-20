@@ -15,9 +15,11 @@ var Version = "dev"
 
 // Execute runs trady with os.Args[1:] and returns the process exit code.
 func Execute() int {
-	args := os.Args[1:]
-	args, format := out.ParseOutputFlag(args)
+	args, format, ferr := out.ParseOutputFlag(os.Args[1:])
 	out.P.Version = Version
+	if ferr != nil {
+		return out.P.Fail(ferr)
+	}
 	out.P.Format = format
 
 	if len(args) == 0 {
