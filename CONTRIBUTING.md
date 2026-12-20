@@ -40,7 +40,9 @@ make test     # unit tests
 ## Changelog
 
 A change people notice gets a line under `[Unreleased]` in
-[CHANGELOG.md](CHANGELOG.md), in the same pull request.
+[CHANGELOG.md](CHANGELOG.md), in the same pull request. Cutting a release
+renames that heading to `## vX.Y.Z - YYYY-MM-DD`; `release.yml` writes the
+release notes from the section with that heading and fails without it.
 
 ## Merging outside pull requests
 

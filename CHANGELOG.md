@@ -8,7 +8,7 @@ Below 1.0.0, a patch release (`0.0.x`) has only fixes, tests and docs, and
 a minor release (`0.x.0`) adds a feature or changes existing use. Many
 changes go into one release; not every merge gets a tag.
 
-## v0.1.0 - 2026-11-22
+## [Unreleased]
 
 ### Added
 
