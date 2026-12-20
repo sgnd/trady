@@ -98,6 +98,19 @@ func momentSet(args []string) int {
 	if err := media.ValidatePick(start, end, src.DurationSec); err != nil {
 		return out.P.Fail(out.Usage("moment set: %v", err))
 	}
+	existing, err := inventory.ListMoments(ctx, p.ID)
+	if err != nil {
+		return out.P.Fail(mapErr(err))
+	}
+	var picked []inventory.Moment
+	for _, m := range existing {
+		if m.Picked {
+			picked = append(picked, m)
+		}
+	}
+	if err := media.ValidatePickAmong(start, end, picked); err != nil {
+		return out.P.Fail(out.Usage("moment set: %v", err))
+	}
 	m, err := inventory.AddMoment(ctx, inventory.Moment{ProjectID: p.ID, Title: title, Category: "picked", Score: 100, StartSec: start, EndSec: end, Picked: true})
 	if err != nil {
 		return out.P.Fail(mapErr(err))

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
 )
 
@@ -93,6 +95,53 @@ func TestMomentSetRefusesBadInput(t *testing.T) {
 		if code != c.exit || e["code"] != c.code {
 			t.Errorf("%s: exit %d, error %v", c.name, code, e)
 		}
+	}
+}
+
+func TestMomentSetRefusesOverlapAndTooMany(t *testing.T) {
+	ctx, p, _ := projectWithSource(t, 3000)
+	set := func(start, end string) (int, string) {
+		code, env := trady(t, cmdMoment, "moment", "set", "ep1-cuts", "--start", start, "--end", end)
+		e, _ := env["error"].(map[string]any)
+		c, _ := e["code"].(string)
+		return code, c
+	}
+	if code, _ := set("100", "130"); code != 0 {
+		t.Fatalf("first pick: exit %d", code)
+	}
+	for name, w := range map[string][2]string{
+		"the same window": {"100", "130"},
+		"inside":          {"105", "125"},
+		"overlapping":     {"120", "150"},
+	} {
+		if code, c := set(w[0], w[1]); code != out.ExitUsage || c != "USAGE" {
+			t.Errorf("%s: exit %d, code %q, want exit %d USAGE", name, code, c, out.ExitUsage)
+		}
+	}
+	if code, _ := set("130", "160"); code != 0 {
+		t.Errorf("a window that only touches the first: exit %d", code)
+	}
+	if ms, _ := inventory.ListMoments(ctx, p.ID); len(ms) != 2 {
+		t.Fatalf("%d picks stored, want 2", len(ms))
+	}
+
+	for i := 2; i < media.MaxMoments; i++ {
+		start := 200 + 100*i
+		if code, _ := set(strconv.Itoa(start), strconv.Itoa(start+30)); code != 0 {
+			t.Fatalf("pick %d: exit %d", i+1, code)
+		}
+	}
+	if code, c := set("2000", "2030"); code != out.ExitUsage || c != "USAGE" {
+		t.Errorf("pick %d: exit %d, code %q, want exit %d USAGE", media.MaxMoments+1, code, c, out.ExitUsage)
+	}
+	if ms, _ := inventory.ListMoments(ctx, p.ID); len(ms) != media.MaxMoments {
+		t.Errorf("%d picks stored, want %d", len(ms), media.MaxMoments)
+	}
+	if code, _ := trady(t, cmdMoment, "moment", "set", "ep1-cuts", "--clear"); code != 0 {
+		t.Fatalf("clear: exit %d", code)
+	}
+	if code, _ := set("100", "130"); code != 0 {
+		t.Errorf("after --clear: exit %d", code)
 	}
 }
 

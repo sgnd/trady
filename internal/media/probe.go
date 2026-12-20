@@ -158,8 +158,8 @@ func SuggestMoments(projectID string, durationSec float64) []inventory.Moment {
 	if n < 1 {
 		n = 1
 	}
-	if n > 8 {
-		n = 8
+	if n > MaxMoments {
+		n = MaxMoments
 	}
 	cats := []string{"story", "quotable", "informational", "hot take"}
 	for i := 0; i < n; i++ {

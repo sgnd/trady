@@ -164,7 +164,10 @@ func clamp(v, lo, hi int) int {
 	return max(lo, min(v, hi))
 }
 
+// MaxMoments is the most moments one run cuts, scored or picked.
+const MaxMoments = 8
+
 // MomentCount is how many moments to look for in a source of this length.
 func MomentCount(durationSec float64) int {
-	return clamp(int(durationSec/120), 1, 8)
+	return clamp(int(durationSec/120), 1, MaxMoments)
 }
