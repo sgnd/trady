@@ -25,10 +25,16 @@ const (
 	KeyFile     = "store.key"
 )
 
+// Version is the format of the records in store.db that this trady reads
+// and writes. It is kept in the store's meta as "version"; a store without
+// one was written before trady kept it, and is version 1.
+const Version = 1
+
 var (
-	ErrNoStore = errors.New("store: no store yet")
-	ErrLocked  = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
-	ErrKey     = errors.New("store: key problem")
+	ErrNoStore    = errors.New("store: no store yet")
+	ErrNewerStore = errors.New("store: made by a newer trady")
+	ErrLocked     = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
+	ErrKey        = errors.New("store: key problem")
 )
 
 // Path joins name under the home directory.
@@ -63,6 +69,7 @@ func Open(ctx context.Context, create bool) (*sealdb.DB, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
+		newMeta["version"] = strconv.Itoa(Version)
 		key, err := sealrow.NewKey(master)
 		if err != nil {
 			return nil, "", err
@@ -88,6 +95,9 @@ func Open(ctx context.Context, create bool) (*sealdb.DB, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if err := checkVersion(meta); err != nil {
+		return nil, meta["key_mode"], err
+	}
 	master, err := ResolveMaster(meta)
 	if err != nil {
 		return nil, "", err
@@ -101,6 +111,32 @@ func Open(ctx context.Context, create bool) (*sealdb.DB, string, error) {
 		return nil, meta["key_mode"], err
 	}
 	return db, meta["key_mode"], nil
+}
+
+// StoredVersion is the version a store's meta says it has.
+func StoredVersion(meta map[string]string) (int, error) {
+	v, ok := meta["version"]
+	if !ok || v == "" {
+		return 1, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("store: version %q is not a version trady wrote", v)
+	}
+	return n, nil
+}
+
+// checkVersion refuses a store that a newer trady wrote, so this one never
+// reads or rewrites records it does not know.
+func checkVersion(meta map[string]string) error {
+	v, err := StoredVersion(meta)
+	if err != nil {
+		return err
+	}
+	if v > Version {
+		return fmt.Errorf("%w: its version is %d, this trady knows %d", ErrNewerStore, v, Version)
+	}
+	return nil
 }
 
 // ResolveMaster returns the 32-byte store master from meta + env/keychain/keyfile.
