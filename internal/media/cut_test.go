@@ -11,11 +11,14 @@ import (
 
 // fakeFFmpeg puts an ffmpeg on PATH that writes down its arguments and the
 // captions file it was given, so Cut can be checked without a real ffmpeg.
+// The cached answer of CanBurnCaptions belongs to the ffmpeg that gave it, so
+// it is forgotten before and after.
 func fakeFFmpeg(t *testing.T) (record string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script stand-in")
 	}
+	freshFilters(t)
 	bin := t.TempDir()
 	record = filepath.Join(t.TempDir(), "record")
 	script := "#!/bin/sh\n" +
@@ -73,13 +76,11 @@ func TestCutWithoutCaptionsHasNoFilter(t *testing.T) {
 	}
 }
 
-// TR-b: an ffmpeg without the ass filter (no libass) still cuts the clip,
-// without burned captions, and writes the captions as an .srt beside it.
+// An ffmpeg without the ass filter (no libass) still cuts the clip, without
+// burned captions, and writes the captions as an .srt beside it.
 func TestCutWithoutAssFilterWritesSRT(t *testing.T) {
 	rec := fakeFFmpeg(t)
 	t.Setenv("FAKE_NO_ASS", "1")
-	resetFilters()
-	t.Cleanup(resetFilters)
 	out := filepath.Join(t.TempDir(), "clip.mp4")
 	srt := "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
 	burned, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: srt, ASS: "[Script Info]\n"})
@@ -100,8 +101,6 @@ func TestCutWithoutAssFilterWritesSRT(t *testing.T) {
 
 func TestCanBurnCaptions(t *testing.T) {
 	fakeFFmpeg(t)
-	resetFilters()
-	t.Cleanup(resetFilters)
 	if !CanBurnCaptions(context.Background()) {
 		t.Error("ffmpeg with the ass filter: want true")
 	}
@@ -109,5 +108,19 @@ func TestCanBurnCaptions(t *testing.T) {
 	resetFilters()
 	if CanBurnCaptions(context.Background()) {
 		t.Error("ffmpeg without the ass filter: want false")
+	}
+}
+
+// A probe that was cancelled says nothing about ffmpeg, so its "no" is not
+// kept: the next call with a live context asks again.
+func TestCanBurnCaptionsDoesNotKeepACancelledProbe(t *testing.T) {
+	fakeFFmpeg(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if CanBurnCaptions(ctx) {
+		t.Error("a cancelled probe answered true")
+	}
+	if !CanBurnCaptions(context.Background()) {
+		t.Error("ffmpeg with the ass filter: want true after a cancelled probe")
 	}
 }

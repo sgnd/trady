@@ -198,7 +198,8 @@ var (
 )
 
 // CanBurnCaptions reports whether ffmpeg has the ass and subtitles filters
-// (libass). The answer is kept for the life of the process.
+// (libass). The answer is kept for the life of the process, except one from a
+// probe that ctx cancelled: that says nothing about ffmpeg.
 func CanBurnCaptions(ctx context.Context) bool {
 	filtersMu.Lock()
 	defer filtersMu.Unlock()
@@ -208,6 +209,9 @@ func CanBurnCaptions(ctx context.Context) bool {
 	ok := false
 	if ffmpeg, _ := LookPath(); ffmpeg != "" {
 		b, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters").Output() // #nosec G204 -- ffmpeg from PATH, fixed arguments
+		if ctx.Err() != nil {
+			return false
+		}
 		if err == nil {
 			ok = hasFilter(string(b), "ass") && hasFilter(string(b), "subtitles")
 		}

@@ -60,6 +60,7 @@ func TestCutWithCaptions(t *testing.T) {
 		}
 		t.Skip("ffmpeg not installed")
 	}
+	freshFilters(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "sample with space.mp4")
 	gen := exec.Command(ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=6",
@@ -101,6 +102,7 @@ func TestCutWithWordCaptions(t *testing.T) {
 		}
 		t.Skip("ffmpeg not installed")
 	}
+	freshFilters(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "sample.mp4")
 	gen := exec.Command(ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=6",
