@@ -31,4 +31,7 @@ ranking, not an AI judge. Without a transcript it falls back to evenly
 spaced placeholders. The `selection` field in the result says which.
 
 Each run replaces the moments and clips of the last run. Clips are cut with
-ffmpeg when installed. With whisper.cpp and a model, captions are burned in. Full transcript + LLM scoring is not claimed as production-ready.
+ffmpeg. `project run` exits 0 only when every clip exists. Without ffmpeg it
+keeps the moments, marks each clip `skipped` and fails with `TOOL_MISSING`
+(exit 6); install ffmpeg and run it again. If ffmpeg is there but a cut fails,
+it fails with `RENDER_FAILED` (exit 1). With whisper.cpp and a model, captions are burned in. Full transcript + LLM scoring is not claimed as production-ready.

@@ -125,8 +125,14 @@ func TestEndToEnd(t *testing.T) {
 	r.fail("CONFLICT", 8, "project", "create", "ep1", "--name", "cuts")
 	r.fail("NOT_FOUND", 3, "project", "create", "nope", "--name", "x")
 
-	// the file is not a video, so no clip renders: the job fails and says so
-	r.fail("RENDER_FAILED", 1, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
+	// the file is not a video, so no clip renders: the job fails and says so.
+	// With ffmpeg the cut fails (RENDER_FAILED); without it nothing is tried
+	// (TOOL_MISSING). Either way the run exits non-zero.
+	noClipCode, noClipExit := "RENDER_FAILED", 1
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		noClipCode, noClipExit = "TOOL_MISSING", 6
+	}
+	r.fail(noClipCode, noClipExit, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
 	if e := r.ok("job", "list"); !bytes.Contains(e.Data, []byte(`"status":"failed"`)) || !bytes.Contains(e.Data, []byte("0 of ")) {
 		t.Fatalf("job list after a run with no clip: %s", e.Data)
 	}
@@ -141,7 +147,7 @@ func TestEndToEnd(t *testing.T) {
 
 	// running again replaces the moments instead of adding more
 	before := count(t, r.ok("moment", "list", "cuts"))
-	r.fail("RENDER_FAILED", 1, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
+	r.fail(noClipCode, noClipExit, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
 	if after := count(t, r.ok("moment", "list", "cuts")); after != before {
 		t.Fatalf("second run: %d moments, want %d", after, before)
 	}

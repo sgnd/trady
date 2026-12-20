@@ -191,7 +191,7 @@ func projectRun(ctx context.Context, args []string) int {
 	job.FinishedAt = &now
 	job.Message = fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
-	case rendered == len(moments) || ffmpeg == "": // no ffmpeg: moments kept, clips skipped on purpose
+	case rendered == len(moments):
 		job.Status, p.Status, p.Error = "done", "done", ""
 	case rendered == 0:
 		job.Status, p.Status, p.Error = "failed", "failed", job.Message
@@ -200,7 +200,12 @@ func projectRun(ctx context.Context, args []string) int {
 	}
 	_ = inventory.SaveJob(ctx, job)
 	_ = inventory.SaveProject(ctx, p)
-	if rendered < len(moments) && ffmpeg != "" {
+	if rendered < len(moments) {
+		if ffmpeg == "" { // the moments are kept; only the clips are missing
+			return out.P.Fail(out.Errf(out.ExitPolicy, "TOOL_MISSING",
+				"install ffmpeg, then run `trady project run "+p.Name+"` again; `trady doctor` shows the command",
+				"%s: ffmpeg was not found, so no clip was cut", job.Message))
+		}
 		return out.P.Fail(out.Errf(out.ExitError, "RENDER_FAILED", "see `trady clip list "+p.Name+"` for why each clip failed",
 			"%s", job.Message))
 	}

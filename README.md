@@ -43,7 +43,8 @@ trady doctor
 ```
 
 Clips need `ffmpeg` (it brings `ffprobe`), and captions need `whisper-cli`
-and a model. Without them moments still save, and clips stay `skipped`.
+and a model. Without ffmpeg, `project run` keeps the moments, marks each clip
+`skipped` and fails with `TOOL_MISSING` (exit 6), because no clip was made.
 `trady doctor` prints the exact command for each missing tool. trady never
 installs anything itself:
 

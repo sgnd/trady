@@ -18,6 +18,10 @@ changes go into one release; not every merge gets a tag.
 - `guide install` now teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
 
+### Fixed
+
+- `project run` without ffmpeg no longer exits 0 with no clip. It keeps the moments, marks each clip `skipped`, sets the job and project to `failed`, and fails with `TOOL_MISSING` (exit 6).
+
 ### Changed
 
 - `guide install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
