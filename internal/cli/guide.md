@@ -24,6 +24,10 @@ trady clip list ep1-cuts
 
 With a transcript, `project run` ranks moments with local rules and burns captions in. Without one it uses evenly spaced windows and no captions; the `selection` and `captions` fields say which. `trady doctor` shows which tools are installed.
 
+To choose the moments yourself, read `trady source transcript ep1`, then run `trady moment set ep1-cuts --start 30 --end 62 --title "Why the plan failed"` for each pick and `trady project run` again. A pick is 5 to 180 seconds long, picks may not overlap, and there are at most 8. `project run` cuts exactly your picks. `trady moment set ep1-cuts --clear` goes back to scoring.
+
+`trady guide install` writes the trady skill for Claude Code, Codex, Cursor and Gemini CLI. A person runs it. An agent may run `trady guide install --dry-run` to see what it would write, or `trady guide install --project` from the project folder it works in. From the home folder `--project` is the home-wide install, and it stops with `NEEDS_PERSON`.
+
 trady makes no network calls and downloads nothing. If a tool or model is missing, tell the human; do not install it yourself.
 
 ## Safety

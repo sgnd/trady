@@ -1,0 +1,68 @@
+package media
+
+import (
+	"testing"
+
+	"github.com/sgnd/trady/internal/inventory"
+)
+
+func TestValidatePick(t *testing.T) {
+	cases := []struct {
+		name               string
+		start, end, source float64
+		ok                 bool
+	}{
+		{"normal", 10, 40, 600, true},
+		{"from the start", 0, 30, 600, true},
+		{"unknown source length", 10, 40, 0, true},
+		{"until the very end", 570, 600, 600, true},
+		{"too short", 10, 12, 600, false},
+		{"too long", 0, 200, 600, false},
+		{"backwards", 40, 10, 600, false},
+		{"negative start", -5, 20, 600, false},
+		{"past the end", 590, 620, 600, false},
+		{"not a number", 0, nan(), 600, false},
+	}
+	for _, c := range cases {
+		err := ValidatePick(c.start, c.end, c.source)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: ValidatePick(%v, %v, %v) = %v, want ok=%v", c.name, c.start, c.end, c.source, err, c.ok)
+		}
+	}
+}
+
+func TestValidatePickAmong(t *testing.T) {
+	picked := []inventory.Moment{{StartSec: 100, EndSec: 130}}
+	cases := []struct {
+		name       string
+		start, end float64
+		ok         bool
+	}{
+		{"apart", 10, 40, true},
+		{"touches the end of a pick", 70, 100, true},
+		{"touches the start of a pick", 130, 160, true},
+		{"same window", 100, 130, false},
+		{"inside a pick", 105, 120, false},
+		{"around a pick", 90, 140, false},
+		{"overlaps the start", 80, 110, false},
+		{"overlaps the end", 120, 150, false},
+	}
+	for _, c := range cases {
+		if err := ValidatePickAmong(c.start, c.end, picked); (err == nil) != c.ok {
+			t.Errorf("%s: ValidatePickAmong(%v, %v) = %v, want ok=%v", c.name, c.start, c.end, err, c.ok)
+		}
+	}
+
+	var full []inventory.Moment
+	for i := range MaxMoments {
+		full = append(full, inventory.Moment{StartSec: float64(i * 100), EndSec: float64(i*100 + 30)})
+	}
+	if err := ValidatePickAmong(5000, 5030, full[:MaxMoments-1]); err != nil {
+		t.Errorf("pick number %d: %v", MaxMoments, err)
+	}
+	if err := ValidatePickAmong(5000, 5030, full); err == nil {
+		t.Errorf("pick number %d was accepted", MaxMoments+1)
+	}
+}
+
+func nan() float64 { var z float64; return z / z }
