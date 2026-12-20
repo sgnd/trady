@@ -63,8 +63,9 @@ func cleanWord(s string) string {
 const wordsPerLine = 4
 
 // ASS builds word-by-word captions for the window [start,end) of the source
-// as an Advanced SubStation file: each line shows up to four words, and every
-// word fills with colour while it is spoken. Times start at 0, the start of
+// as an Advanced SubStation file: each line shows up to four words, ends at a
+// sentence end or a pause of more than wordPause, and every word fills with
+// colour while it is spoken. Times start at 0, the start of
 // the clip. width and height are the video's size (0 when unknown).
 // It returns "" when no word with a time falls in the window, so the caller
 // can use SRT instead.
@@ -98,7 +99,7 @@ func ASS(segs []inventory.Segment, start, end float64, width, height int) string
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	for i := 0; i < len(words); {
 		j := i + 1
-		for j < len(words) && j-i < wordsPerLine && !sentenceEnd(words[j-1].Text) {
+		for j < len(words) && j-i < wordsPerLine && !sentenceEnd(words[j-1].Text) && words[j].StartSec-words[j-1].EndSec <= wordPause {
 			j++
 		}
 		line := words[i:j]

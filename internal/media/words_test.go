@@ -43,6 +43,35 @@ func TestParseWhisperWordsGroupsIntoSentences(t *testing.T) {
 	}
 }
 
+// A line must not stay on screen through a long silence: two words, a gap
+// longer than wordPause, two words are two lines, and the first ends with its
+// own last word.
+func TestASSBreaksTheLineAtALongPause(t *testing.T) {
+	segs := []inventory.Segment{{StartSec: 0, EndSec: 6, Text: "one two three four", Words: []inventory.Word{
+		{Text: "one", StartSec: 0, EndSec: 0.5}, {Text: "two", StartSec: 0.5, EndSec: 1},
+		{Text: "three", StartSec: 5, EndSec: 5.5}, {Text: "four", StartSec: 5.5, EndSec: 6}}}}
+	var lines []string
+	for _, l := range strings.Split(ASS(segs, 0, 6, 1080, 1920), "\n") {
+		if strings.HasPrefix(l, "Dialogue:") {
+			lines = append(lines, l)
+		}
+	}
+	want := []string{
+		"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\kf50}one {\\kf50}two",
+		"Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\kf50}three {\\kf50}four",
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+
+	// a pause of exactly wordPause does not break the line
+	short := []inventory.Segment{{Words: []inventory.Word{
+		{Text: "one", StartSec: 0, EndSec: 0.5}, {Text: "two", StartSec: 1.5, EndSec: 2}}}}
+	if n := strings.Count(ASS(short, 0, 3, 1080, 1920), "Dialogue:"); n != 1 {
+		t.Errorf("a pause of %v s made %d lines, want 1", wordPause, n)
+	}
+}
+
 func TestParseWhisperSegmentsHaveNoWords(t *testing.T) {
 	segs, err := ParseWhisperJSON([]byte(`{"transcription":[{"offsets":{"from":0,"to":2500},"text":" Hello there."}]}`))
 	if err != nil || len(segs) != 1 || len(segs[0].Words) != 0 {
