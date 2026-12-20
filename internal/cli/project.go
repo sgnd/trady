@@ -164,10 +164,11 @@ func projectRun(ctx context.Context, args []string) int {
 			c.Path = ""
 		} else {
 			pctx, cancel := media.WithTimeout(ctx)
-			burned, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, clipPath, media.Captions{
+			caps := media.Captions{
 				ASS: media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height),
 				SRT: media.SRT(segs, m.StartSec, m.EndSec),
-			})
+			}
+			burned, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, clipPath, caps)
 			cancel()
 			if err != nil {
 				c.Status = "failed"
@@ -176,9 +177,9 @@ func projectRun(ctx context.Context, args []string) int {
 				c.Status = "rendered"
 				c.Path = clipPath
 				rendered++
-				if len(segs) > 0 && !burned {
-					c.Note = "captions not burned in (this ffmpeg has no libass); saved as " + strings.TrimSuffix(clipPath, ".mp4") + ".srt"
-					captionNote = "saved as an .srt beside each clip: this ffmpeg has no ass filter (libass), so captions are not burned in; see `trady doctor`"
+				if note := noLibassNote(caps, burned, clipPath); note != "" {
+					c.Note = note
+					captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
 				}
 			}
 		}
@@ -220,6 +221,20 @@ func projectRun(ctx context.Context, args []string) int {
 		"selection": selection,
 	})
 	return 0
+}
+
+// noLibassNote is the note of a clip that had caption text but was cut without
+// burned captions. A clip with no caption text (a window with no speech) gets
+// none, and the .srt is named only when Cut wrote one.
+func noLibassNote(caps media.Captions, burned bool, clipPath string) string {
+	if burned || (caps.ASS == "" && caps.SRT == "") {
+		return ""
+	}
+	note := "captions not burned in (this ffmpeg has no libass)"
+	if caps.SRT != "" {
+		note += "; saved as " + strings.TrimSuffix(clipPath, ".mp4") + ".srt"
+	}
+	return note
 }
 
 // captionsFor returns the source's transcript, making it first when
