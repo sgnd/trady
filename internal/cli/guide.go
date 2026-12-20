@@ -79,12 +79,20 @@ func guideInstall(project, dry bool) int {
 	if isAgent() && !dry && !project {
 		return out.P.Fail(out.NeedsPerson("guide install"))
 	}
-	base, err := os.UserHomeDir()
+	home, homeErr := os.UserHomeDir()
+	base, err := home, homeErr
 	if project {
 		base, err = os.Getwd()
 	}
 	if err != nil {
 		return out.P.Fail(out.Errf(out.ExitError, "NO_FOLDER", "set HOME, or run it from the project folder", "cannot find the folder to install into: %v", err))
+	}
+	// --project from the home folder is the home-wide install
+	if isAgent() && !dry && project && homeErr == nil {
+		same, err := sameFolder(base, home)
+		if err != nil || same {
+			return out.P.Fail(out.NeedsPerson("guide install in the home folder"))
+		}
 	}
 	var paths []string
 	for _, d := range skillDirs {
@@ -105,6 +113,26 @@ func guideInstall(project, dry bool) int {
 	}
 	out.P.Print(res)
 	return 0
+}
+
+// sameFolder says whether a and b are the same folder once links are resolved.
+// A folder that does not exist is not the same as one that does; any other
+// failure is an error, so the caller can refuse.
+func sameFolder(a, b string) (bool, error) {
+	var infos [2]os.FileInfo
+	for i, p := range []string{a, b} {
+		r, err := filepath.EvalSymlinks(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if infos[i], err = os.Stat(r); err != nil {
+			return false, err
+		}
+	}
+	return os.SameFile(infos[0], infos[1]), nil
 }
 
 // installSkill writes the skill to path. A different old copy is kept as a

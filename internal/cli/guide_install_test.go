@@ -166,6 +166,43 @@ func TestGuideInstallAgentRules(t *testing.T) {
 	}
 }
 
+// --project from the home folder is the home-wide install under another name,
+// so an agent gets the same answer as for a plain `guide install`, also when
+// the folder is reached through a link. A person may still do it.
+func TestGuideInstallAgentProjectInHomeNeedsPerson(t *testing.T) {
+	home := fakeHome(t)
+	viaLink := filepath.Join(t.TempDir(), "home-link")
+	linked := os.Symlink(home, viaLink) == nil
+
+	cases := []struct {
+		name string
+		dir  string
+	}{{"the home folder itself", home}}
+	if linked {
+		cases = append(cases, struct{ name, dir string }{"a link to the home folder", viaLink})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(c.dir)
+			code, env := runGuide(t, true, "install", "--project")
+			if e, _ := env["error"].(map[string]any); code != out.ExitPolicy || e["code"] != "NEEDS_PERSON" {
+				t.Fatalf("agent --project in the home folder: exit %d, error %v", code, e)
+			}
+			if entries, _ := os.ReadDir(home); len(entries) != 0 {
+				t.Errorf("an agent's --project install wrote %d entries into the home folder", len(entries))
+			}
+			if code, env := runGuide(t, true, "install", "--project", "--dry-run"); code != 0 || installActions(env) != "created,created" {
+				t.Errorf("agent dry run in the home folder: exit %d, %s", code, installActions(env))
+			}
+		})
+	}
+
+	t.Chdir(home)
+	if code, env := runGuide(t, false, "install", "--project"); code != 0 || installActions(env) != "created,created" {
+		t.Errorf("person's --project in the home folder: exit %d, %s", code, installActions(env))
+	}
+}
+
 // The skill comes from the binary: a file in the current folder must not end
 // up in the installed skill.
 func TestInstalledSkillIgnoresCurrentFolder(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/media"
@@ -83,6 +84,9 @@ func momentSet(args []string) int {
 	if len([]rune(title)) > maxPickTitle {
 		return out.P.Fail(out.Usage("moment set: --title is at most %d characters", maxPickTitle))
 	}
+	if strings.ContainsFunc(title, unicode.IsControl) {
+		return out.P.Fail(out.Usage("moment set: --title must be plain text, without control characters or line breaks"))
+	}
 	p, err := inventory.GetProject(ctx, pos[0])
 	if err != nil {
 		return out.P.Fail(mapErr(err))
@@ -118,7 +122,7 @@ func (d momentListData) Text() string {
 		if len(id) > 8 {
 			id = id[:8]
 		}
-		fmt.Fprintf(&b, "%-8d %-12s %5.0f %7.0f %7s %s\n", m.Score, m.Category, m.StartSec, m.EndSec, id, m.Title)
+		fmt.Fprintf(&b, "%-8d %-12s %5.0f %7.0f %7s %s\n", m.Score, m.Category, m.StartSec, m.EndSec, id, out.SafeText(m.Title))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -92,6 +93,51 @@ func TestMomentSetRefusesBadInput(t *testing.T) {
 		if code != c.exit || e["code"] != c.code {
 			t.Errorf("%s: exit %d, error %v", c.name, code, e)
 		}
+	}
+}
+
+func TestMomentSetRefusesControlCharactersInTitle(t *testing.T) {
+	ctx, p, _ := projectWithSource(t, 600)
+	for name, title := range map[string]string{
+		"escape":          "a\x1b[2Jb",
+		"bell":            "a\x07b",
+		"newline inside":  "a\nb",
+		"tab inside":      "a\tb",
+		"delete":          "a\x7fb",
+		"C1 control code": "a\u009bb",
+	} {
+		code, env := trady(t, cmdMoment, "moment", "set", "ep1-cuts", "--start", "30", "--end", "60", "--title", title)
+		if e, _ := env["error"].(map[string]any); code != out.ExitUsage || e["code"] != "USAGE" {
+			t.Errorf("%s: exit %d, error %v", name, code, e)
+		}
+	}
+	if ms, _ := inventory.ListMoments(ctx, p.ID); len(ms) != 0 {
+		t.Errorf("a refused title was stored: %+v", ms)
+	}
+	if code, _ := trady(t, cmdMoment, "moment", "set", "ep1-cuts", "--start", "30", "--end", "60", "--title", "Ünïcode, fine"); code != 0 {
+		t.Errorf("a plain title with accents was refused: exit %d", code)
+	}
+}
+
+func TestMomentListTextShowsStoredTitlesSafely(t *testing.T) {
+	ctx, p, _ := projectWithSource(t, 600)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{ProjectID: p.ID, Title: "x\x1b[31mred\x07", Category: "picked", StartSec: 30, EndSec: 60, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	old := out.P
+	var buf bytes.Buffer
+	out.P = &out.Printer{Out: &buf, Err: &bytes.Buffer{}, Format: "text"}
+	out.P.Reset("moment")
+	t.Cleanup(func() { out.P = old })
+	if code := cmdMoment([]string{"list", "ep1-cuts"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	got := buf.String()
+	if strings.ContainsAny(got, "\x1b\x07") {
+		t.Errorf("control characters reached the terminal text: %q", got)
+	}
+	if !strings.Contains(got, `x\e[31mred\x07`) {
+		t.Errorf("the title is not shown as visible text: %q", got)
 	}
 }
 
