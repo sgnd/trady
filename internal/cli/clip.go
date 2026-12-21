@@ -258,7 +258,8 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		return failed(storeErr(err))
 	}
 	made := madeBy(last)
-	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode)), made, flags["--overwrite"] == "true", src.Name); e != nil {
+	overwrite := flags["--overwrite"] == "true"
+	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode)), made, overwrite, src.Name); e != nil {
 		return failed(e)
 	}
 	// the records go to the store also after a stop: they name the files
@@ -288,7 +289,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			}
 		}
 		pctx, cancel := media.WithTimeout(ctx)
-		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, caps)
+		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, caps, overwrite && made[path])
 		cancel()
 		if err != nil {
 			cl.Status = "failed"
