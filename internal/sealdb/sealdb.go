@@ -85,10 +85,12 @@ func Open(ctx context.Context, path string, key *sealrow.Key) (*DB, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		d.fs = &fileStore{Format: Format, Meta: map[string]string{"format": strconv.Itoa(Format)}}
+		// ErrNotSynced counts as written, as in Update: the file holds the
+		// key check, and the next write syncs the folder again.
 		if err := d.Update(ctx, func(tx *Tx) error {
 			_, err := tx.Put(keycheckType, keycheckID, []byte("trady"))
 			return err
-		}); err != nil {
+		}); err != nil && !errors.Is(err, ErrNotSynced) {
 			return nil, err
 		}
 		_ = os.Chmod(path, 0o600)

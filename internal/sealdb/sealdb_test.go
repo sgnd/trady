@@ -399,3 +399,36 @@ func TestFailedFolderSyncKeepsTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The first write of a new store holds the key check. When only the folder
+// sync of that write fails, Open returns the store, as Update keeps such a
+// write, and the file opens again with its key check.
+func TestFailedFolderSyncOnTheFirstWriteOpens(t *testing.T) {
+	_, key := testKey(t)
+	path := filepath.Join(t.TempDir(), "store.db")
+	ctx := context.Background()
+	real := syncDir
+	syncDir = func(string) error { return errors.New("no sync") }
+	t.Cleanup(func() { syncDir = real })
+	db, err := Open(ctx, path, key)
+	if err != nil {
+		t.Fatalf("Open with a failed folder sync: %v", err)
+	}
+	syncDir = real
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.SetMeta("note", "x") }); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, path, key)
+	if err != nil {
+		t.Fatalf("the store after the first write: %v", err)
+	}
+	err = db.View(ctx, func(tx *Tx) error {
+		if _, err := tx.Get(keycheckID); err != nil {
+			t.Errorf("key check on disk: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

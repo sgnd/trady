@@ -77,7 +77,7 @@ changes go into one release; not every merge gets a tag.
 
 - `clip create` without ffmpeg no longer exits 0 with no clip: it fails with `ENGINE_MISSING` (exit 3).
 - The `.srt` beside a clip is written only once the cut worked, and a later run that burns the captions in removes the `.srt` an earlier run left.
-- A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed.
+- A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed. A new store is made the same way: when the folder does not sync on its first writes, the store keeps its key check and its meta, and the next write syncs the folder again.
 - `clip create --overwrite` replaces an `.srt` beside a clip only when the clip record says trady wrote it, so a person's own `.srt` there stops the run with `FILE_EXISTS`. A clip record made before this change names no `.srt`: an `.srt` such a run wrote is then refused too, until it is removed or another `--to` folder is given.
 - A recording name that ends in a backslash quotes right in a hint.
 - An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.

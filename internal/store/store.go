@@ -126,7 +126,9 @@ func Open(ctx context.Context, create bool) (*sealdb.DB, string, error) {
 			}
 			return nil
 		})
-		if err != nil {
+		// ErrNotSynced counts as written, as in Update: the file holds the
+		// meta, and the next write syncs the folder again.
+		if err != nil && !errors.Is(err, sealdb.ErrNotSynced) {
 			db.Close()
 			return nil, "", err
 		}
