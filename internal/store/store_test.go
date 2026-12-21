@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -327,4 +328,47 @@ func TestChildEnvLeavesOutThePassphrase(t *testing.T) {
 	if os.Getenv("TRADY_VAULT_PASS") != "pass-marker" {
 		t.Error("ChildEnv changed trady's own environment")
 	}
+}
+
+// A new store is two writes: the key check, then the meta. When the folder
+// cannot be synced (here: it cannot be read, so it cannot be opened to
+// sync), both writes are in the file and count, so the store opens with its
+// meta. Before, the first write's ErrNotSynced left a key check without meta.
+func TestNewStoreWhoseFolderDoesNotSync(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not sync a folder; syncDir returns nil there")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a folder without its read permission")
+	}
+	dir := t.TempDir()
+	t.Setenv("TRADY_HOME", dir)
+	t.Setenv("TRADY_VAULT_PASS", "")
+	t.Setenv("TRADY_KEYCHAIN", "off")
+	// write and search, no read: a rename works, opening the folder does not
+	if err := os.Chmod(dir, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	ctx := context.Background()
+	db, _, err := Open(ctx, true)
+	if err != nil {
+		t.Fatalf("a new store whose folder does not sync: %v", err)
+	}
+	db.Close()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := sealdb.Peek(ctx, Path(DBFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta["key_mode"] != "keyfile" || meta["version"] != strconv.Itoa(Version) {
+		t.Fatalf("meta of the new store: %v", meta)
+	}
+	db, _, err = Open(ctx, false)
+	if err != nil {
+		t.Fatalf("the store opens again: %v", err)
+	}
+	db.Close()
 }

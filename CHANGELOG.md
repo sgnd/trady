@@ -55,6 +55,7 @@ changes go into one release; not every merge gets a tag.
 - `moment add NAME --start SEC --end SEC [--title TEXT]` records the moments a person or an agent picked (5 to 180 seconds, at most 8, no two overlapping), and `moment remove NAME --picked` removes the picks. `clip create` cuts exactly the picks when there are any, and keeps them across runs.
 - `agent skill install` teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` (from a project folder, not from the home folder) or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
 - `moment remove --picked` and `--all` of more than 3 moments by an AI agent stop with `CONFIRM_REQUIRED` (exit 6). The agent asks the person, then runs it again with `--yes`. A person is not asked.
+- `clip list -o json` shows an optional `srt` field on a clip: the `.srt` trady wrote beside it. A clip without one leaves the field out.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
 
 ### Security
@@ -77,7 +78,7 @@ changes go into one release; not every merge gets a tag.
 
 - `clip create` without ffmpeg no longer exits 0 with no clip: it fails with `ENGINE_MISSING` (exit 3).
 - The `.srt` beside a clip is written only once the cut worked, and a later run that burns the captions in removes the `.srt` an earlier run left.
-- A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed.
+- A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed. A new store is made the same way: when the folder does not sync on its first writes, the store keeps its key check and its meta, and the next write syncs the folder again.
 - `clip create --overwrite` replaces an `.srt` beside a clip only when the clip record says trady wrote it, so a person's own `.srt` there stops the run with `FILE_EXISTS`. A clip record made before this change names no `.srt`: an `.srt` such a run wrote is then refused too, until it is removed or another `--to` folder is given.
 - A recording name that ends in a backslash quotes right in a hint.
 - An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.
