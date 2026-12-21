@@ -132,7 +132,8 @@ func setRecords(t *testing.T, path string, recs []json.RawMessage) {
 
 // A change to the store that trady did not make is refused with
 // ErrTampered: a changed meta field, a removed record, an older copy of a
-// record put back, or a store turned back into format 1.
+// record put back, a record marked deleted, or a store turned back into
+// format 1.
 func TestChangesOutsideTradyAreTampered(t *testing.T) {
 	cases := map[string]func(t *testing.T, path string, key *sealrow.Key, a string){
 		"version changed": func(t *testing.T, path string, _ *sealrow.Key, _ string) {
@@ -173,6 +174,30 @@ func TestChangesOutsideTradyAreTampered(t *testing.T) {
 				t.Fatal("no record of a to put back")
 			}
 			setRecords(t, path, now)
+		},
+		"record marked deleted": func(t *testing.T, path string, _ *sealrow.Key, a string) {
+			// a list skips a deleted record without opening it, so only the
+			// mac sees this change
+			recs := records(t, path)
+			marked := false
+			for i := range recs {
+				var r map[string]json.RawMessage
+				if err := json.Unmarshal(recs[i], &r); err != nil {
+					t.Fatal(err)
+				}
+				if string(r["id"]) == `"`+a+`"` {
+					r["deleted"] = json.RawMessage("true")
+					b, err := json.Marshal(r)
+					if err != nil {
+						t.Fatal(err)
+					}
+					recs[i], marked = b, true
+				}
+			}
+			if !marked {
+				t.Fatal("no record of a to mark")
+			}
+			setRecords(t, path, recs)
 		},
 		"back to format 1": func(t *testing.T, path string, _ *sealrow.Key, _ string) {
 			storetest.Edit(t, path, func(file map[string]json.RawMessage) {
