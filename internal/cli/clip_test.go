@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -158,6 +159,77 @@ func TestClipCreateOverwrite(t *testing.T) {
 	}
 	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite"); code != 0 {
 		t.Fatalf("again with --overwrite: exit %d, %v", code, env)
+	}
+}
+
+// cancelAt is a run log that cancels its run once a line holds mark, as a
+// --stop would at that point.
+type cancelAt struct {
+	text   strings.Builder
+	mark   string
+	cancel func()
+}
+
+func (c *cancelAt) Write(p []byte) (int, error) {
+	c.text.Write(p)
+	if strings.Contains(c.text.String(), c.mark) {
+		c.cancel()
+	}
+	return len(p), nil
+}
+
+// A run with --overwrite that was stopped after one cut, or that had a cut
+// fail, leaves files that trady made; the next run with --overwrite
+// replaces them all, and its clip records name every file.
+func TestClipCreateOverwriteAfterAnUnfinishedRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run2 func(t *testing.T, src inventory.Source, to string)
+	}{
+		{"stopped after one cut", func(t *testing.T, src inventory.Source, to string) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			log := &runLog{w: &cancelAt{mark: "clip 1: ", cancel: cancel}}
+			flags := map[string]string{"--to": to, "--style": media.DefaultStyle.Name, "--captions": captionsBurn, "--overwrite": "true"}
+			if res := clipWork(ctx, src, flags, log); res.data == nil || res.data.(clipCreateData).Rendered != 1 {
+				t.Fatalf("the stopped run: %+v, want 1 clip rendered", res)
+			}
+		}},
+		{"one cut failed", func(t *testing.T, _ inventory.Source, to string) {
+			t.Setenv("FAKE_FAIL_START", "100.000")
+			code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite")
+			if err := os.Unsetenv("FAKE_FAIL_START"); err != nil {
+				t.Fatal(err)
+			}
+			if code != out.ExitError {
+				t.Fatalf("the run with a failed cut: exit %d, %v", code, env)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, src := withRecording(t, 600)
+			fakeFFmpegWithLibass(t)
+			pickWindow(t, src, 10, 40)
+			pickWindow(t, src, 100, 130)
+			pickWindow(t, src, 200, 230)
+			to := filepath.Join(t.TempDir(), "out")
+			if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 {
+				t.Fatalf("run 1: exit %d, %v", code, env)
+			}
+			tc.run2(t, src, to)
+			if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite"); code != 0 {
+				t.Fatalf("run 3 with --overwrite: exit %d, %v", code, env)
+			}
+			clips, _ := inventory.ListClips(ctx, src.ID)
+			if len(clips) != 3 {
+				t.Errorf("%d clip records after run 3, want 3: %+v", len(clips), clips)
+			}
+			for _, cl := range clips {
+				if cl.Status != "rendered" || cl.Path == "" {
+					t.Errorf("clip %+v: want rendered with its path", cl)
+				}
+			}
+		})
 	}
 }
 

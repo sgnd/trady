@@ -34,7 +34,7 @@ there stops with `FILE_NOT_FOUND`, and nothing is added.
 | `source` | Path of a local media file, plus duration and size when ffprobe is installed |
 | `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
-| `clip` | The rendered file of one moment, or why its cut failed |
+| `clip` | The file of one moment, named before its cut starts, and whether it was rendered or why its cut failed |
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
@@ -61,7 +61,9 @@ more than 3 moments at once stops with `CONFIRM_REQUIRED` (exit 6); it adds
 `clip create` cuts the moments the recording has, and scores new ones
 only when it has none, or when it made the transcript in the same run.
 After `trady transcript create`, run `trady moment create NAME` to score
-the new transcript. Each run replaces the clip records of the last one.
+the new transcript. Each run replaces the clip records of the last one,
+each as it starts to write over that clip's file; a run that was stopped
+keeps the records of the files it did not reach.
 Clips are cut with ffmpeg. `clip create` exits 0 only when every clip
 exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 (exit 3); `trady engine install ffmpeg` shows how to install it. If ffmpeg
@@ -71,8 +73,8 @@ whisper.cpp and a model, captions are burned in; `--style` and
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip (and the `.srt` beside it) that a clip record says
-trady made; any other file stops the run with `FILE_EXISTS` (exit 8)
-before a clip is cut. `clip create --dry-run` lists the files it would
+trady made, also one that a stopped run or a failed cut left; any other
+file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 
 ## Long runs
