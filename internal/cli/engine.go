@@ -20,11 +20,11 @@ import (
 
 // engine is a program trady runs and never ships.
 type engine struct {
-	Name     string `json:"name"`
-	NeededBy string `json:"needed_by"`
-	Source   string `json:"source"`
-	Licence  string `json:"licence"`
-	Size     string `json:"size"`
+	Name     string            `json:"name"`
+	NeededBy string            `json:"needed_by"`
+	Source   string            `json:"source"`
+	Licence  string            `json:"licence"`
+	Size     string            `json:"size"`
 	install  map[string]string // the command for each system, by GOOS
 	// find gives the path of the engine's main program, and the name of a
 	// program of it that is missing ("" when it is all there)
