@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,8 @@ func fakeFFmpeg(t *testing.T) (record string) {
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\nexport -p >> '"+record+".env'\n"), 0o755); err != nil {
+	probe := "#!/bin/sh\nexport -p >> '" + record + ".env'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + record + ".probe-args'; done\n"
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte(probe), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -294,4 +296,67 @@ func TestOutsideProgramsGetNoPassphrase(t *testing.T) {
 	if strings.Contains(string(env), "pass-marker") {
 		t.Error("the passphrase reached ffmpeg or ffprobe")
 	}
+}
+
+// argLines are the lines of a recorded argument file.
+func argLines(t *testing.T, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+// readsLocalFilesOnly fails t unless "-protocol_whitelist file" comes
+// right before the input in args, or before the last argument when the
+// input is last (ffprobe).
+func readsLocalFilesOnly(t *testing.T, args []string, input string) {
+	t.Helper()
+	i := slices.Index(args, input)
+	switch {
+	case i < 0:
+		t.Errorf("no input %s in %q", input, args)
+	case i >= 3 && args[i-1] == "-i" && args[i-3] == "-protocol_whitelist" && args[i-2] == "file":
+	case i >= 2 && args[i-1] != "-i" && slices.Contains(args[:i], "-protocol_whitelist") && args[slices.Index(args, "-protocol_whitelist")+1] == "file":
+	default:
+		t.Errorf("the input %s is read without -protocol_whitelist file: %q", input, args)
+	}
+}
+
+// ffmpeg and ffprobe read the recording through the file protocol only.
+func TestRecordingIsReadAsALocalFileOnly(t *testing.T) {
+	rec := fakeFFmpeg(t)
+	media := filepath.Join(t.TempDir(), "in.mp4")
+	if err := os.WriteFile(media, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Probe(context.Background(), media); err != nil {
+		t.Fatal(err)
+	}
+	readsLocalFilesOnly(t, argLines(t, rec+".probe-args"), media)
+	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), Captions{}, false); err != nil {
+		t.Fatal(err)
+	}
+	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)
+
+	// the audio for whisper.cpp too
+	if err := os.Remove(rec + ".args"); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	whisper := "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -of ] && out=\"$2\"; shift; done\necho '{\"transcription\":[]}' > \"$out.json\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "whisper-cli"), []byte(whisper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	model := filepath.Join(t.TempDir(), "ggml-base.bin")
+	if err := os.WriteFile(model, []byte("m"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TRADY_WHISPER_MODEL", model)
+	if _, _, err := Transcribe(context.Background(), media); err != nil {
+		t.Fatal(err)
+	}
+	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)
 }

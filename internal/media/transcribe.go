@@ -81,7 +81,8 @@ func Transcribe(ctx context.Context, src string) ([]inventory.Segment, string, e
 	defer os.RemoveAll(dir)
 
 	wav := filepath.Join(dir, "audio.wav")
-	if err := run(ctx, "", ffmpeg, "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav); err != nil {
+	args := append(append([]string{"-y"}, input(src)...), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav)
+	if err := run(ctx, "", ffmpeg, args...); err != nil {
 		return nil, "", err
 	}
 	base := filepath.Join(dir, "out")

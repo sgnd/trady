@@ -44,7 +44,7 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		out.ProbeNote = "ffprobe not found; duration unknown"
 		return out, nil
 	}
-	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", abs)
+	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", abs)
 	cmd.Env = store.ChildEnv()
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -78,6 +78,13 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		}
 	}
 	return out, nil
+}
+
+// input are ffmpeg's arguments that read the recording src: through the
+// file protocol only, so a recording that is a playlist cannot make ffmpeg
+// open anything but local files.
+func input(src string) []string {
+	return []string{"-protocol_whitelist", "file", "-i", src}
 }
 
 // Captions are the captions of one clip: ASS (word by word) when it is
@@ -132,10 +139,8 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 	}
 	defer os.RemoveAll(work)
 	tmpOut := filepath.Join(work, "clip"+filepath.Ext(absOut))
-	args := []string{
-		"-y", "-ss", fmt.Sprintf("%.3f", start), "-i", src,
-		"-t", fmt.Sprintf("%.3f", end-start),
-	}
+	args := append([]string{"-y", "-ss", fmt.Sprintf("%.3f", start)}, input(src)...)
+	args = append(args, "-t", fmt.Sprintf("%.3f", end-start))
 	dir := ""
 	burn := caps.Burn && (caps.ASS != "" || caps.SRT != "") && CanBurnCaptions(ctx)
 	if burn {
