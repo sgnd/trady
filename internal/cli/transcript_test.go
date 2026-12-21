@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -26,6 +27,9 @@ func TestTranscriptCreateNamesWhatIsMissing(t *testing.T) {
 		}
 	}
 	check(codeEngineMissing, "ffmpeg")
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-ins")
+	}
 	for _, name := range []string{"ffmpeg", "ffprobe"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)

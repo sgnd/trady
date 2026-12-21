@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -98,8 +99,11 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	if err != nil || string(kept) != string(old) {
 		t.Fatalf("the version 1 file is not kept as it was: %v", err)
 	}
-	if fi, err := os.Stat(store.Path(store.DBFile + ".v1.bak")); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("backup mode: %v %v, want 0600", fi.Mode().Perm(), err)
+	// Windows keeps no Unix mode bits: a file there reads as 0666
+	if fi, err := os.Stat(store.Path(store.DBFile + ".v1.bak")); err != nil {
+		t.Error(err)
+	} else if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("backup mode: %v, want 0600", fi.Mode().Perm())
 	}
 
 	// a second open finds version 2 and leaves everything alone
