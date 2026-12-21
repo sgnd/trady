@@ -78,12 +78,18 @@ file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip creat
 write.
 
 ffmpeg cuts each clip into a new folder of trady's own beside it
-(`.trady-cut-*`, removed after the cut), and trady then moves the clip and
-its `.srt` into place. trady never writes through a link: a link at either
-name makes the clip fail with a note that says so, and the link stays as it
-was. A regular file that comes to either name during the run stays as it
-is and the clip fails, except with `--overwrite` where the run replaces a
-clip trady made: there that file is replaced.
+(`.trady-cut-*`), and trady then moves the clip and its `.srt` into place.
+trady never writes through a link: a link at either name makes the clip
+fail with a note that says so, and the link stays as it was. A regular file
+that comes to either name during the run stays as it is and the clip
+fails, except with `--overwrite` where the run replaces a clip trady made:
+there that file is replaced.
+
+The `.trady-cut-*` folder is removed after the cut, also after a failed
+cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
+one, with a partial clip in it. trady does not remove such a folder later,
+since another run into the same folder may be using it: remove it by hand
+when no `clip create` runs there.
 
 ## Long runs
 
