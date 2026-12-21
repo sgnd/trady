@@ -41,6 +41,7 @@ const (
 	codeStorePassphraseInvalid = "STORE_PASSPHRASE_INVALID"
 	codeStoreNewer             = "STORE_NEWER"
 	codeStoreMigrationFailed   = "STORE_MIGRATION_FAILED"
+	codeStoreDamaged           = "STORE_DAMAGED"
 	codeStoreBusy              = "STORE_BUSY"
 	codeSourceBusy             = "SOURCE_BUSY"
 	codeRunNotFound            = "RUN_NOT_FOUND"
@@ -86,6 +87,7 @@ var errorCodes = []errorCode{
 	{codeStorePassphraseInvalid, out.ExitUsage, "a new store takes as its passphrase only 256 random bits as a generator writes them (64 hex, 43 base64url or 52 base32 characters), never one a person makes up", "make one with `openssl rand -hex 32`, keep it in a password manager, and export it as TRADY_VAULT_PASS; or unset TRADY_VAULT_PASS, and trady keeps a random key in the keychain or in store.key"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
+	{codeStoreDamaged, out.ExitError, "store.db was changed outside trady, or is damaged, so trady does not read it; nothing was changed", "put back a copy of store.db you trust (store.db.v<N>.bak, or your own backup); see docs/features/store.md"},
 	{codeStoreMigrationFailed, out.ExitError, "a store an older trady wrote could not be brought to this version; nothing was changed", "check the store with `trady doctor`, then run it again"},
 	{codeStoreBusy, out.ExitConflict, "another trady process held the store for 30 seconds", "see what runs with `trady status`, then run it again"},
 	{codeNoFolder, out.ExitError, "trady cannot find the folder to install into", "set HOME, or run it from the project folder"},
@@ -126,6 +128,8 @@ func storeErr(err error) error {
 		return errc(codeStoreKeyFailed, "%v", err)
 	case errors.Is(err, store.ErrNewerStore), errors.Is(err, sealdb.ErrNewerFormat):
 		return errc(codeStoreNewer, "%v", err)
+	case errors.Is(err, sealdb.ErrTampered):
+		return errc(codeStoreDamaged, "%v", err)
 	case errors.Is(err, inventory.ErrUpgrade):
 		return errc(codeStoreMigrationFailed, "%v", err)
 	case errors.Is(err, store.ErrBusy):

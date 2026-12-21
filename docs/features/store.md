@@ -50,6 +50,13 @@ of the old store stay in the old folder.
 `store.db` keeps the version of its records in its meta, as `version`.
 `trady schema` prints the version this trady writes (`store_version`).
 
+The file itself has a format too (`format`). Format 2 keeps an HMAC over
+the meta and the list of records, so a change made outside trady is
+refused with `STORE_DAMAGED` ([SECURITY.md](../../SECURITY.md) says what
+is noticed and what is not). A format 1 file, from a trady before this
+check, opens as it is; the first change trady writes turns it into
+format 2.
+
 | Version | Records |
 |---|---|
 | 1 | Moments, clips and jobs hang on a project, and a project on a source. A store without a `version` is version 1. |
@@ -76,8 +83,8 @@ v0.0.1 as below and run `trady secret show NAME --reveal`.
 
 ## Going back to v0.0.1
 
-v0.0.1 does not check the version of a store, so it opens a newer store
-without refusing it and finds no projects in it. To go back:
+v0.0.1 refuses a store this trady has written ("store made by a newer
+trady"). To go back:
 
 1. Stop every trady that is running.
 2. Copy `store.db.v1.bak` over `store.db` in the same folder. The key does

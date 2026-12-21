@@ -43,7 +43,7 @@ trady has no server, so komando's 4 and 5 are not used.
 | Exit | Meaning | Codes, for example |
 |---|---|---|
 | 0 | done | |
-| 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `ERROR` |
+| 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
 | 2 | a command, flag or argument is wrong | `USAGE`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |

@@ -1,23 +1,40 @@
 // Package sealdb is trady's local store: one file of sealed rows
 // (AES-256-GCM via sealrow). Pure Go: no cgo, no SQLite.
+//
+// Each row is sealed on its own. Since file format 2 the file also keeps
+// an HMAC (mac) over its index: the format, the meta, and the ID, type,
+// version, time, deleted flag and SHA-256 of every row, in order. So a
+// changed meta field, a removed row, or an older copy of a row put back
+// is refused with ErrTampered. An older copy of the whole file is not
+// noticed: it is a store trady wrote.
+//
+// A store of format 1 (every trady before format 2) has no mac and only
+// rows of row format 1. It opens as it is, and the first write turns it
+// into format 2 with every row sealed again in row format 2, so a format 2
+// store cannot be made to look like a format 1 one.
 package sealdb
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/sgnd/trady/internal/sealrow"
 )
 
-const Format = 1
+// Format is the file format this trady writes; it reads format 1 too.
+const Format = 2
 
 var (
 	ErrNewerFormat = errors.New("sealdb: store made by a newer trady; update trady")
@@ -33,6 +50,7 @@ type fileStore struct {
 	Format  int               `json:"format"`
 	Meta    map[string]string `json:"meta"`
 	Records []diskRec         `json:"records"`
+	MAC     string            `json:"mac,omitempty"` // hex; format 2 and later
 }
 
 type diskRec struct {
@@ -62,7 +80,7 @@ func Open(ctx context.Context, path string, key *sealrow.Key) (*DB, error) {
 	d := &DB{path: path, key: key}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		d.fs = &fileStore{Format: Format, Meta: map[string]string{"format": fmt.Sprintf("%d", Format)}}
+		d.fs = &fileStore{Format: Format, Meta: map[string]string{"format": strconv.Itoa(Format)}}
 		if err := d.Update(ctx, func(tx *Tx) error {
 			_, err := tx.Put(keycheckType, keycheckID, []byte("trady"))
 			return err
@@ -82,22 +100,87 @@ func Open(ctx context.Context, path string, key *sealrow.Key) (*DB, error) {
 	if fs.Format > Format {
 		return nil, ErrNewerFormat
 	}
+	if fs.Format < 1 {
+		return nil, fmt.Errorf("sealdb: corrupt store: format %d", fs.Format)
+	}
 	if fs.Meta == nil {
 		fs.Meta = map[string]string{}
 	}
 	d.fs = &fs
 	err = d.View(ctx, func(tx *Tx) error {
 		_, err := tx.Get(keycheckID)
-		if errors.Is(err, sealrow.ErrOpen) {
+		switch {
+		case errors.Is(err, sealrow.ErrOpen):
 			return ErrWrongKey
+		case errors.Is(err, ErrNotFound):
+			return fmt.Errorf("the keycheck record is gone: %w", ErrTampered)
 		}
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	if err := d.check(); err != nil {
+		return nil, err
+	}
 	_ = os.Chmod(path, 0o600)
 	return d, nil
+}
+
+// check refuses a store that trady did not write as it is: a format 2
+// store whose mac does not match its index, or a format 1 store with a row
+// that is not row format 1.
+func (d *DB) check() error {
+	if d.fs.Format == 1 {
+		for _, r := range d.fs.Records {
+			if sealrow.RowFormat(r.Data) != 1 {
+				return fmt.Errorf("record %s is newer than its format 1 store: %w", r.ID, ErrTampered)
+			}
+		}
+		return nil
+	}
+	got, err := hex.DecodeString(d.fs.MAC)
+	if err != nil || !hmac.Equal(got, d.key.Sum(index(d.fs))) {
+		return fmt.Errorf("its index does not match: %w", ErrTampered)
+	}
+	return nil
+}
+
+// index is the bytes the mac covers: the format, the meta in key order,
+// and each record's ID, type, version, time, deleted flag and the SHA-256
+// of its sealed data, in file order. Every string has its length before it.
+func index(fs *fileStore) []byte {
+	b := []byte("trady store index\x00")
+	str := func(s string) {
+		b = binary.BigEndian.AppendUint64(b, uint64(len(s)))
+		b = append(b, s...)
+	}
+	b = binary.BigEndian.AppendUint64(b, uint64(fs.Format))
+	keys := make([]string, 0, len(fs.Meta))
+	for k := range fs.Meta {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	b = binary.BigEndian.AppendUint64(b, uint64(len(keys)))
+	for _, k := range keys {
+		str(k)
+		str(fs.Meta[k])
+	}
+	b = binary.BigEndian.AppendUint64(b, uint64(len(fs.Records)))
+	for _, r := range fs.Records {
+		str(r.ID)
+		str(r.Type)
+		b = binary.BigEndian.AppendUint64(b, r.Version)
+		b = binary.BigEndian.AppendUint64(b, uint64(r.MTime))
+		if r.Deleted {
+			b = append(b, 1)
+		} else {
+			b = append(b, 0)
+		}
+		sum := sha256.Sum256(r.Data)
+		b = append(b, sum[:]...)
+	}
+	return b
 }
 
 func (d *DB) Close() error { return nil }
@@ -138,27 +221,58 @@ func (d *DB) Update(ctx context.Context, fn func(*Tx) error) error {
 		d.fs = snap
 		return err
 	}
-	return d.persist()
+	next, err := d.persist()
+	if err != nil {
+		d.fs = snap
+		return err
+	}
+	d.fs = next
+	return nil
 }
 
 func cloneStore(fs *fileStore) *fileStore {
-	out := &fileStore{Format: fs.Format, Meta: map[string]string{}, Records: append([]diskRec{}, fs.Records...)}
+	out := &fileStore{Format: fs.Format, Meta: map[string]string{}, Records: append([]diskRec{}, fs.Records...), MAC: fs.MAC}
 	for k, v := range fs.Meta {
 		out.Meta[k] = v
 	}
 	return out
 }
 
-func (d *DB) persist() error {
-	b, err := json.MarshalIndent(d.fs, "", "  ")
+// persist writes the store as format Format: a row of an older row format
+// is sealed again, unchanged, and the mac covers the new index. It returns
+// what it wrote.
+func (d *DB) persist() (*fileStore, error) {
+	next := cloneStore(d.fs)
+	for i, r := range next.Records {
+		if sealrow.RowFormat(r.Data) == sealrow.Format {
+			continue
+		}
+		row := sealrow.Row{ID: r.ID, Type: r.Type, Version: r.Version}
+		plain, err := d.key.Open(row, r.Data)
+		if err != nil {
+			return nil, fmt.Errorf("record %s: %w", r.ID, ErrTampered)
+		}
+		if next.Records[i].Data, err = d.key.Seal(row, plain); err != nil {
+			return nil, err
+		}
+	}
+	next.Format = Format
+	if _, ok := next.Meta["format"]; ok {
+		next.Meta["format"] = strconv.Itoa(Format)
+	}
+	next.MAC = hex.EncodeToString(d.key.Sum(index(next)))
+	b, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tmp := d.path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
+		return nil, err
 	}
-	return os.Rename(tmp, d.path)
+	if err := os.Rename(tmp, d.path); err != nil {
+		return nil, err
+	}
+	return next, nil
 }
 
 type Record struct {

@@ -52,7 +52,7 @@ func upgrade(ctx context.Context, db *sealdb.DB) error {
 		return tx.SetMeta("version", strconv.Itoa(store.Version))
 	})
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpgrade, err)
+		return fmt.Errorf("%w: %w", ErrUpgrade, err)
 	}
 	return nil
 }
@@ -61,7 +61,9 @@ func upgrade(ctx context.Context, db *sealdb.DB) error {
 // each project on a source. Version 2 keeps them on the source and has no
 // projects: a recording's moments are those of all its projects together.
 // A moment or clip whose project or recording is gone is dropped; a job
-// keeps no recording then.
+// keeps no recording then. A record that already hangs on a recording is
+// of version 2 or later: the store's version was changed, and nothing is
+// dropped.
 func version1To2(tx *sealdb.Tx) error {
 	const typeProject = "project"
 	projects, err := tx.List(typeProject)
@@ -98,6 +100,9 @@ func version1To2(tx *sealdb.Tx) error {
 			var rec map[string]json.RawMessage
 			if err := json.Unmarshal(r.Data, &rec); err != nil {
 				return fmt.Errorf("%s %s: %w", typ, r.ID, err)
+			}
+			if _, ok := rec["source_id"]; ok {
+				return fmt.Errorf("%s %s hangs on a recording, which a version 1 store does not have: %w", typ, r.ID, sealdb.ErrTampered)
 			}
 			var pid string
 			if raw, ok := rec["project_id"]; ok {

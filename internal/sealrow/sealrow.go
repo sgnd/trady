@@ -2,13 +2,17 @@
 //
 //	format (1 byte) | suite (1 byte) | nonce (12 bytes) | AES-256-GCM ciphertext
 //
-// bound to the row's ID, type and version.
+// bound to the row's ID, type and version, and to its format and suite.
+// Rows of format 1 and 2 are sealed the same way; a format 2 row belongs to
+// a store whose index the key covers (package sealdb), so a store cannot
+// pass for an older one while it keeps rows written since.
 package sealrow
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -17,7 +21,8 @@ import (
 	"fmt"
 )
 
-const Format byte = 1
+// Format is the format of the rows Seal writes. Open reads format 1 too.
+const Format byte = 2
 
 const SuiteAESGCM byte = 1
 
@@ -26,6 +31,7 @@ const (
 	nonceLen  = 12
 	MasterLen = 32
 	hkdfInfo  = "trady local store v1"
+	indexInfo = "trady store index v1"
 )
 
 var (
@@ -34,7 +40,8 @@ var (
 )
 
 type Key struct {
-	aead cipher.AEAD
+	aead  cipher.AEAD
+	index []byte // the HMAC-SHA256 key of Sum
 }
 
 func NewKey(master []byte) (*Key, error) {
@@ -53,7 +60,28 @@ func NewKey(master []byte) (*Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Key{aead: a}, nil
+	ik, err := hkdf.Key(sha256.New, master, nil, indexInfo, 32)
+	if err != nil {
+		return nil, err
+	}
+	return &Key{aead: a, index: ik}, nil
+}
+
+// Sum is the HMAC-SHA256 of b under a key of its own, made from the
+// master: what a store keeps to show its index was written with this key.
+func (k *Key) Sum(b []byte) []byte {
+	m := hmac.New(sha256.New, k.index)
+	m.Write(b)
+	return m.Sum(nil)
+}
+
+// RowFormat is the format byte of a sealed row, 0 for one too short to
+// have one.
+func RowFormat(sealed []byte) byte {
+	if len(sealed) < headerLen {
+		return 0
+	}
+	return sealed[0]
 }
 
 type Row struct {
@@ -91,7 +119,7 @@ func (k *Key) Open(r Row, sealed []byte) ([]byte, error) {
 	if sealed[0] > Format {
 		return nil, ErrNewerFormat
 	}
-	if sealed[0] != Format || sealed[1] != SuiteAESGCM {
+	if sealed[0] < 1 || sealed[1] != SuiteAESGCM {
 		if sealed[1] > SuiteAESGCM {
 			return nil, ErrNewerFormat
 		}

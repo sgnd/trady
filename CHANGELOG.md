@@ -59,6 +59,7 @@ changes go into one release; not every merge gets a tag.
 ### Security
 
 - A new store takes as its passphrase (`TRADY_VAULT_PASS`) only 256 random bits as a generator writes them: 64 hex, 43 base64url or 52 base32 characters. Anything else is refused with `STORE_PASSPHRASE_INVALID` (exit 2). The scrypt cost of a new passphrase store is 2^17 (was 2^15), and trady refuses a store whose scrypt cost is not a power of two of at most 2^20. A store made with an older passphrase still opens, and `doctor` warns about it.
+- `store.db` keeps an HMAC over its meta and its list of records (file format 2), so a store changed outside trady is refused with `STORE_DAMAGED` (exit 1) and nothing in it is changed. [SECURITY.md](SECURITY.md) says what is noticed and what is not. A store of file format 1 opens, and the first write moves it to format 2; v0.0.1 then refuses it as a store of a newer trady. The upgrade from store version 1 refuses a record that already hangs on a recording, in place of dropping it.
 
 ### Removed
 

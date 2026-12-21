@@ -260,7 +260,11 @@ func TestNewStoreRecordsItsVersion(t *testing.T) {
 // A store written before trady kept a version is version 1, and opens.
 func TestStoreWithoutVersionIsVersion1(t *testing.T) {
 	ctx := newKeyfileStore(t)
-	setStoredVersion(t, "")
+	master, err := os.ReadFile(Path(KeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.WriteFormat1(t, Path(DBFile), master[:keyLen], map[string]string{"key_mode": "keyfile"}, nil)
 	db, _, err := Open(ctx, false)
 	if err != nil {
 		t.Fatalf("a store without a version does not open: %v", err)
