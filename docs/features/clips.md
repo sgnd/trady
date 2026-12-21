@@ -72,8 +72,9 @@ whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)).
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
-create` replaces a clip (and the `.srt` beside it) that a clip record says
-trady made, also one that a stopped run or a failed cut left; any other
+create` replaces a clip that a clip record says trady made, and the `.srt`
+beside it when the record says trady wrote that `.srt`, also one that a
+stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 

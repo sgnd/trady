@@ -269,6 +269,45 @@ func TestBurnedRunRemovesTheOldSRT(t *testing.T) {
 	}
 }
 
+// An .srt counts as trady's only when trady wrote it: a person's own .srt
+// beside a clip trady made stops --overwrite, and keeps its bytes. An .srt
+// trady wrote is replaced.
+func TestOverwriteKeepsAPersonsSRT(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend"}}
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 5, 40)
+	to := filepath.Join(t.TempDir(), "out")
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 { // burned in: no .srt
+		t.Fatalf("burned run: exit %d, %v", code, env)
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	srt := media.SRTPath(clips[0].Path)
+	writeFile(t, srt, "a person's captions")
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite", "--captions", "file")
+	if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeFileExists || !strings.Contains(hint, "never replaces it") {
+		t.Fatalf("--overwrite over a person's .srt: exit %d, %v", code, env)
+	}
+	if b, _ := os.ReadFile(srt); string(b) != "a person's captions" {
+		t.Fatalf("the person's .srt holds %q", b)
+	}
+
+	if err := os.Remove(srt); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ { // the second run replaces the .srt the first wrote
+		if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite", "--captions", "file"); code != 0 {
+			t.Fatalf("--captions file run %d: exit %d, %v", i+1, code, env)
+		}
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 1 || clips[0].SRT != srt {
+		t.Errorf("clip records %+v: want one that names %s", clips, srt)
+	}
+}
+
 // --style takes a built-in style, --captions burn, file or off; anything
 // else stops before a run starts. A dry run says which files it would write
 // and starts nothing.
