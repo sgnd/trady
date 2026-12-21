@@ -1,0 +1,228 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/sgnd/trady/internal/out"
+)
+
+// call is one run of a command: its words after the path and its flags.
+type call struct {
+	ctx  context.Context
+	cmd  *command
+	pos  []string
+	vals map[string]string
+}
+
+func (c call) on(name string) bool { return c.vals[name] == "true" }
+
+// usage is a usage error of this command, with its own --help as the hint.
+func (c call) usage(format string, a ...any) *out.Error {
+	return out.Usage(format, a...).WithHint("see how to use it with `trady " + c.cmd.Path + " --help`")
+}
+
+// fail prints err and returns its exit code.
+func (c call) fail(err error) int { return out.P.Fail(err) }
+
+// want checks that the command got exactly the words in names.
+func (c call) want(names ...string) *out.Error {
+	switch {
+	case len(c.pos) < len(names):
+		return c.usage("%s needs %s", c.cmd.Path, strings.Join(names[len(c.pos):], " "))
+	case len(c.pos) > len(names):
+		return c.usage("%s: unexpected argument %q", c.cmd.Path, c.pos[len(names)])
+	}
+	return nil
+}
+
+// limit reads --limit: a whole number, 0 for no limit.
+func (c call) limit() (int, *out.Error) {
+	v, ok := c.vals["--limit"]
+	if !ok {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 0, c.usage("--limit is a whole number of items, 0 for all, not %q", v)
+	}
+	return n, nil
+}
+
+// limited cuts list to n items (0 keeps all) and tells the printer when
+// it did.
+func limited[T any](list []T, n int) []T {
+	if n > 0 && len(list) > n {
+		out.P.Truncated(n)
+		return list[:n]
+	}
+	return list
+}
+
+// checkName refuses a NAME that would not print safely or would read as a flag.
+func checkName(c call, name string) *out.Error {
+	if name == "" || strings.HasPrefix(name, "-") || len([]rune(name)) > 64 || strings.ContainsFunc(name, unicode.IsControl) {
+		return c.usage("the name %q: use at most 64 characters, no line breaks or control characters, and do not start it with -", name)
+	}
+	return nil
+}
+
+func isHelp(a string) bool { return a == "-h" || a == "--help" }
+
+// route runs the command that args name. It is the whole command line but
+// -o, which Execute takes out first.
+func route(args []string) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		out.P.Reset("")
+		out.P.Print(rootHelp())
+		return 0
+	}
+	if args[0] == "-v" || args[0] == "--version" {
+		args = append([]string{"version"}, args[1:]...)
+	}
+	cmd, n := lookup(args)
+	if cmd == nil {
+		return unknown(args)
+	}
+	out.P.Reset(cmd.Path)
+	known := map[string]bool{"-h": false, "--help": false}
+	for _, f := range cmd.Flags {
+		known[f.Name] = f.Value != ""
+	}
+	pos, vals, perr := parseArgs(cmd.Path, args[n:], known)
+	if perr != nil {
+		return out.P.Fail(perr.WithHint("see how to use it with `trady " + cmd.Path + " --help`"))
+	}
+	if vals["-h"] == "true" || vals["--help"] == "true" {
+		out.P.Print(commandHelp{entryOf(cmd)})
+		return 0
+	}
+	return cmd.run(call{ctx: context.Background(), cmd: cmd, pos: pos, vals: vals})
+}
+
+// lookup finds the command whose path is the longest run of leading words.
+func lookup(args []string) (*command, int) {
+	var best *command
+	n := 0
+	for _, c := range commands {
+		f := strings.Fields(c.Path)
+		if len(f) > n && len(f) <= len(args) && slices.Equal(f, args[:len(f)]) {
+			best, n = c, len(f)
+		}
+	}
+	return best, n
+}
+
+// unknown answers words that name no command: the help of a group when
+// they name one, else "unknown command" with the help to read. A removed
+// command gets the same answer; there are no aliases.
+func unknown(args []string) int {
+	group := ""
+	for i := len(args); i > 0; i-- {
+		if g := strings.Join(args[:i], " "); groups[g] != "" {
+			group = g
+			break
+		}
+	}
+	if group == "" {
+		out.P.Reset(args[0])
+		return out.P.Fail(out.Usage("unknown command %q", args[0]).WithHint("see the commands with `trady --help`"))
+	}
+	out.P.Reset(group)
+	rest := args[len(strings.Fields(group)):]
+	if len(rest) == 0 || isHelp(rest[0]) {
+		out.P.Print(groupHelp(group))
+		return 0
+	}
+	return out.P.Fail(out.Usage("unknown command %q", group+" "+rest[0]).
+		WithHint("see the commands of " + group + " with `trady " + group + " --help`"))
+}
+
+// commandHelp is the --help of one command.
+type commandHelp struct{ schemaEntry }
+
+func (h commandHelp) Text() string {
+	var b strings.Builder
+	b.WriteString(h.Short + "\n\nUsage: " + strings.Join(h.Usage, "\n       ") + "\n")
+	if len(h.Flags) > 0 {
+		b.WriteString("\nFlags:\n")
+		writeFlags(&b, h.Flags)
+	}
+	b.WriteString("\nExamples:\n")
+	for _, e := range h.Examples {
+		b.WriteString("  " + e + "\n")
+	}
+	fmt.Fprintf(&b, "\nTier: %s. An AI agent %s.", h.Tier, h.Agent)
+	if len(h.Engines) > 0 {
+		b.WriteString(" Needs " + strings.Join(h.Engines, " and ") + ".")
+	}
+	return b.String()
+}
+
+func writeFlags(b *strings.Builder, flags []flag) {
+	for _, f := range flags {
+		name := f.Name
+		if f.Value != "" {
+			name += " " + f.Value
+		}
+		fmt.Fprintf(b, "  %-16s %s\n", name, f.Meaning)
+	}
+}
+
+// helpList is the help of a group or of trady itself: a line about it and
+// its commands.
+type helpList struct {
+	Group    string        `json:"group,omitempty"`
+	About    string        `json:"about"`
+	Commands []schemaEntry `json:"commands"`
+	footer   string
+}
+
+func (h helpList) Text() string {
+	var b strings.Builder
+	b.WriteString(h.About + "\n\n")
+	width := 0
+	for _, c := range h.Commands {
+		for _, u := range c.Usage {
+			width = max(width, len(u))
+		}
+	}
+	for _, c := range h.Commands {
+		for i, u := range c.Usage {
+			short := ""
+			if i == 0 {
+				short = c.Short
+			}
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, u, short)
+		}
+	}
+	return b.String() + "\n" + h.footer
+}
+
+func groupHelp(group string) helpList {
+	h := helpList{Group: group, About: groups[group],
+		footer: "Run `trady " + group + " VERB --help` for one command."}
+	for _, c := range commands {
+		if strings.HasPrefix(c.Path, group+" ") {
+			h.Commands = append(h.Commands, entryOf(c))
+		}
+	}
+	return h
+}
+
+func rootHelp() helpList {
+	h := helpList{
+		About: "trady: short captioned clips from long recordings, made on this computer",
+		footer: `Every command takes -o json|text and --help. ` + "`trady schema`" + ` prints them all as data.
+State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM; trady makes no network calls.
+AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.`,
+	}
+	for _, c := range commands {
+		h.Commands = append(h.Commands, entryOf(c))
+	}
+	return h
+}

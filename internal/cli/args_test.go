@@ -36,15 +36,3 @@ func TestParseArgs(t *testing.T) {
 		}
 	}
 }
-
-func TestWant(t *testing.T) {
-	if err := want("t", []string{"a"}, "NAME"); err != nil {
-		t.Fatal(err)
-	}
-	if err := want("t", nil, "NAME"); err == nil {
-		t.Fatal("missing: want error")
-	}
-	if err := want("t", []string{"a", "b"}, "NAME"); err == nil {
-		t.Fatal("extra: want error")
-	}
-}

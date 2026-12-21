@@ -1,53 +1,44 @@
 # Instructions for AI agents: using trady
 
-Copy this file, or have the human run `trady guide install`: it adds the
-trady skill for Claude Code, Codex, Cursor and Gemini CLI. Set
+Copy this file, or have the human run `trady agent skill install`: it adds
+the trady skill for Claude Code, Codex, Cursor and Gemini CLI. Set
 `TRADY_AGENT=1` under a pseudo-terminal.
 
-trady is **local-first** (sealed `~/.trady`). Not a SaaS API client.
+trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 
 ## Rules
 
-1. Start with `trady guide` and `trady doctor`.
+1. Start with `trady doctor` and `trady list`; `trady schema` lists every command, exit code and error code.
 2. Give every argument on the CLI; never expect a prompt.
-3. Secrets only via `trady secret set NAME --from-env VAR`. No argv values.
-   Never `--reveal` yourself.
-4. Do not read/write `~/.trady` or change `TRADY_HOME`.
-5. Flow: `source add` → `source transcribe` → `project create` → `project run` → `moment`/`clip` list.
-   To pick the moments yourself: `moment set PROJECT --start SEC --end SEC
-   --title TEXT`, then `project run`; `moment set PROJECT --clear` undoes it.
-6. On `NEEDS_PERSON` or policy errors, stop and ask the human.
-7. Prefer `-o json` when branching. Read `error.hint`.
-8. A missing ffmpeg, whisper-cli or model is the human's to install: show them
-   the command `trady doctor` prints. The home-wide `trady guide install` is theirs to run (`--project` and `--dry-run` are yours).
+3. Do not read/write `~/.trady` or change `TRADY_HOME`.
+4. Flow: `source add NAME PATH` → `clip create NAME` → `clip list NAME`.
+   To pick the moments yourself: `moment add NAME --start SEC --end SEC
+   --title TEXT`, then `clip create NAME`; `moment remove NAME --picked` undoes it.
+5. On `NEEDS_PERSON` or other exit 6 stops, stop and ask the human.
+6. Prefer `-o json` when branching. Read `error.code` and `error.hint`.
+7. A missing ffmpeg, whisper-cli or model (`ENGINE_MISSING`, `MODEL_MISSING`, exit 3) is the human's to install: show them
+   the command `trady doctor` prints. The home-wide `trady agent skill install` is theirs to run (`--project` and `--dry-run` are yours).
 
 ## Commands
 
-- `trady version`: print the version
-- `trady doctor`: check TRADY_HOME, the store, ffmpeg, whisper-cli and the model, and print the next command for each missing tool
-- `trady guide`: print the playbook
-- `trady guide install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (a person runs it; an agent may add --project or --dry-run)
-- `trady schema`: print the usage line of every command
-- `trady list`: list sources and projects
-- `trady secret set`: store a secret in the vault
-- `trady secret list`: list secret names
-- `trady secret show`: show a secret (a person, with --reveal)
-- `trady secret rm`: remove a secret
-- `trady source add`: add a recording
-- `trady source list`: list recordings
-- `trady source transcribe`: make a transcript with word times, locally
-- `trady source transcript`: show the transcript
-- `trady source rm`: remove a recording
-- `trady project create`: make a clip project for a recording
-- `trady project list`: list projects
-- `trady project get`: show a project
-- `trady project status`: show a project's progress
-- `trady project run`: pick moments, cut the clips and burn in word-by-word captions
-- `trady project rm`: remove a project
-- `trady moment list`: list the moments of a project
-- `trady moment set`: pick the moments yourself (or clear the picks)
-- `trady clip list`: list the clips of a project
-- `trady job list`: list jobs
-- `trady job get`: show one job
+- `trady list`: list the recordings in trady's list
+- `trady status`: show the clip runs and how each one ended
+- `trady version`: show the version of trady
+- `trady schema`: show every command, exit code and error code as data
+- `trady doctor`: check the store, ffmpeg, whisper-cli and the model, with the command that installs each missing one
+- `trady source add`: add a recording (`NAME PATH`, or one or more paths)
+- `trady source list`: list the recordings
+- `trady source show`: show a recording with its transcript, moments and clips
+- `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally
+- `trady transcript read`: print the transcript
+- `trady transcript remove`: remove the transcript
+- `trady moment create`: score the transcript and save the best moments (picks stay)
+- `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
+- `trady moment list`: list the moments of a recording
+- `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
+- `trady clip create`: cut the moments into clips with burned-in captions (`--to DIR`)
+- `trady clip list`: list the clips of a recording
+- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (an agent may add `--project` or `--dry-run`)
 
-Run `trady schema COMMAND` for the flags of each.
+Run `trady TYPE VERB --help` or `trady schema TYPE VERB` for the flags of each.

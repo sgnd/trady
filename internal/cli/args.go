@@ -48,27 +48,3 @@ func parseArgs(cmd string, args []string, flags map[string]bool) ([]string, map[
 	}
 	return pos, vals, nil
 }
-
-// want checks the number of positionals: exactly n, with names for the message.
-func want(cmd string, pos []string, names ...string) *out.Error {
-	switch {
-	case len(pos) < len(names):
-		return out.Usage("%s needs %s", cmd, strings.Join(names[len(pos):], " "))
-	case len(pos) > len(names):
-		return out.Usage("%s: unexpected argument %q", cmd, pos[len(names)])
-	}
-	return nil
-}
-
-// parse parses and checks in one step. It returns false after printing the error.
-func parse(cmd string, in []string, flags map[string]bool, names ...string) ([]string, map[string]string, bool) {
-	pos, vals, err := parseArgs(cmd, in, flags)
-	if err == nil {
-		err = want(cmd, pos, names...)
-	}
-	if err != nil {
-		out.P.Fail(err)
-		return nil, nil, false
-	}
-	return pos, vals, true
-}

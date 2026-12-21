@@ -14,17 +14,18 @@ import (
 
 // A run that makes no clip must not say done. With no ffmpeg on PATH the
 // moments are kept and every clip is recorded as skipped, but the command
-// fails with TOOL_MISSING. PATH points at an empty folder, so the result does
+// fails with ENGINE_MISSING, exit 3 (komando's exit for a missing program,
+// not its safety exit 6). PATH points at an empty folder, so the result does
 // not depend on what the machine running the test has installed.
-func TestProjectRunFailsWithoutFFmpeg(t *testing.T) {
-	ctx, p, _ := projectWithSource(t, 600)
+func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
+	ctx, p := withRecording(t, 600)
 	t.Setenv("PATH", t.TempDir())
 	outDir := filepath.Join(t.TempDir(), "out")
 
-	code, env := trady(t, cmdProject, "project", "run", "ep1-cuts", "--out", outDir)
+	code, env := trady(t, "clip", "create", "ep1", "--to", outDir)
 	e, _ := env["error"].(map[string]any)
-	if code != out.ExitPolicy || e["code"] != "TOOL_MISSING" {
-		t.Fatalf("exit %d, error %v: want exit %d TOOL_MISSING", code, e, out.ExitPolicy)
+	if code != out.ExitNotFound || e["code"] != codeEngineMissing || !strings.Contains(e["hint"].(string), "trady clip create ep1") {
+		t.Fatalf("exit %d, error %v: want exit %d ENGINE_MISSING", code, e, out.ExitNotFound)
 	}
 
 	moments, _ := inventory.ListMoments(ctx, p.ID)
@@ -45,12 +46,8 @@ func TestProjectRunFailsWithoutFFmpeg(t *testing.T) {
 	}
 
 	jobs, _ := inventory.ListJobs(ctx)
-	if len(jobs) != 1 || jobs[0].Status != "failed" {
-		t.Errorf("jobs %+v: want one failed job", jobs)
-	}
-	got, err := inventory.GetProject(ctx, p.ID)
-	if err != nil || got.Status != "failed" {
-		t.Errorf("project %+v, %v: want status failed", got, err)
+	if len(jobs) != 1 || jobs[0].Status != "failed" || jobs[0].SourceID != p.ID {
+		t.Errorf("jobs %+v: want one failed run of ep1", jobs)
 	}
 }
 
@@ -75,9 +72,9 @@ func fakeFFmpegWithLibass(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func pickWindow(t *testing.T, p inventory.Project, start, end float64) {
+func pickWindow(t *testing.T, p inventory.Source, start, end float64) {
 	t.Helper()
-	m := inventory.Moment{ProjectID: p.ID, Title: "pick", Category: "picked", Score: 100, StartSec: start, EndSec: end, Picked: true}
+	m := inventory.Moment{SourceID: p.ID, Title: "pick", Category: "picked", Score: 100, StartSec: start, EndSec: end, Picked: true}
 	if _, err := inventory.AddMoment(t.Context(), m); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +83,9 @@ func pickWindow(t *testing.T, p inventory.Project, start, end float64) {
 // A moment over silence has no caption text, so a machine that can burn
 // captions says nothing about libass for it: no note on the clip, none in the
 // result. The moment with speech is burned and has no note either.
-func TestProjectRunSilentMomentGetsNoLibassNote(t *testing.T) {
-	ctx, p, src := projectWithSource(t, 600)
+func TestClipCreateSilentMomentGetsNoLibassNote(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	p := src
 	fakeFFmpegWithLibass(t)
 	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend", Words: []inventory.Word{
 		{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}}}
@@ -97,7 +95,7 @@ func TestProjectRunSilentMomentGetsNoLibassNote(t *testing.T) {
 	pickWindow(t, p, 5, 40)    // speech
 	pickWindow(t, p, 100, 130) // silence
 
-	code, env := trady(t, cmdProject, "project", "run", "ep1-cuts", "--out", filepath.Join(t.TempDir(), "out"))
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
 	if code != 0 {
 		t.Fatalf("exit %d: %v", code, env)
 	}
@@ -144,18 +142,18 @@ func TestNoLibassNote(t *testing.T) {
 
 // One clip of three fails to cut: the run is partial, not done and not
 // failed. It exits 1 with RENDER_FAILED, the two good clips are kept, and the
-// job and the project say partial.
-func TestProjectRunPartial(t *testing.T) {
-	ctx, p, _ := projectWithSource(t, 600)
+// run says partial.
+func TestClipCreatePartial(t *testing.T) {
+	ctx, p := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
 	t.Setenv("FAKE_FAIL_START", "100.000")
 	pickWindow(t, p, 10, 40)
 	pickWindow(t, p, 100, 130)
 	pickWindow(t, p, 200, 230)
 
-	code, env := trady(t, cmdProject, "project", "run", "ep1-cuts", "--out", filepath.Join(t.TempDir(), "out"))
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
 	e, _ := env["error"].(map[string]any)
-	if code != out.ExitError || e["code"] != "RENDER_FAILED" {
+	if code != out.ExitError || e["code"] != codeRenderFailed {
 		t.Fatalf("exit %d, error %v: want exit %d RENDER_FAILED", code, e, out.ExitError)
 	}
 	if msg, _ := e["message"].(string); !strings.Contains(msg, "2 of 3 clips rendered") {
@@ -172,9 +170,35 @@ func TestProjectRunPartial(t *testing.T) {
 	}
 	jobs, _ := inventory.ListJobs(ctx)
 	if len(jobs) != 1 || jobs[0].Status != "partial" {
-		t.Errorf("jobs %+v: want one partial job", jobs)
+		t.Errorf("jobs %+v: want one partial run", jobs)
 	}
-	if gp, err := inventory.GetProject(ctx, p.ID); err != nil || gp.Status != "partial" {
-		t.Errorf("project %+v, %v: want status partial", gp, err)
+	code, env = trady(t, "status")
+	runs, _ := dataOf(env)["runs"].([]any)
+	if code != 0 || len(runs) != 1 || runs[0].(map[string]any)["source"] != "ep1" || runs[0].(map[string]any)["status"] != "partial" {
+		t.Errorf("status: exit %d, %v", code, env)
+	}
+}
+
+// A second run cuts the moments the first one saved, so a moment taken
+// out with `moment remove` stays out; it replaces the clips.
+func TestClipCreateKeepsSavedMoments(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	to := filepath.Join(t.TempDir(), "out")
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 {
+		t.Fatalf("first run: exit %d %v", code, env)
+	}
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	if len(ms) < 2 {
+		t.Fatalf("%d moments, want at least 2", len(ms))
+	}
+	if code, _ := trady(t, "moment", "remove", "ep1", ms[0].ID); code != 0 {
+		t.Fatal("moment remove")
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 || dataOf(env)["moment_count"] != float64(len(ms)-1) {
+		t.Fatalf("second run: exit %d %v", code, env)
+	}
+	if cs, _ := inventory.ListClips(ctx, src.ID); len(cs) != len(ms)-1 {
+		t.Errorf("%d clips after the second run, want %d", len(cs), len(ms)-1)
 	}
 }

@@ -42,7 +42,7 @@ func TestScoreMomentsPicksTheLivelyPart(t *testing.T) {
 	if m.EndSec-m.StartSec < minClip || m.EndSec-m.StartSec > maxClip {
 		t.Fatalf("bad length: %+v", m)
 	}
-	if m.ProjectID != "p" || m.Title == "" || m.Score < 1 || m.Score > 99 {
+	if m.SourceID != "p" || m.Title == "" || m.Score < 1 || m.Score > 99 {
 		t.Fatalf("bad moment: %+v", m)
 	}
 }

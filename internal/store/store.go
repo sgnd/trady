@@ -27,8 +27,10 @@ const (
 
 // Version is the format of the records in store.db that this trady reads
 // and writes. It is kept in the store's meta as "version"; a store without
-// one was written before trady kept it, and is version 1.
-const Version = 1
+// one was written before trady kept it, and is version 1. Version 2 keeps
+// moments, clips and jobs on their source (package inventory upgrades a
+// version 1 store when it opens it).
+const Version = 2
 
 var (
 	ErrNoStore    = errors.New("store: no store yet")

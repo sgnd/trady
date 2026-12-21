@@ -1,0 +1,330 @@
+package cli
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// The command table is the one source of the router, `trady schema`,
+// --help at every level and the checks in checkTable. A command is
+// `trady TYPE VERB NAME [ITEM] [flags]`, trady's own thing is
+// `trady NOUN [KIND] VERB`, and a built-in is `trady VERB`.
+
+// flag is one flag of a command: its name, the word for its value ("" for
+// a switch) and its one meaning. A name means the same on every command.
+type flag struct {
+	Name    string `json:"name"`
+	Value   string `json:"value,omitempty"`
+	Meaning string `json:"meaning"`
+}
+
+var (
+	flagLimit   = flag{"--limit", "N", "show at most N items; 0 shows all"}
+	flagTo      = flag{"--to", "DIR", "where the result is written: a file, or a folder when the command writes many files"}
+	flagStart   = flag{"--start", "SEC", "where the moment starts, in seconds from the start of the recording"}
+	flagEnd     = flag{"--end", "SEC", "where the moment ends, in seconds from the start of the recording"}
+	flagTitle   = flag{"--title", "TEXT", "the title of the moment: plain text, at most 120 characters"}
+	flagPicked  = flag{"--picked", "", "only the moments picked with `trady moment add`"}
+	flagAll     = flag{"--all", "", "every item instead of one named item"}
+	flagProject = flag{"--project", "", "the project in the current folder instead of the home folder"}
+	flagDryRun  = flag{"--dry-run", "", "show what would change, and change nothing"}
+)
+
+// globalFlags work on every command.
+var globalFlags = []flag{
+	{"--output", "FORMAT", "the output format: json, text, or auto (JSON when stdout is not a terminal); short -o"},
+	{"--help", "", "show the help of the command; short -h"},
+}
+
+// Tiers say what an AI agent may run (spec section 7.2): read and change
+// it may run; safety needs the person's yes; person it never runs.
+const (
+	tierRead   = "read"
+	tierChange = "change"
+	tierSafety = "safety"
+	tierPerson = "person"
+)
+
+const agentMayRun = "may run"
+
+// verb is one word of trady's closed verb list with komando's class for
+// it. A read-only verb only looks, so its commands are tier read.
+type verb struct {
+	class    string
+	readOnly bool
+}
+
+// verbs is trady's closed list (spec section 3.1), each verb with
+// komando's meaning. A verb outside it fails checkTable.
+var verbs = map[string]verb{
+	"add": {"inventory", false}, "create": {"inventory", false}, "edit": {"inventory", false},
+	"list": {"inventory", true}, "show": {"inventory", true}, "rename": {"inventory", false},
+	"remove": {"inventory", false}, "read": {"target", true}, "test": {"check", true},
+	"run": {"run", false}, "start": {"life", false}, "stop": {"life", false}, "status": {"life", true},
+	"install": {"setup", false}, "uninstall": {"setup", false},
+	"get": {"settings", true}, "set": {"settings", false},
+	"export": {"data", false}, "import": {"data", false},
+	"update": {"about", false}, "version": {"about", true}, "schema": {"about", true}, "doctor": {"about", true},
+}
+
+// topNames is the closed list of first words (spec section 2.2): the
+// built-ins, the five types and trady's own nouns. A new one needs the
+// owner's yes.
+var topNames = []string{
+	"list", "status", "config", "update", "version", "schema", "agent", "doctor",
+	"source", "transcript", "moment", "clip", "animation",
+	"style", "template", "engine", "model",
+}
+
+// command is one row of the table.
+type command struct {
+	Path     string   `json:"path"`
+	Usage    []string `json:"usage"`
+	Short    string   `json:"short"`
+	Tier     string   `json:"tier"`
+	Agent    string   `json:"agent"`
+	Flags    []flag   `json:"flags"`
+	Engines  []string `json:"engines,omitempty"`
+	Examples []string `json:"examples"`
+	run      func(c call) int
+}
+
+// words splits the path: the type or noun words, then the verb.
+func (c *command) words() (typ, verb string) {
+	f := strings.Fields(c.Path)
+	return strings.Join(f[:len(f)-1], " "), f[len(f)-1]
+}
+
+func (c *command) flag(name string) (flag, bool) {
+	i := slices.IndexFunc(c.Flags, func(f flag) bool { return f.Name == name })
+	if i < 0 {
+		return flag{}, false
+	}
+	return c.Flags[i], true
+}
+
+// groups are the words that stand before a verb, with what they hold.
+var groups = map[string]string{
+	"source":      "Recordings in trady's list: add, list, show, remove",
+	"transcript":  "The timed text of a recording: create, read, remove",
+	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
+	"clip":        "Short captioned clips cut from the moments: create, list",
+	"agent":       "AI agents that use trady: install the skill",
+	"agent skill": "The trady skill for AI agents: install",
+}
+
+// commands is the table, batch 1 of the command structure spec. It is
+// filled in init because schema and help read it.
+var commands []*command
+
+func init() {
+	commands = []*command{
+		{Path: "list", Usage: []string{"trady list [--limit N]"}, Short: "List the recordings in trady's list",
+			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
+			Examples: []string{"trady list", "trady list --limit 5"}, run: cmdList},
+		{Path: "status", Usage: []string{"trady status [--limit N]"}, Short: "Show the clip runs and how each one ended",
+			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
+			Examples: []string{"trady status", "trady status --limit 3"}, run: cmdStatus},
+		{Path: "version", Usage: []string{"trady version"}, Short: "Show the version of trady",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady version"}, run: cmdVersion},
+		{Path: "schema", Usage: []string{"trady schema [COMMAND...]"}, Short: "Show every command, exit code and error code as data",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady schema", "trady schema moment add"}, run: cmdSchema},
+		{Path: "doctor", Usage: []string{"trady doctor"}, Short: "Check the store, ffmpeg, whisper-cli and the model",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady doctor"}, run: cmdDoctor},
+
+		{Path: "source add", Usage: []string{"trady source add NAME PATH", "trady source add PATH..."},
+			Short: "Add a recording to trady's list", Tier: tierChange, Agent: agentMayRun,
+			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4"}, run: sourceAdd},
+		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in trady's list",
+			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
+			Examples: []string{"trady source list", "trady source list --limit 10"}, run: sourceList},
+		{Path: "source show", Usage: []string{"trady source show NAME"}, Short: "Show a recording with its transcript, moments and clips",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady source show ep1"}, run: sourceShow},
+		{Path: "source remove", Usage: []string{"trady source remove NAME"}, Short: "Take a recording and its records out of trady's list",
+			Tier: tierChange, Agent: agentMayRun,
+			Examples: []string{"trady source remove ep1"}, run: sourceRemove},
+
+		{Path: "transcript create", Usage: []string{"trady transcript create NAME"}, Short: "Make the timed text of a recording with whisper.cpp",
+			Tier: tierChange, Agent: agentMayRun, Engines: []string{"ffmpeg", "whisper-cli"},
+			Examples: []string{"trady transcript create ep1"}, run: transcriptCreate},
+		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
+		{Path: "transcript remove", Usage: []string{"trady transcript remove NAME"}, Short: "Remove the transcript of a recording",
+			Tier: tierChange, Agent: agentMayRun,
+			Examples: []string{"trady transcript remove ep1"}, run: transcriptRemove},
+
+		{Path: "moment create", Usage: []string{"trady moment create NAME"}, Short: "Score the transcript and save the best moments",
+			Tier: tierChange, Agent: agentMayRun,
+			Examples: []string{"trady moment create ep1"}, run: momentCreate},
+		{Path: "moment add", Usage: []string{"trady moment add NAME --start SEC --end SEC [--title TEXT]"},
+			Short: "Pick a moment of a recording yourself", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagStart, flagEnd, flagTitle},
+			Examples: []string{`trady moment add ep1 --start 30 --end 62.5 --title "Why the plan failed"`, "trady moment add ep1 --start 120 --end 150"}, run: momentAdd},
+		{Path: "moment list", Usage: []string{"trady moment list NAME [--limit N]"}, Short: "List the moments of a recording",
+			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
+			Examples: []string{"trady moment list ep1"}, run: momentList},
+		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM", "trady moment remove NAME --picked", "trady moment remove NAME --all"},
+			Short: "Remove one moment, the picked moments or every moment", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagPicked, flagAll},
+			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked"}, run: momentRemove},
+
+		{Path: "clip create", Usage: []string{"trady clip create NAME [--to DIR]"}, Short: "Cut the moments of a recording into captioned clips",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagTo}, Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips"}, run: clipCreate},
+		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
+			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
+			Examples: []string{"trady clip list ep1"}, run: clipList},
+
+		{Path: "agent skill install", Usage: []string{"trady agent skill install [--project] [--dry-run]"},
+			Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use trady", Tier: tierChange,
+			Agent:    "may run with --project or --dry-run; the home-wide install stops with NEEDS_PERSON",
+			Flags:    []flag{flagProject, flagDryRun},
+			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},
+	}
+}
+
+var flagName = regexp.MustCompile(`^--[a-z][a-z-]*$`)
+
+// checkTable lists every way the table breaks the rules of the command
+// structure spec: a verb outside the closed list, a first word outside the
+// closed list, a command without a tier or with the wrong one, a flag with
+// two meanings, and help that does not match the command.
+func checkTable(cmds []*command) []string {
+	var bad []string
+	add := func(format string, a ...any) { bad = append(bad, fmt.Sprintf(format, a...)) }
+	seen := map[string]bool{}
+	meaning := map[string]flag{}
+	for _, c := range cmds {
+		if seen[c.Path] {
+			add("%s: listed twice", c.Path)
+		}
+		seen[c.Path] = true
+		typ, v := c.words()
+		first := strings.Fields(c.Path)[0]
+		if !slices.Contains(topNames, first) {
+			add("%s: %q is not a top-level name of trady", c.Path, first)
+		}
+		vb, ok := verbs[v]
+		if !ok {
+			add("%s: the verb %q is not in trady's verb list", c.Path, v)
+		}
+		switch c.Tier {
+		case tierRead, tierChange, tierSafety, tierPerson:
+		case "":
+			add("%s: no tier", c.Path)
+		default:
+			add("%s: unknown tier %q", c.Path, c.Tier)
+		}
+		if ok && vb.readOnly && c.Tier != "" && c.Tier != tierRead {
+			add("%s: the verb %q only looks, so the tier is read, not %s", c.Path, v, c.Tier)
+		}
+		if ok && !vb.readOnly && c.Tier == tierRead {
+			add("%s: the verb %q changes something, so the tier is not read", c.Path, v)
+		}
+		if c.Agent == "" {
+			add("%s: no agent rule", c.Path)
+		}
+		if typ != "" && groups[typ] == "" {
+			add("%s: the group %q has no help line", c.Path, typ)
+		}
+		if c.Short == "" || len(c.Short) > 72 || strings.HasSuffix(c.Short, ".") {
+			add("%s: the short help is empty, longer than 72 characters or ends with a full stop", c.Path)
+		}
+		if c.run == nil {
+			add("%s: nothing runs it", c.Path)
+		}
+		for _, f := range c.Flags {
+			if !flagName.MatchString(f.Name) || f.Meaning == "" {
+				add("%s: flag %q needs a lower-case --name and a meaning", c.Path, f.Name)
+			}
+			if prev, ok := meaning[f.Name]; ok && prev != f {
+				add("%s: flag %s has two meanings: %q (%s) and %q (%s)", c.Path, f.Name, prev.Meaning, prev.Value, f.Meaning, f.Value)
+			}
+			meaning[f.Name] = f
+		}
+		bad = append(bad, checkUsage(c)...)
+	}
+	return bad
+}
+
+// checkUsage checks that the usage lines and examples of c name its path
+// and exactly its flags.
+func checkUsage(c *command) []string {
+	var bad []string
+	inUsage := map[string]bool{}
+	if len(c.Usage) == 0 {
+		bad = append(bad, c.Path+": no usage line")
+	}
+	for _, u := range c.Usage {
+		if !strings.HasPrefix(u+" ", "trady "+c.Path+" ") {
+			bad = append(bad, fmt.Sprintf("%s: usage %q does not start with the command", c.Path, u))
+		}
+		for _, w := range strings.Fields(u) {
+			if name := strings.Trim(w, "[]"); strings.HasPrefix(name, "--") {
+				inUsage[name] = true
+				if _, ok := c.flag(name); !ok {
+					bad = append(bad, fmt.Sprintf("%s: usage names %s, which it does not have", c.Path, name))
+				}
+			}
+		}
+	}
+	for _, f := range c.Flags {
+		if !inUsage[f.Name] {
+			bad = append(bad, fmt.Sprintf("%s: usage does not show %s", c.Path, f.Name))
+		}
+	}
+	if len(c.Examples) == 0 {
+		bad = append(bad, c.Path+": no example")
+	}
+	for _, e := range c.Examples {
+		words := splitExample(e)
+		if !strings.HasPrefix(strings.Join(words, " ")+" ", "trady "+c.Path+" ") {
+			bad = append(bad, fmt.Sprintf("%s: example %q runs another command", c.Path, e))
+			continue
+		}
+		for _, w := range words {
+			if strings.HasPrefix(w, "--") {
+				if _, ok := c.flag(w); !ok {
+					bad = append(bad, fmt.Sprintf("%s: example %q has %s, which it does not have", c.Path, e, w))
+				}
+			}
+		}
+	}
+	return bad
+}
+
+// splitExample splits an example line into words as a shell would, for
+// the quotes the examples use.
+func splitExample(s string) []string {
+	var words []string
+	var cur strings.Builder
+	quote, in := rune(0), false
+	for _, r := range s {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote == 0 && (r == '"' || r == '\''):
+			quote, in = r, true
+		case quote == 0 && r == ' ':
+			if in {
+				words = append(words, cur.String())
+				cur.Reset()
+				in = false
+			}
+		default:
+			cur.WriteRune(r)
+			in = true
+		}
+	}
+	if in {
+		words = append(words, cur.String())
+	}
+	return words
+}

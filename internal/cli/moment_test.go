@@ -1,0 +1,244 @@
+package cli
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/media"
+	"github.com/sgnd/trady/internal/out"
+)
+
+func TestMomentAddPicksAndRemovePickedClears(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+
+	code, env := trady(t, "moment", "add", "ep1", "--start", "30", "--end", "62.5", "--title", "Why the plan failed")
+	if code != 0 || dataOf(env)["next"] != "trady clip create ep1" {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	if len(ms) != 1 || !ms[0].Picked || ms[0].StartSec != 30 || ms[0].EndSec != 62.5 || ms[0].Title != "Why the plan failed" {
+		t.Fatalf("moments %+v", ms)
+	}
+
+	code, env = trady(t, "moment", "list", "ep1")
+	if code != 0 || dataOf(env)["count"] != 1.0 {
+		t.Errorf("list: exit %d %v", code, env)
+	}
+
+	if code, env := trady(t, "moment", "remove", "ep1", "--picked"); code != 0 || dataOf(env)["removed_count"] != 1.0 {
+		t.Fatalf("remove --picked: exit %d %v", code, env)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
+		t.Errorf("after --picked: %+v", ms)
+	}
+}
+
+func TestMomentAddRefusesBadInput(t *testing.T) {
+	withRecording(t, 600)
+	cases := []struct {
+		name string
+		args []string
+		exit int
+		code string
+	}{
+		{"no range", []string{"add", "ep1"}, out.ExitUsage, codeUsage},
+		{"only start", []string{"add", "ep1", "--start", "5"}, out.ExitUsage, codeUsage},
+		{"not a number", []string{"add", "ep1", "--start", "abc", "--end", "40"}, out.ExitUsage, codeUsage},
+		{"too short", []string{"add", "ep1", "--start", "10", "--end", "11"}, out.ExitUsage, codeUsage},
+		{"past the end", []string{"add", "ep1", "--start", "590", "--end", "640"}, out.ExitUsage, codeUsage},
+		{"a removed flag", []string{"add", "ep1", "--clear"}, out.ExitUsage, codeUsage},
+		{"no such recording", []string{"add", "nope", "--start", "10", "--end", "40"}, out.ExitNotFound, codeSourceNotFound},
+	}
+	for _, c := range cases {
+		code, env := trady(t, append([]string{"moment"}, c.args...)...)
+		if got, _, _ := errorOf(env); code != c.exit || got != c.code {
+			t.Errorf("%s: exit %d, error %v", c.name, code, env["error"])
+		}
+	}
+}
+
+func TestMomentAddRefusesOverlapAndTooMany(t *testing.T) {
+	ctx, src := withRecording(t, 3000)
+	add := func(start, end string) (int, string) {
+		code, env := trady(t, "moment", "add", "ep1", "--start", start, "--end", end)
+		c, _, _ := errorOf(env)
+		return code, c
+	}
+	if code, _ := add("100", "130"); code != 0 {
+		t.Fatalf("first pick: exit %d", code)
+	}
+	for name, w := range map[string][2]string{
+		"the same window": {"100", "130"},
+		"inside":          {"105", "125"},
+		"overlapping":     {"120", "150"},
+	} {
+		if code, c := add(w[0], w[1]); code != out.ExitUsage || c != codeUsage {
+			t.Errorf("%s: exit %d, code %q, want exit %d USAGE", name, code, c, out.ExitUsage)
+		}
+	}
+	if code, _ := add("130", "160"); code != 0 {
+		t.Errorf("a window that only touches the first: exit %d", code)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 2 {
+		t.Fatalf("%d picks stored, want 2", len(ms))
+	}
+
+	for i := 2; i < media.MaxMoments; i++ {
+		start := 200 + 100*i
+		if code, _ := add(strconv.Itoa(start), strconv.Itoa(start+30)); code != 0 {
+			t.Fatalf("pick %d: exit %d", i+1, code)
+		}
+	}
+	if code, c := add("2000", "2030"); code != out.ExitUsage || c != codeUsage {
+		t.Errorf("pick %d: exit %d, code %q, want exit %d USAGE", media.MaxMoments+1, code, c, out.ExitUsage)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != media.MaxMoments {
+		t.Errorf("%d picks stored, want %d", len(ms), media.MaxMoments)
+	}
+	if code, _ := trady(t, "moment", "remove", "ep1", "--picked"); code != 0 {
+		t.Fatalf("remove --picked: exit %d", code)
+	}
+	if code, _ := add("100", "130"); code != 0 {
+		t.Errorf("after remove --picked: exit %d", code)
+	}
+}
+
+func TestMomentAddRefusesControlCharactersInTitle(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for name, title := range map[string]string{
+		"escape":          "a\x1b[2Jb",
+		"bell":            "a\x07b",
+		"newline inside":  "a\nb",
+		"tab inside":      "a\tb",
+		"delete":          "a\x7fb",
+		"C1 control code": "a\u009bb",
+	} {
+		code, env := trady(t, "moment", "add", "ep1", "--start", "30", "--end", "60", "--title", title)
+		if c, _, _ := errorOf(env); code != out.ExitUsage || c != codeUsage {
+			t.Errorf("%s: exit %d, error %v", name, code, env["error"])
+		}
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
+		t.Errorf("a refused title was stored: %+v", ms)
+	}
+	if code, _ := trady(t, "moment", "add", "ep1", "--start", "30", "--end", "60", "--title", "Ünïcode, fine"); code != 0 {
+		t.Errorf("a plain title with accents was refused: exit %d", code)
+	}
+}
+
+func TestMomentListTextShowsStoredTitlesSafely(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "x\x1b[31mred\x07", Category: "picked", StartSec: 30, EndSec: 60, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	code, got, _ := tradyText(t, "moment", "list", "ep1")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.ContainsAny(got, "\x1b\x07") {
+		t.Errorf("control characters reached the terminal text: %q", got)
+	}
+	if !strings.Contains(got, `x\e[31mred\x07`) {
+		t.Errorf("the title is not shown as visible text: %q", got)
+	}
+}
+
+// moment create scores the transcript, replaces the scored moments of the
+// last scoring and keeps the picks.
+func TestMomentCreateKeepsPicks(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "old score", StartSec: 0, EndSec: 30}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 100, EndSec: 140, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	code, env := trady(t, "moment", "create", "ep1")
+	d := dataOf(env)
+	if code != 0 || d["picked_count"] != 1.0 || d["count"].(float64) < 1 {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	titles := ""
+	for _, m := range ms {
+		titles += m.Title + ";"
+	}
+	if !strings.Contains(titles, "mine;") || strings.Contains(titles, "old score") {
+		t.Errorf("moments after moment create: %s", titles)
+	}
+}
+
+func TestMomentRemoveOneOrAll(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	a, _ := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "a", StartSec: 0, EndSec: 30})
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "b", StartSec: 60, EndSec: 90, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if code, env := trady(t, "moment", "remove", "ep1", a.ID[:7]); code != out.ExitNotFound {
+		t.Errorf("an ID shorter than lists print: exit %d %v", code, env)
+	}
+	if code, env := trady(t, "moment", "remove", "ep1", "nope0000"); code != out.ExitNotFound {
+		t.Errorf("no such moment: exit %d %v", code, env)
+	} else if c, _, hint := errorOf(env); c != codeMomentNotFound || !strings.Contains(hint, "trady moment list ep1") {
+		t.Errorf("no such moment: %s, %q", c, hint)
+	}
+	if code, env := trady(t, "moment", "remove", "ep1", a.ID[:8]); code != 0 {
+		t.Fatalf("remove by the short ID: exit %d %v", code, env)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 1 || ms[0].Title != "b" {
+		t.Fatalf("after removing a: %+v", ms)
+	}
+	for _, bad := range [][]string{
+		{"moment", "remove", "ep1"},
+		{"moment", "remove", "ep1", "--picked", "--all"},
+		{"moment", "remove", "ep1", "x", "--all"},
+	} {
+		if code, _ := trady(t, bad...); code != out.ExitUsage {
+			t.Errorf("%v: exit %d, want a usage error", bad, code)
+		}
+	}
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 1.0 {
+		t.Fatalf("--all: exit %d %v", code, env)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
+		t.Errorf("after --all: %+v", ms)
+	}
+}
+
+func TestPickedMomentsReplaceScoring(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	segs := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Honestly, why is this the biggest mistake?"}, {StartSec: 30, EndSec: 60, Text: "Because nobody checks the first step."}}
+
+	got, how, err := chooseMoments(ctx, src, segs, false)
+	if err != nil || len(got) == 0 || how == "" || got[0].Picked {
+		t.Fatalf("without picks: %+v %q %v", got, how, err)
+	}
+	again, how, err := chooseMoments(ctx, src, segs, false)
+	if err != nil || len(again) != len(got) || again[0].ID != got[0].ID || !strings.Contains(how, "earlier scoring") {
+		t.Fatalf("a second run does not reuse the saved moments: %+v %q %v", again, how, err)
+	}
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 100, EndSec: 140, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, how, err = chooseMoments(ctx, src, segs, true)
+	if err != nil || len(got) != 1 || got[0].Title != "mine" || !got[0].Picked {
+		t.Fatalf("with a pick: %+v %v", got, err)
+	}
+	if want := "picked with `trady moment add`"; how != want {
+		t.Errorf("selection note %q, want %q", how, want)
+	}
+}
+
+func TestCaptionNoteSaysWhichStyle(t *testing.T) {
+	words := []inventory.Segment{{Text: "hi", Words: []inventory.Word{{Text: "hi", EndSec: 1}}}}
+	lines := []inventory.Segment{{Text: "hi"}}
+	if got := captionNote("from the saved transcript", words); got != "burned in word by word, from the saved transcript (1 segments)" {
+		t.Errorf("words: %q", got)
+	}
+	got := captionNote("from the saved transcript", lines)
+	if want := "burned in one line per segment, from the saved transcript (1 segments); run `trady transcript create` again for word by word"; got != want {
+		t.Errorf("lines: %q", got)
+	}
+}

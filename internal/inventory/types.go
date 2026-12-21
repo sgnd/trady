@@ -1,4 +1,5 @@
-// Package inventory stores the sealed media records: sources, projects, moments, clips, transcripts and jobs.
+// Package inventory stores the sealed media records: sources, and the
+// transcripts, moments, clips and jobs that hang on a source.
 package inventory
 
 import (
@@ -12,11 +13,10 @@ import (
 )
 
 const (
-	TypeSource  = "source"
-	TypeProject = "project"
-	TypeMoment  = "moment"
-	TypeClip    = "clip"
-	TypeJob     = "job"
+	TypeSource = "source"
+	TypeMoment = "moment"
+	TypeClip   = "clip"
+	TypeJob    = "job"
 
 	TypeTranscript = "transcript"
 )
@@ -33,34 +33,24 @@ type Source struct {
 	AddedAt     time.Time `json:"added_at"`
 }
 
-type Project struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	SourceID  string    `json:"source_id"`
-	Status    string    `json:"status"` // pending|probing|ready|selecting|rendering|done|failed
-	Error     string    `json:"error,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
 type Moment struct {
-	ID        string  `json:"id"`
-	ProjectID string  `json:"project_id"`
-	Title     string  `json:"title"`
-	Category  string  `json:"category"`
-	Score     int     `json:"score"`
-	StartSec  float64 `json:"start_sec"`
-	EndSec    float64 `json:"end_sec"`
-	Picked    bool    `json:"picked,omitempty"` // set by a person or an agent with `moment set`, not scored
+	ID       string  `json:"id"`
+	SourceID string  `json:"source_id"`
+	Title    string  `json:"title"`
+	Category string  `json:"category"`
+	Score    int     `json:"score"`
+	StartSec float64 `json:"start_sec"`
+	EndSec   float64 `json:"end_sec"`
+	Picked   bool    `json:"picked,omitempty"` // set by a person or an agent with `moment add`, not scored
 }
 
 type Clip struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"project_id"`
-	MomentID  string `json:"moment_id"`
-	Path      string `json:"path,omitempty"`
-	Status    string `json:"status"` // pending|rendered|failed|skipped
-	Note      string `json:"note,omitempty"`
+	ID       string `json:"id"`
+	SourceID string `json:"source_id"`
+	MomentID string `json:"moment_id"`
+	Path     string `json:"path,omitempty"`
+	Status   string `json:"status"` // pending|rendered|failed|skipped
+	Note     string `json:"note,omitempty"`
 }
 
 // Segment is one timed piece of a transcript.
@@ -90,8 +80,8 @@ type Transcript struct {
 type Job struct {
 	ID         string     `json:"id"`
 	Kind       string     `json:"kind"`
-	ProjectID  string     `json:"project_id,omitempty"`
-	Status     string     `json:"status"` // queued|running|done|failed
+	SourceID   string     `json:"source_id,omitempty"`
+	Status     string     `json:"status"` // running|done|partial|failed
 	Message    string     `json:"message,omitempty"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -103,6 +93,9 @@ func withDB(ctx context.Context, create bool, fn func(*sealdb.DB) error) error {
 		return err
 	}
 	defer db.Close()
+	if err := upgrade(ctx, db); err != nil {
+		return err
+	}
 	return fn(db)
 }
 

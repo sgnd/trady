@@ -59,8 +59,15 @@ func Errf(exit int, code, hint, format string, a ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, a...), Hint: hint, Exit: exit}
 }
 
+// The hints of the codes this package makes itself.
+const (
+	UsageHint       = "see how to use it with `trady --help`, or every command with `trady schema`"
+	NeedsPersonHint = "ask a person to run this in their own terminal"
+	ErrorHint       = "read the message; `trady doctor` checks this computer"
+)
+
 func Usage(format string, a ...any) *Error {
-	return Errf(ExitUsage, "USAGE", "run with --help or `trady schema` for the command reference", format, a...)
+	return Errf(ExitUsage, "USAGE", UsageHint, format, a...)
 }
 
 type Envelope struct {
@@ -158,7 +165,7 @@ func (p *Printer) Fail(err error) int {
 	defer p.mu.Unlock()
 	e, ok := err.(*Error)
 	if !ok {
-		e = Errf(ExitError, "ERROR", "read the message; `trady doctor` checks this computer", "%v", err)
+		e = Errf(ExitError, "ERROR", ErrorHint, "%v", err)
 	}
 	if e.Exit == 0 {
 		e.Exit = ExitError
@@ -186,8 +193,7 @@ func IsAgent() bool {
 
 // NeedsPerson stops an agent that needs a human at a TTY.
 func NeedsPerson(what string) *Error {
-	return Errf(ExitPolicy, "NEEDS_PERSON", "ask a person to run this in their own terminal",
-		"%s needs a person at a terminal", what)
+	return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal", what)
 }
 
 // ParseOutputFlag takes -o/--output FORMAT out of args. FORMAT is json,

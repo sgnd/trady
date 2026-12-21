@@ -26,7 +26,7 @@ var cues = map[string][]string{
 // and needs no model: it builds windows on sentence edges, scores each by
 // cue words, questions, numbers and how dense the speech is, and keeps the
 // best windows that do not overlap. Without segments it returns nil.
-func ScoreMoments(projectID string, segs []inventory.Segment, max int) []inventory.Moment {
+func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventory.Moment {
 	type cand struct {
 		start, end float64
 		text       string
@@ -74,12 +74,12 @@ func ScoreMoments(projectID string, segs []inventory.Segment, max int) []invento
 	out := make([]inventory.Moment, 0, len(picked))
 	for _, c := range picked {
 		out = append(out, inventory.Moment{
-			ProjectID: projectID,
-			Title:     title(c.text),
-			Category:  c.cat,
-			Score:     clamp(int(c.score), 1, 99),
-			StartSec:  c.start,
-			EndSec:    c.end,
+			SourceID: sourceID,
+			Title:    title(c.text),
+			Category: c.cat,
+			Score:    clamp(int(c.score), 1, 99),
+			StartSec: c.start,
+			EndSec:   c.end,
 		})
 	}
 	return out

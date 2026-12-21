@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -136,15 +135,11 @@ func emptyDash(s string) string {
 	return s
 }
 
-func cmdDoctor(args []string) int {
-	if hasHelp(args) {
-		out.P.Print(usage("doctor") + "\nChecks TRADY_HOME, the sealed store, its key mode, ffmpeg, whisper-cli and the network rule.")
-		return 0
+func cmdDoctor(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
 	}
-	if _, _, ok := parse("doctor", args, nil); !ok {
-		return out.ExitUsage
-	}
-	ctx := context.Background()
+	ctx := c.ctx
 	dir, err := home.Ensure()
 	if err != nil {
 		return out.P.Fail(err)
@@ -171,7 +166,7 @@ func cmdDoctor(args []string) int {
 	path := store.Path(store.DBFile)
 	meta, err := sealdb.Peek(ctx, path)
 	if errors.Is(err, os.ErrNotExist) {
-		d.Store = "missing (will be created on first secret/source write)"
+		d.Store = "missing (made when you add the first recording)"
 		out.P.Print(d)
 		return 0
 	}

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,26 +13,8 @@ import (
 	"github.com/sgnd/trady/skills"
 )
 
-//go:embed guide.md
-var guideMD string
-
 // isAgent says whether prompts and installs must wait for a person. Tests replace it.
 var isAgent = out.IsAgent
-
-func cmdGuide(args []string) int {
-	if len(args) > 0 && args[0] == "install" {
-		_, vals, ok := parse("guide install", args[1:], map[string]bool{"--project": false, "--dry-run": false})
-		if !ok {
-			return out.ExitUsage
-		}
-		return guideInstall(vals["--project"] == "true", vals["--dry-run"] == "true")
-	}
-	if _, _, ok := parse("guide", args, nil); !ok {
-		return out.ExitUsage
-	}
-	out.P.Print(strings.TrimSpace(guideMD) + "\n")
-	return 0
-}
 
 // skillDirs are the folders AI agents read skills from: Claude Code reads
 // .claude/skills; Codex, Cursor, Gemini CLI and others read .agents/skills.
@@ -70,13 +51,18 @@ func (r skillResult) Text() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// guideInstall teaches Claude Code, Codex, Cursor and Gemini CLI to use trady
-// by writing the skill that is built into this binary. An agent may look
-// (--dry-run) and may install into the project it works in (--project); the
-// home-wide install changes every project on the machine, so a person runs it.
-func guideInstall(project, dry bool) int {
+// agentSkillInstall teaches Claude Code, Codex, Cursor and Gemini CLI to use
+// trady by writing the skill that is built into this binary. An agent may
+// look (--dry-run) and may install into the project it works in
+// (--project); the home-wide install changes every project on the machine,
+// so a person runs it.
+func agentSkillInstall(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
+	}
+	project, dry := c.on("--project"), c.on("--dry-run")
 	if isAgent() && !dry && !project {
-		return out.P.Fail(out.NeedsPerson("guide install"))
+		return out.P.Fail(out.NeedsPerson("agent skill install"))
 	}
 	home, homeErr := os.UserHomeDir()
 	base, err := home, homeErr
@@ -84,13 +70,13 @@ func guideInstall(project, dry bool) int {
 		base, err = os.Getwd()
 	}
 	if err != nil {
-		return out.P.Fail(out.Errf(out.ExitError, "NO_FOLDER", "set HOME, or run it from the project folder", "cannot find the folder to install into: %v", err))
+		return out.P.Fail(errc(codeNoFolder, "cannot find the folder to install into: %v", err))
 	}
 	// --project from the home folder is the home-wide install
 	if isAgent() && !dry && project && homeErr == nil {
 		same, err := sameFolder(base, home)
 		if err != nil || same {
-			return out.P.Fail(out.NeedsPerson("guide install in the home folder"))
+			return out.P.Fail(out.NeedsPerson("agent skill install in the home folder"))
 		}
 	}
 	var paths []string
@@ -99,14 +85,14 @@ func guideInstall(project, dry bool) int {
 	}
 	if project {
 		if err := noLinksUnder(base, paths); err != nil {
-			return out.P.Fail(out.Errf(out.ExitError, "WRITE_FAILED", "remove the link, or install for your home folder without --project", "%v", err))
+			return out.P.Fail(errc(codeWriteFailed, "%v", err).WithHint("remove the link, or install for your home folder without --project"))
 		}
 	}
 	res := skillResult{Files: []skillFile{}, dryRun: dry}
 	for _, p := range paths {
 		f, err := installSkill(p, dry)
 		if err != nil {
-			return out.P.Fail(out.Errf(out.ExitError, "WRITE_FAILED", "check that you may write to this folder", "%v", err))
+			return out.P.Fail(errc(codeWriteFailed, "%v", err))
 		}
 		res.Files = append(res.Files, f)
 	}

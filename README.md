@@ -16,8 +16,6 @@ CLI, your own bot) can both use:
   your machine.
 - Nothing is uploaded. trady makes no network calls, and its records are
   encrypted (AES-256-GCM) in `~/.trady`.
-- Secrets go in a vault. An AI agent sets them from the environment and
-  cannot print them.
 - Readable text for you, JSON for an agent.
 - One file to install: a static Go binary, built like
   [komando](https://github.com/sgnd/komando).
@@ -43,8 +41,8 @@ trady doctor
 ```
 
 Clips need `ffmpeg` (it brings `ffprobe`), and captions need `whisper-cli`
-and a model. Without ffmpeg, `project run` keeps the moments, marks each clip
-`skipped` and fails with `TOOL_MISSING` (exit 6), because no clip was made.
+and a model. Without ffmpeg, `clip create` keeps the moments, marks each clip
+`skipped` and fails with `ENGINE_MISSING` (exit 3), because no clip was made.
 `trady doctor` prints the exact command for each missing tool. trady never
 installs anything itself:
 
@@ -55,7 +53,7 @@ installs anything itself:
 | Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | `trady doctor` prints one `curl.exe -fL --create-dirs -o "<your path>\ggml-base.bin"` line with the same URL; it runs in cmd and in PowerShell |
 
 Burned-in captions need an ffmpeg built with libass. Homebrew's `ffmpeg` is
-not: with it, `project run` cuts each clip and saves its captions as an
+not: with it, `clip create` cuts each clip and saves its captions as an
 `.srt` beside it. The Homebrew formula `ffmpeg-full` is built with libass.
 `trady doctor` says which ffmpeg it found.
 
@@ -66,31 +64,33 @@ More detail: [Install](docs/features/install.md).
 ## Quick start
 
 ```bash
-trady source add ./episode.mp4 --name ep1
-trady source transcribe ep1
-trady project create ep1 --name ep1-cuts
-trady project run ep1-cuts --out ./exports
-trady moment list ep1-cuts
-trady clip list ep1-cuts
+trady source add ep1 ./episode.mp4
+trady clip create ep1 --to ./clips
+trady clip list ep1
 ```
 
-Agents: set `TRADY_AGENT=1`, prefer `-o json`, start with `trady guide`.
+`clip create` makes the transcript (when whisper.cpp and a model are
+installed) and the moments first, when the recording has none. Each step
+has its own command too: `transcript create`, `moment create`.
+
+Agents: set `TRADY_AGENT=1`, prefer `-o json`, start with `trady doctor`
+and `trady schema`.
 
 To choose the moments yourself (or let your agent choose them), read the
-transcript with `trady source transcript ep1`, then:
+transcript with `trady transcript read ep1`, then:
 
 ```bash
-trady moment set ep1-cuts --start 30 --end 62.5 --title "Why the plan failed"
-trady project run ep1-cuts --out ./exports   # cuts exactly your picks
-trady moment set ep1-cuts --clear            # back to scored moments
+trady moment add ep1 --start 30 --end 62.5 --title "Why the plan failed"
+trady clip create ep1 --to ./clips   # cuts exactly your picks
+trady moment remove ep1 --picked     # back to scored moments
 ```
 
 ## Connect your AI agent
 
 ```bash
-trady guide install            # Claude Code, Codex, Cursor, Gemini CLI
-trady guide install --project  # only for the folder you are in
-trady guide install --dry-run  # show where it would write
+trady agent skill install            # Claude Code, Codex, Cursor, Gemini CLI
+trady agent skill install --project  # only for the folder you are in
+trady agent skill install --dry-run  # show where it would write
 ```
 
 It writes the trady skill to `~/.claude/skills/trady/SKILL.md` (Claude Code)
@@ -102,19 +102,37 @@ agents that read no skills.
 
 ## Commands
 
-| Area | Commands |
-|------|----------|
-| Meta | `version`, `doctor`, `guide [install]`, `schema`, `list` |
-| Secrets | `secret set\|list\|show\|rm` |
-| Media | `source add\|list\|transcribe\|transcript\|rm` |
-| Projects | `project create\|list\|get\|status\|run\|rm` |
-| Results | `moment list\|set`, `clip list`, `job list\|get` |
+A command is `trady TYPE VERB NAME [ITEM] [flags]`, where NAME is the
+recording's name. Every command takes `-o json|text` and `--help`;
+`trady schema` prints all of them as data, with their exit and error codes.
+
+| Command | What it does |
+|---|---|
+| `trady list` | List the recordings in trady's list |
+| `trady status` | Show the clip runs and how each one ended |
+| `trady version` | Show the version of trady |
+| `trady schema [COMMAND...]` | Show every command, exit code and error code as data |
+| `trady doctor` | Check the store, ffmpeg, whisper-cli and the model |
+| `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name |
+| `trady source list` | List the recordings |
+| `trady source show NAME` | Show a recording with its transcript, moments and clips |
+| `trady source remove NAME` | Take a recording and its records out of trady's list; files stay |
+| `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp |
+| `trady transcript read NAME` | Print the transcript |
+| `trady transcript remove NAME` | Remove the transcript |
+| `trady moment create NAME` | Score the transcript and save the best moments; picks stay |
+| `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
+| `trady moment list NAME` | List the moments of a recording |
+| `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
+| `trady clip create NAME` | Cut the moments into captioned clips (`--to DIR`) |
+| `trady clip list NAME` | List the clips of a recording |
+| `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use trady |
 
 ## Scope
 
-With a transcript, `project run` ranks moments with simple local rules
+With a transcript, `moment create` ranks moments with simple local rules
 (cue words, questions, numbers, speech pace), not an AI judge. Without one
-it uses evenly spaced windows. Moments you set with `moment set` replace
+it uses evenly spaced windows. Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
 by word when whisper.cpp and a model are installed: up to four words a line,
 each word fills with colour while it is spoken.

@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,81 +12,101 @@ import (
 	"github.com/sgnd/trady/internal/out"
 )
 
-func cmdSource(args []string) int {
-	if len(args) == 0 || hasHelp(args) {
-		out.P.Print(usage("source"))
-		return 0
+// sourceAdd adds `NAME PATH`, or one recording per PATH named after its
+// file. When the first of two words is a file, both are paths. Every path
+// and name is checked before anything is added, so a bad one adds none.
+func sourceAdd(c call) int {
+	if len(c.pos) == 0 {
+		return c.fail(c.usage("source add needs NAME PATH, or PATH"))
 	}
-	ctx := context.Background()
-	switch args[0] {
-	case "add":
-		return sourceAdd(ctx, args[1:])
-	case "list":
-		if _, _, ok := parse("source list", args[1:], nil); !ok {
-			return out.ExitUsage
+	type entry struct{ name, path string }
+	var add []entry
+	if len(c.pos) == 2 && !isFile(c.pos[0]) {
+		add = []entry{{c.pos[0], c.pos[1]}}
+	} else {
+		for _, p := range c.pos {
+			add = append(add, entry{"", p})
 		}
-		return sourceList(ctx)
-	case "transcribe":
-		pos, _, ok := parse("source transcribe", args[1:], nil, "NAME|ID")
-		if !ok {
-			return out.ExitUsage
-		}
-		return sourceTranscribe(ctx, pos[0])
-	case "transcript":
-		pos, _, ok := parse("source transcript", args[1:], nil, "NAME|ID")
-		if !ok {
-			return out.ExitUsage
-		}
-		src, err := inventory.GetSource(ctx, pos[0])
-		if err != nil {
-			return out.P.Fail(mapErr(err))
-		}
-		t, err := inventory.GetTranscript(ctx, src.ID)
-		if err != nil {
-			return out.P.Fail(out.Errf(out.ExitNotFound, "NO_TRANSCRIPT", "run `trady source transcribe "+src.Name+"`", "source %q has no transcript", src.Name))
-		}
-		out.P.Print(transcriptData(t))
-		return 0
-	case "rm", "remove":
-		pos, _, ok := parse("source rm", args[1:], nil, "NAME|ID")
-		if !ok {
-			return out.ExitUsage
-		}
-		if err := inventory.RemoveSource(ctx, pos[0]); err != nil {
-			return out.P.Fail(mapErr(err))
-		}
-		out.P.Print(map[string]any{"removed": pos[0]})
-		return 0
-	default:
-		return out.P.Fail(out.Usage("unknown source subcommand %q", args[0]))
 	}
+	taken := map[string]bool{}
+	for i, e := range add {
+		abs, err := filepath.Abs(e.path)
+		if err != nil {
+			return c.fail(err)
+		}
+		st, err := os.Stat(abs)
+		switch {
+		case err != nil:
+			return c.fail(errc(codeFileNotFound, "no file at %s", out.SafeText(abs)))
+		case st.IsDir():
+			return c.fail(errc(codeFileNotFound, "%s is a folder; give the recordings in it", out.SafeText(abs)).
+				WithHint("give the files, for example `trady source add ./talks/*.mp4`"))
+		}
+		if e.name == "" {
+			e.name = strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
+		}
+		if err := checkName(c, e.name); err != nil {
+			return c.fail(err)
+		}
+		_, err = inventory.GetSource(c.ctx, e.name)
+		if err == nil || taken[e.name] {
+			return c.fail(errc(codeSourceExists, "a recording named %q is in trady's list already", e.name).
+				WithHint("give it another name: `trady source add NAME " + shellQuote(abs) + "`"))
+		}
+		if !isNotFound(err) {
+			return c.fail(storeErr(err))
+		}
+		taken[e.name] = true
+		add[i] = entry{e.name, abs}
+	}
+	d := sourceAddData{Sources: []inventory.Source{}}
+	for _, e := range add {
+		pctx, cancel := media.WithTimeout(c.ctx)
+		probe, err := media.Probe(pctx, e.path)
+		cancel()
+		if err != nil {
+			return c.fail(err)
+		}
+		s, err := inventory.AddSource(c.ctx, e.name, e.path, probe)
+		if errors.Is(err, inventory.ErrConflict) {
+			return c.fail(errc(codeSourceExists, "a recording named %q is in trady's list already", e.name))
+		}
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		d.Sources = append(d.Sources, s)
+	}
+	d.Count = len(d.Sources)
+	out.P.Print(d)
+	return 0
 }
 
-func sourceAdd(ctx context.Context, args []string) int {
-	pos, vals, ok := parse("source add", args, map[string]bool{"--name": true}, "PATH")
-	if !ok {
-		return out.ExitUsage
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+type sourceAddData struct {
+	Count   int                `json:"count"`
+	Sources []inventory.Source `json:"sources"`
+}
+
+func (d sourceAddData) Text() string {
+	var b strings.Builder
+	for _, s := range d.Sources {
+		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
 	}
-	path, name := pos[0], vals["--name"]
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return out.P.Fail(err)
+	if len(d.Sources) == 1 {
+		fmt.Fprintf(&b, "next: trady clip create %s", out.SafeText(d.Sources[0].Name))
 	}
-	if _, err := os.Stat(abs); err != nil {
-		return out.P.Fail(out.Errf(out.ExitNotFound, "FILE_NOT_FOUND", "give a readable media file path", "%v", err))
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func seconds(s inventory.Source) string {
+	if s.DurationSec <= 0 {
+		return "length unknown"
 	}
-	pctx, cancel := media.WithTimeout(ctx)
-	defer cancel()
-	probe, err := media.Probe(pctx, abs)
-	if err != nil {
-		return out.P.Fail(err)
-	}
-	s, err := inventory.AddSource(ctx, name, abs, probe)
-	if err != nil {
-		return out.P.Fail(mapErr(err))
-	}
-	out.P.Print(s)
-	return 0
+	return fmt.Sprintf("%.1f s", s.DurationSec)
 }
 
 type sourceListData struct {
@@ -96,62 +116,124 @@ type sourceListData struct {
 
 func (d sourceListData) Text() string {
 	if d.Count == 0 {
-		return "no sources yet: trady source add PATH"
+		return "no recordings yet: trady source add NAME PATH"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-16s %-20s %8s %s\n", "ID", "NAME", "SECONDS", "PATH")
+	fmt.Fprintf(&b, "%-20s %10s  %s\n", "NAME", "SECONDS", "PATH")
 	for _, s := range d.Sources {
-		id := s.ID
-		if len(id) > 12 {
-			id = id[:12]
-		}
-		fmt.Fprintf(&b, "%-16s %-20s %8.1f %s\n", id, s.Name, s.DurationSec, s.Path)
+		fmt.Fprintf(&b, "%-20s %10.1f  %s\n", out.SafeText(s.Name), s.DurationSec, out.SafeText(s.Path))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func sourceList(ctx context.Context) int {
-	list, err := inventory.ListSources(ctx)
-	if err != nil {
-		return out.P.Fail(mapErr(err))
+// listSources prints the recordings for `trady list` and `trady source list`.
+func listSources(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
 	}
+	n, lerr := c.limit()
+	if lerr != nil {
+		return c.fail(lerr)
+	}
+	list, err := inventory.ListSources(c.ctx)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	list = limited(list, n)
 	out.P.Print(sourceListData{Count: len(list), Sources: list})
 	return 0
 }
 
-func sourceTranscribe(ctx context.Context, idOrName string) int {
-	src, err := inventory.GetSource(ctx, idOrName)
+func sourceList(c call) int { return listSources(c) }
+
+func cmdList(c call) int { return listSources(c) }
+
+// findSource checks the words of a command that takes NAME and then the
+// words in more, and finds the recording NAME.
+func findSource(c call, more ...string) (inventory.Source, error) {
+	if err := c.want(append([]string{"NAME"}, more...)...); err != nil {
+		return inventory.Source{}, err
+	}
+	s, err := inventory.GetSource(c.ctx, c.pos[0])
 	if err != nil {
-		return out.P.Fail(mapErr(err))
+		return inventory.Source{}, sourceErr(c.pos[0], err)
 	}
-	if ff, _ := media.LookPath(); ff == "" || media.WhisperPath() == "" || media.ModelPath() == "" {
-		return out.P.Fail(out.Errf(out.ExitPolicy, "TOOL_MISSING",
-			"install ffmpeg and whisper-cli, then download a model; `trady doctor` shows what is missing",
-			"transcription needs ffmpeg, whisper-cli and a whisper model on this machine"))
+	return s, nil
+}
+
+type sourceShowData struct {
+	Source        inventory.Source `json:"source"`
+	HasTranscript bool             `json:"has_transcript"`
+	MomentCount   int              `json:"moment_count"`
+	PickedCount   int              `json:"picked_count"`
+	ClipCount     int              `json:"clip_count"`
+}
+
+func (d sourceShowData) Text() string {
+	s := d.Source
+	var b strings.Builder
+	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), seconds(s))
+	if s.Width > 0 {
+		fmt.Fprintf(&b, "video: %dx%d %s\n", s.Width, s.Height, out.SafeText(s.Codec))
 	}
-	tctx, cancel := media.WithTimeout(ctx)
-	defer cancel()
-	segs, model, err := media.Transcribe(tctx, src.Path)
+	if s.ProbeNote != "" {
+		fmt.Fprintf(&b, "note: %s\n", out.SafeText(s.ProbeNote))
+	}
+	t := "none: trady transcript create " + out.SafeText(s.Name)
+	if d.HasTranscript {
+		t = "yes: trady transcript read " + out.SafeText(s.Name)
+	}
+	fmt.Fprintf(&b, "transcript: %s\nmoments: %d (%d picked)\nclips: %d", t, d.MomentCount, d.PickedCount, d.ClipCount)
+	return b.String()
+}
+
+func sourceShow(c call) int {
+	s, err := findSource(c)
 	if err != nil {
-		return out.P.Fail(err)
+		return c.fail(err)
 	}
-	t, err := inventory.SaveTranscript(ctx, src.ID, model, segs)
+	d := sourceShowData{Source: s}
+	if _, err = inventory.GetTranscript(c.ctx, s.ID); err == nil {
+		d.HasTranscript = true
+	} else if !isNotFound(err) {
+		return c.fail(storeErr(err))
+	}
+	moments, err := inventory.ListMoments(c.ctx, s.ID)
 	if err != nil {
-		return out.P.Fail(mapErr(err))
+		return c.fail(storeErr(err))
 	}
-	out.P.Print(transcriptData(t))
+	for _, m := range moments {
+		if m.Picked {
+			d.PickedCount++
+		}
+	}
+	clips, err := inventory.ListClips(c.ctx, s.ID)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	d.MomentCount, d.ClipCount = len(moments), len(clips)
+	out.P.Print(d)
 	return 0
 }
 
-type transcriptData inventory.Transcript
+type removedData struct {
+	Source  string `json:"source"`
+	Removed string `json:"removed"`
+	Count   int    `json:"removed_count"`
+	note    string
+}
 
-func (d transcriptData) Text() string {
-	if len(d.Segments) == 0 {
-		return "transcript is empty (no speech found)"
+func (d removedData) Text() string { return d.note }
+
+func sourceRemove(c call) int {
+	s, err := findSource(c)
+	if err != nil {
+		return c.fail(err)
 	}
-	var b strings.Builder
-	for _, s := range d.Segments {
-		fmt.Fprintf(&b, "%7.1f %7.1f  %s\n", s.StartSec, s.EndSec, s.Text)
+	if err := inventory.RemoveSource(c.ctx, s.ID); err != nil {
+		return c.fail(sourceErr(s.Name, err))
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
+		note: "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from trady's list; files on disk are untouched"})
+	return 0
 }

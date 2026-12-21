@@ -1,0 +1,143 @@
+package inventory
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strconv"
+	"testing"
+
+	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/store"
+)
+
+// v1Store writes a store as trady wrote it before store versions: moments,
+// clips and jobs hang on a project, a project on a source, and the meta has
+// no version. It returns the source ID and the file's bytes.
+func v1Store(t *testing.T) (context.Context, string, []byte) {
+	t.Helper()
+	ctx := setup(t)
+	db, _, err := store.Open(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(tx *sealdb.Tx, typ, id string, v map[string]any) {
+		b, _ := json.Marshal(v)
+		if _, err := tx.Put(typ, id, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = db.Update(ctx, func(tx *sealdb.Tx) error {
+		put(tx, "source", "src1", map[string]any{"id": "src1", "name": "ep1", "path": "/media/ep1.mp4", "duration_sec": 600})
+		put(tx, "project", "prj1", map[string]any{"id": "prj1", "name": "ep1-cuts", "source_id": "src1", "status": "done"})
+		put(tx, "moment", "m1", map[string]any{"id": "m1", "project_id": "prj1", "title": "scored", "start_sec": 10, "end_sec": 40})
+		put(tx, "moment", "m2", map[string]any{"id": "m2", "project_id": "prj1", "title": "mine", "start_sec": 100, "end_sec": 130, "picked": true})
+		put(tx, "moment", "m9", map[string]any{"id": "m9", "project_id": "gone", "title": "orphan"})
+		put(tx, "clip", "c1", map[string]any{"id": "c1", "project_id": "prj1", "moment_id": "m1", "status": "rendered", "path": "/out/m1.mp4"})
+		put(tx, "job", "j1", map[string]any{"id": "j1", "kind": "project.run", "project_id": "prj1", "status": "done"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	path := store.Path(store.DBFile)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]any
+	if err := json.Unmarshal(b, &file); err != nil {
+		t.Fatal(err)
+	}
+	delete(file["meta"].(map[string]any), "version")
+	if b, err = json.Marshal(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, "src1", b
+}
+
+// A version 1 store is upgraded the first time trady opens it: moments,
+// clips and jobs move from their project to its source, projects go, and
+// the old file is kept beside the store.
+func TestUpgradeFromVersion1(t *testing.T) {
+	ctx, src, old := v1Store(t)
+
+	ms, err := ListMoments(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) != 2 || ms[0].Title != "scored" || ms[1].Title != "mine" || !ms[1].Picked {
+		t.Fatalf("moments of the source after the upgrade: %+v", ms)
+	}
+	cs, _ := ListClips(ctx, src)
+	if len(cs) != 1 || cs[0].MomentID != "m1" || cs[0].Path != "/out/m1.mp4" {
+		t.Fatalf("clips of the source after the upgrade: %+v", cs)
+	}
+	js, _ := ListJobs(ctx)
+	if len(js) != 1 || js[0].SourceID != src {
+		t.Fatalf("jobs after the upgrade: %+v", js)
+	}
+	if all, _ := ListMoments(ctx, ""); len(all) != 2 {
+		t.Errorf("a moment of a project that no longer exists is left: %+v", all)
+	}
+
+	db, _, err := store.Open(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.View(ctx, func(tx *sealdb.Tx) error {
+		if ps, err := tx.List("project"); err != nil || len(ps) != 0 {
+			t.Errorf("projects left: %d, %v", len(ps), err)
+		}
+		if v, _ := tx.Meta("version"); v != strconv.Itoa(store.Version) {
+			t.Errorf("version after the upgrade %q, want %d", v, store.Version)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kept, err := os.ReadFile(store.Path(store.DBFile + ".v1.bak"))
+	if err != nil || string(kept) != string(old) {
+		t.Fatalf("the version 1 file is not kept as it was: %v", err)
+	}
+	if fi, err := os.Stat(store.Path(store.DBFile + ".v1.bak")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("backup mode: %v %v, want 0600", fi.Mode().Perm(), err)
+	}
+
+	// a second open finds version 2 and leaves everything alone
+	if ms2, _ := ListMoments(ctx, src); len(ms2) != 2 {
+		t.Errorf("second open: %d moments", len(ms2))
+	}
+}
+
+// An upgrade never writes over a backup that is there already.
+func TestUpgradeKeepsAnEarlierBackup(t *testing.T) {
+	ctx, src, _ := v1Store(t)
+	bak := store.Path(store.DBFile + ".v1.bak")
+	if err := os.WriteFile(bak, []byte("an earlier copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ms, err := ListMoments(ctx, src); err != nil || len(ms) != 2 {
+		t.Fatalf("upgrade: %d moments, %v", len(ms), err)
+	}
+	if b, _ := os.ReadFile(bak); string(b) != "an earlier copy" {
+		t.Error("the earlier backup was written over")
+	}
+	entries, _ := os.ReadDir(store.Path(""))
+	n := 0
+	for _, e := range entries {
+		if len(e.Name()) > len(store.DBFile+".v1.bak") && e.Name()[:len(store.DBFile+".v1.bak")] == store.DBFile+".v1.bak" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("want one more backup beside the earlier one, found %d", n)
+	}
+}

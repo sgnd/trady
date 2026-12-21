@@ -1,0 +1,70 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/out"
+)
+
+// run is one clip run as `trady status` shows it.
+type run struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	Source     string     `json:"source,omitempty"`
+	Status     string     `json:"status"`
+	Message    string     `json:"message,omitempty"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+
+type statusData struct {
+	Count int   `json:"count"`
+	Runs  []run `json:"runs"`
+}
+
+func (d statusData) Text() string {
+	if d.Count == 0 {
+		return "no runs yet: trady clip create NAME"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%-12s %-20s %-8s %-17s %s\n", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
+	for _, r := range d.Runs {
+		fmt.Fprintf(&b, "%-12s %-20s %-8s %-17s %s\n", r.Kind, out.SafeText(r.Source), r.Status,
+			r.StartedAt.Local().Format("2006-01-02 15:04"), out.SafeText(r.Message))
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// cmdStatus lists the clip runs, oldest first, with the name of the
+// recording each one cut.
+func cmdStatus(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
+	}
+	n, lerr := c.limit()
+	if lerr != nil {
+		return c.fail(lerr)
+	}
+	jobs, err := inventory.ListJobs(c.ctx)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	sources, err := inventory.ListSources(c.ctx)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	name := map[string]string{}
+	for _, s := range sources {
+		name[s.ID] = s.Name
+	}
+	runs := []run{}
+	for _, j := range limited(jobs, n) {
+		runs = append(runs, run{ID: j.ID, Kind: j.Kind, Source: name[j.SourceID], Status: j.Status,
+			Message: j.Message, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt})
+	}
+	out.P.Print(statusData{Count: len(runs), Runs: runs})
+	return 0
+}

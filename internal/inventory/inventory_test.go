@@ -28,7 +28,7 @@ func TestEmptyListsAreNotNil(t *testing.T) {
 	}
 }
 
-func TestSourceAndProject(t *testing.T) {
+func TestSourceNames(t *testing.T) {
 	ctx := setup(t)
 	s, err := AddSource(ctx, "", "/media/ep1.mp4", Source{})
 	if err != nil {
@@ -40,56 +40,62 @@ func TestSourceAndProject(t *testing.T) {
 	if _, err := AddSource(ctx, "ep1", "/other.mp4", Source{}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate source: want ErrConflict, got %v", err)
 	}
-	p, err := CreateProject(ctx, "", "ep1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Name != "ep1-project" || p.SourceID != s.ID || p.Status != "pending" {
-		t.Fatalf("bad project %+v", p)
-	}
-	if _, err := CreateProject(ctx, "ep1-project", s.ID); !errors.Is(err, ErrConflict) {
-		t.Fatalf("duplicate project: want ErrConflict, got %v", err)
-	}
-	if _, err := CreateProject(ctx, "x", "nope"); !errors.Is(err, sealdb.ErrNotFound) {
-		t.Fatalf("missing source: want ErrNotFound, got %v", err)
-	}
-	if got, err := GetProject(ctx, p.ID); err != nil || got.Name != p.Name {
+	if got, err := GetSource(ctx, s.ID); err != nil || got.Name != "ep1" {
 		t.Fatalf("get by id: %+v, %v", got, err)
+	}
+	if _, err := GetSource(ctx, "nope"); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Fatalf("missing source: want ErrNotFound, got %v", err)
 	}
 }
 
-func TestRemoveProjectRemovesChildren(t *testing.T) {
+// Removing a recording removes every record that hangs on it, and nothing
+// of another recording. Files on disk are not trady's to remove.
+func TestRemoveSourceRemovesItsRecords(t *testing.T) {
 	ctx := setup(t)
-	if _, err := AddSource(ctx, "src", "/a.mp4", Source{}); err != nil {
-		t.Fatal(err)
-	}
-	keep, _ := CreateProject(ctx, "keep", "src")
-	gone, _ := CreateProject(ctx, "gone", "src")
-	for _, p := range []Project{keep, gone} {
-		m, err := AddMoment(ctx, Moment{ProjectID: p.ID, StartSec: 0, EndSec: 10})
+	var ids []string
+	for _, name := range []string{"keep", "gone"} {
+		s, err := AddSource(ctx, name, "/"+name+".mp4", Source{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := AddClip(ctx, Clip{ProjectID: p.ID, MomentID: m.ID}); err != nil {
+		ids = append(ids, s.ID)
+		m, err := AddMoment(ctx, Moment{SourceID: s.ID, StartSec: 0, EndSec: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AddClip(ctx, Clip{SourceID: s.ID, MomentID: m.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AddJob(ctx, Job{Kind: "clip create", SourceID: s.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := SaveTranscript(ctx, s.ID, "m", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := RemoveProject(ctx, "gone"); err != nil {
+	if err := RemoveSource(ctx, "gone"); err != nil {
 		t.Fatal(err)
 	}
 	ms, _ := ListMoments(ctx, "")
 	cs, _ := ListClips(ctx, "")
-	if len(ms) != 1 || ms[0].ProjectID != keep.ID || len(cs) != 1 || cs[0].ProjectID != keep.ID {
-		t.Fatalf("left moments %+v clips %+v", ms, cs)
+	js, _ := ListJobs(ctx)
+	if len(ms) != 1 || ms[0].SourceID != ids[0] || len(cs) != 1 || cs[0].SourceID != ids[0] || len(js) != 1 || js[0].SourceID != ids[0] {
+		t.Fatalf("left moments %+v clips %+v jobs %+v", ms, cs, js)
 	}
-	if err := RemoveProject(ctx, "gone"); !errors.Is(err, sealdb.ErrNotFound) {
+	if _, err := GetTranscript(ctx, ids[1]); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Errorf("the transcript of a removed recording is left: %v", err)
+	}
+	if _, err := GetTranscript(ctx, ids[0]); err != nil {
+		t.Errorf("the other recording lost its transcript: %v", err)
+	}
+	if err := RemoveSource(ctx, "gone"); !errors.Is(err, sealdb.ErrNotFound) {
 		t.Fatalf("second remove: want ErrNotFound, got %v", err)
 	}
 }
 
 func TestJobs(t *testing.T) {
 	ctx := setup(t)
-	j, err := AddJob(ctx, Job{Kind: "project.run", Status: "running"})
+	j, err := AddJob(ctx, Job{Kind: "clip create", SourceID: "s1", Status: "running"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +106,8 @@ func TestJobs(t *testing.T) {
 	if err := SaveJob(ctx, j); err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetJob(ctx, j.ID)
-	if err != nil || got.Status != "done" {
+	got, err := ListJobs(ctx)
+	if err != nil || len(got) != 1 || got[0].Status != "done" || got[0].SourceID != "s1" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
@@ -130,50 +136,104 @@ func TestTranscript(t *testing.T) {
 	if err != nil || got.Model != "m2" || got.Segments[0].Text != "b" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if err := RemoveSource(ctx, "src"); err != nil {
+	if err := RemoveTranscript(ctx, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := GetTranscript(ctx, s.ID); !errors.Is(err, sealdb.ErrNotFound) {
-		t.Fatalf("transcript left after source rm: %v", err)
+		t.Fatalf("transcript left after RemoveTranscript: %v", err)
+	}
+	if err := RemoveTranscript(ctx, s.ID); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Fatalf("second RemoveTranscript: want ErrNotFound, got %v", err)
 	}
 }
 
 func TestPickedMomentsSurviveARun(t *testing.T) {
 	ctx := setup(t)
-	if _, err := AddMoment(ctx, Moment{ProjectID: "p1", Title: "scored", StartSec: 0, EndSec: 20}); err != nil {
+	if _, err := AddMoment(ctx, Moment{SourceID: "s1", Title: "scored", StartSec: 0, EndSec: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AddMoment(ctx, Moment{ProjectID: "p1", Title: "mine", StartSec: 30, EndSec: 50, Picked: true}); err != nil {
+	if _, err := AddMoment(ctx, Moment{SourceID: "s1", Title: "mine", StartSec: 30, EndSec: 50, Picked: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AddMoment(ctx, Moment{ProjectID: "p2", Title: "other project", Picked: true}); err != nil {
+	if _, err := AddMoment(ctx, Moment{SourceID: "s2", Title: "other recording", Picked: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AddClip(ctx, Clip{ProjectID: "p1", Status: "rendered"}); err != nil {
+	if _, err := AddClip(ctx, Clip{SourceID: "s1", Status: "rendered"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := ClearSuggested(ctx, "p1"); err != nil {
+	if err := ClearSuggested(ctx, "s1"); err != nil {
 		t.Fatal(err)
 	}
-	ms, _ := ListMoments(ctx, "p1")
+	ms, _ := ListMoments(ctx, "s1")
 	if len(ms) != 1 || ms[0].Title != "mine" {
 		t.Fatalf("moments after ClearSuggested: %+v", ms)
 	}
-	if cs, _ := ListClips(ctx, "p1"); len(cs) != 0 {
+	if cs, _ := ListClips(ctx, "s1"); len(cs) != 0 {
 		t.Errorf("clips after ClearSuggested: %+v", cs)
 	}
-	if other, _ := ListMoments(ctx, "p2"); len(other) != 1 {
-		t.Error("another project's pick was touched")
+	if other, _ := ListMoments(ctx, "s2"); len(other) != 1 {
+		t.Error("another recording's pick was touched")
 	}
 
-	if err := ClearPicks(ctx, "p1"); err != nil {
+	if n, err := ClearPicks(ctx, "s1"); err != nil || n != 1 {
 		t.Fatal(err)
 	}
-	if ms, _ := ListMoments(ctx, "p1"); len(ms) != 0 {
+	if ms, _ := ListMoments(ctx, "s1"); len(ms) != 0 {
 		t.Errorf("moments after ClearPicks: %+v", ms)
 	}
-	if other, _ := ListMoments(ctx, "p2"); len(other) != 1 {
-		t.Error("ClearPicks touched another project")
+	if other, _ := ListMoments(ctx, "s2"); len(other) != 1 {
+		t.Error("ClearPicks touched another recording")
+	}
+}
+
+// moment remove NAME ITEM takes out one moment and the clips cut from it.
+func TestRemoveMoment(t *testing.T) {
+	ctx := setup(t)
+	a, _ := AddMoment(ctx, Moment{SourceID: "s1", Title: "a", StartSec: 0, EndSec: 20})
+	b, _ := AddMoment(ctx, Moment{SourceID: "s1", Title: "b", StartSec: 30, EndSec: 50, Picked: true})
+	if _, err := AddClip(ctx, Clip{SourceID: "s1", MomentID: a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddClip(ctx, Clip{SourceID: "s1", MomentID: b.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveMoment(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	ms, _ := ListMoments(ctx, "s1")
+	cs, _ := ListClips(ctx, "s1")
+	if len(ms) != 1 || ms[0].ID != b.ID || len(cs) != 1 || cs[0].MomentID != b.ID {
+		t.Fatalf("left moments %+v clips %+v", ms, cs)
+	}
+	if err := RemoveMoment(ctx, a.ID); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Fatalf("second remove: want ErrNotFound, got %v", err)
+	}
+}
+
+// moment remove NAME --all takes out every moment and clip of one recording.
+func TestClearOutput(t *testing.T) {
+	ctx := setup(t)
+	for _, src := range []string{"s1", "s2"} {
+		m, _ := AddMoment(ctx, Moment{SourceID: src, StartSec: 0, EndSec: 20})
+		if _, err := AddMoment(ctx, Moment{SourceID: src, StartSec: 30, EndSec: 50, Picked: true}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AddClip(ctx, Clip{SourceID: src, MomentID: m.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := ClearOutput(ctx, "s1")
+	if err != nil || n != 2 {
+		t.Fatalf("ClearOutput = %d, %v; want 2 moments", n, err)
+	}
+	if ms, _ := ListMoments(ctx, "s1"); len(ms) != 0 {
+		t.Errorf("moments left: %+v", ms)
+	}
+	if cs, _ := ListClips(ctx, "s1"); len(cs) != 0 {
+		t.Errorf("clips left: %+v", cs)
+	}
+	if ms, _ := ListMoments(ctx, "s2"); len(ms) != 2 {
+		t.Errorf("another recording lost moments: %+v", ms)
 	}
 }
