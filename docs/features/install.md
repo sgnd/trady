@@ -38,10 +38,12 @@ make build
 
 ## Make a release (maintainers)
 
-1. Move the `[Unreleased]` notes in CHANGELOG.md under `## [X.Y.Z] - YYYY-MM-DD`.
+1. Rename the `## [Unreleased]` heading in CHANGELOG.md to `## vX.Y.Z - YYYY-MM-DD`.
 2. Push the tag `vX.Y.Z` (it needs the owner's yes).
 3. `.github/workflows/release.yml` runs every check, builds `make dist`,
    records build provenance and publishes the release with those notes.
+   A tag with a hyphen (`vX.Y.Z-rc.1`) is a pre-release; see
+   [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog).
 
 ## Dependencies
 

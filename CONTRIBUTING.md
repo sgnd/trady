@@ -42,7 +42,8 @@ make test     # unit tests
 A change people notice gets a line under `[Unreleased]` in
 [CHANGELOG.md](CHANGELOG.md), in the same pull request. Cutting a release
 renames that heading to `## vX.Y.Z - YYYY-MM-DD`; `release.yml` writes the
-release notes from the section with that heading and fails without it.
+release notes from the section with that heading and fails when it is
+missing or empty.
 
 Releases are immutable: once published, a release's files and tag cannot
 change, so a wrong release is fixed by a new version. `release.yml` uploads
@@ -53,7 +54,8 @@ hand before the job runs again.
 To test the release path before a version, push a pre-release tag: a tag
 with a hyphen, such as `v1.0.0-rc.1`. `release.yml` takes its notes from the
 `[Unreleased]` section, so no heading is renamed, and publishes it marked as
-a pre-release and never as the latest release. `install.sh` reads the latest
+a pre-release and never as the latest release. Its notes give the install
+line for that tag. `install.sh` reads the latest
 release from GitHub, which skips pre-releases, so a pre-release reaches only
 someone who asks for it with `TRADY_VERSION=v1.0.0-rc.1`. It is immutable
 like any release: a second test takes the next number (`v1.0.0-rc.2`).
