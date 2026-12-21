@@ -55,6 +55,7 @@ changes go into one release; not every merge gets a tag.
 - `moment add NAME --start SEC --end SEC [--title TEXT]` records the moments a person or an agent picked (5 to 180 seconds, at most 8, no two overlapping), and `moment remove NAME --picked` removes the picks. `clip create` cuts exactly the picks when there are any, and keeps them across runs.
 - `agent skill install` teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` (from a project folder, not from the home folder) or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
 - `moment remove --picked` and `--all` of more than 3 moments by an AI agent stop with `CONFIRM_REQUIRED` (exit 6). The agent asks the person, then runs it again with `--yes`. A person is not asked.
+- `clip list -o json` shows an optional `srt` field on a clip: the `.srt` trady wrote beside it. A clip without one leaves the field out.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
 
 ### Security

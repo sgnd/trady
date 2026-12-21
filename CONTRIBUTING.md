@@ -50,6 +50,14 @@ the release as a draft and publishes it only when the draft holds every file
 of `dist/` with the same size and SHA-256. A draft left by a failed run is removed by
 hand before the job runs again.
 
+To test the release path before a version, push a pre-release tag: a tag
+with a hyphen, such as `v1.0.0-rc.1`. `release.yml` takes its notes from the
+`[Unreleased]` section, so no heading is renamed, and publishes it marked as
+a pre-release and never as the latest release. `install.sh` reads the latest
+release from GitHub, which skips pre-releases, so a pre-release reaches only
+someone who asks for it with `TRADY_VERSION=v1.0.0-rc.1`. It is immutable
+like any release: a second test takes the next number (`v1.0.0-rc.2`).
+
 ## Merging outside pull requests
 
 For maintainers. When a co-author signs by a comment, re-run the CLA check

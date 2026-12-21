@@ -34,10 +34,26 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
+      # A tag with a hyphen (v1.0.0-rc.1) is a pre-release: a test of the
+      # release path. Its notes are the [Unreleased] section, it is marked as
+      # a pre-release, and it is never the latest release, so install.sh
+      # (which reads releases/latest) never gives it to anyone.
       - name: Write the release notes from CHANGELOG.md
+        id: notes
         run: |
-          awk -v h="## $GITHUB_REF_NAME " 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md | sed '/./,$!d' >notes.md
-          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no section ## $GITHUB_REF_NAME"; exit 1; }
+          set -eu
+          case "$GITHUB_REF_NAME" in
+            *-*) prerelease=true h='## [Unreleased]' ;;
+            *) prerelease=false h="## $GITHUB_REF_NAME " ;;
+          esac
+          awk -v h="$h" 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md | sed '/./,$!d' >body.md
+          [ -s body.md ] || { echo "::error::CHANGELOG.md has no section ${h% }"; exit 1; }
+          if [ "$prerelease" = true ]; then
+            printf '%s\n\n' "A test release of the next version, with the changes not yet released. It is a pre-release: it never becomes the latest release, and install.sh installs it only with \`TRADY_VERSION=$GITHUB_REF_NAME\`." >notes.md
+          else
+            : >notes.md
+          fi
+          cat body.md >>notes.md
           cat >>notes.md <<'NOTES'
 
           Install or update:
@@ -48,6 +64,7 @@ jobs:
 
           Check a download: `gh attestation verify FILE --repo sgnd/trady`
           NOTES
+          echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
       - run: make dist VERSION="$GITHUB_REF_NAME"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -60,12 +77,24 @@ jobs:
       - name: Upload the release as a draft
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "::error::a release or draft for $GITHUB_REF_NAME exists; remove the draft by hand, then run the job again"
+          # Go on only when the lookup says "release not found"; any other
+          # failure (rate limit, server error) stops the job.
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>&1); then
+            if [ "$draft" = true ]; then
+              echo "::error::a draft for $GITHUB_REF_NAME exists; remove the draft by hand, then re-run"
+            else
+              echo "::error::a published release $GITHUB_REF_NAME exists; a published release cannot change; cut a new version"
+            fi
+            exit 1
+          elif [ "$draft" != "release not found" ]; then
+            echo "::error::could not look up the release $GITHUB_REF_NAME: $draft"
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          set -- --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          [ "$PRERELEASE" = true ] && set -- "$@" --prerelease
+          gh release create "$GITHUB_REF_NAME" dist/* "$@"
       - name: Check the draft has every file of dist/
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,4 +112,10 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
+        run: |
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          fi
