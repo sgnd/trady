@@ -251,6 +251,12 @@ func sourceRemove(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if id, err := sourceRunning(c.ctx, s); err != nil {
+		return c.fail(storeErr(err))
+	} else if id != "" {
+		return c.fail(errc(codeSourceBusy, "run %s of %q is still going", id, s.Name).
+			WithHint("wait for it, or stop it: `trady status` shows it"))
+	}
 	if err := inventory.RemoveSource(c.ctx, s.ID); err != nil {
 		return c.fail(sourceErr(s.Name, err))
 	}

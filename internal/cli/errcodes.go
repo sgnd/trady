@@ -41,6 +41,14 @@ const (
 	codeStoreNewer           = "STORE_NEWER"
 	codeStoreMigrationFailed = "STORE_MIGRATION_FAILED"
 	codeStoreBusy            = "STORE_BUSY"
+	codeSourceBusy           = "SOURCE_BUSY"
+	codeRunNotFound          = "RUN_NOT_FOUND"
+	codeRunWaitTimeout       = "RUN_WAIT_TIMEOUT"
+	codeRunBusy              = "RUN_BUSY"
+	codeRunProcessMissing    = "RUN_PROCESS_MISSING"
+	codeRunStartFailed       = "RUN_START_FAILED"
+	codeRunStopFailed        = "RUN_STOP_FAILED"
+	codeRunStopped           = "RUN_STOPPED"
 	codeNoFolder             = "NO_FOLDER"
 	codeWriteFailed          = "WRITE_FAILED"
 )
@@ -53,10 +61,18 @@ var errorCodes = []errorCode{
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
 	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "see the command that installs it with `trady doctor`"},
 	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "see the command that downloads it with `trady doctor`"},
+	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},
+	{codeRunProcessMissing, out.ExitNotFound, "the run is not running: it ended, or its worker ended without a result", "`--attach ID` reads how it ended; run the command again to start a new run"},
+	{codeRunWaitTimeout, out.ExitTimeout, "the run still runs after --wait", "it is still running: `--attach ID --offset N` (next_from) reads on"},
 	{codeSourceExists, out.ExitConflict, "a recording with that name is in trady's list already", "give it another name: `trady source add NAME PATH`"},
+	{codeSourceBusy, out.ExitConflict, "a run of the recording is still going", "wait for it, or stop it: `trady status` shows it"},
+	{codeRunBusy, out.ExitConflict, "the run is still running, so it cannot be removed", "stop it first with `--attach ID --stop`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
 	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
+	{codeRunStartFailed, out.ExitError, "the worker process of the run did not start", "check this computer with `trady doctor`, then run it again"},
+	{codeRunStopFailed, out.ExitError, "the run did not stop", "see it with `trady status`"},
+	{codeRunStopped, out.ExitError, "the run was stopped with --stop before it ended", "run the command again to start a new run"},
 	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},

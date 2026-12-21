@@ -12,42 +12,23 @@ import (
 	"github.com/sgnd/trady/internal/out"
 )
 
-// A run that makes no clip must not say done. With no ffmpeg on PATH the
-// moments are kept and every clip is recorded as skipped, but the command
-// fails with ENGINE_MISSING, exit 3 (komando's exit for a missing program,
-// not its safety exit 6). PATH points at an empty folder, so the result does
+// Without ffmpeg no clip can be cut, so clip create fails before it starts
+// a run: ENGINE_MISSING, exit 3 (komando's exit for a missing program, not
+// its safety exit 6), with the command that shows how to install it.
+// Nothing is recorded. PATH points at an empty folder, so the result does
 // not depend on what the machine running the test has installed.
 func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 	ctx, p := withRecording(t, 600)
 	t.Setenv("PATH", t.TempDir())
-	outDir := filepath.Join(t.TempDir(), "out")
-
-	code, env := trady(t, "clip", "create", "ep1", "--to", outDir)
-	e, _ := env["error"].(map[string]any)
-	if code != out.ExitNotFound || e["code"] != codeEngineMissing || !strings.Contains(e["hint"].(string), "trady clip create ep1") {
-		t.Fatalf("exit %d, error %v: want exit %d ENGINE_MISSING", code, e, out.ExitNotFound)
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
+	c, _, hint := errorOf(env)
+	if code != out.ExitNotFound || c != codeEngineMissing || !strings.Contains(hint, "trady engine install ffmpeg") || !strings.Contains(hint, "trady clip create ep1") {
+		t.Fatalf("exit %d, %v: want exit %d ENGINE_MISSING", code, env, out.ExitNotFound)
 	}
-
 	moments, _ := inventory.ListMoments(ctx, p.ID)
-	if len(moments) == 0 {
-		t.Error("the moments are kept, want at least one")
-	}
-	clips, _ := inventory.ListClips(ctx, p.ID)
-	if len(clips) != len(moments) {
-		t.Fatalf("%d clips for %d moments", len(clips), len(moments))
-	}
-	for _, c := range clips {
-		if c.Status != "skipped" || c.Path != "" {
-			t.Errorf("clip %+v: want skipped with no file", c)
-		}
-	}
-	if _, err := os.Stat(outDir); err == nil {
-		t.Errorf("%s exists, but no clip was cut", outDir)
-	}
-
-	jobs, _ := inventory.ListRuns(ctx)
-	if len(jobs) != 1 || jobs[0].Status != "failed" || jobs[0].SourceID != p.ID {
-		t.Errorf("jobs %+v: want one failed run of ep1", jobs)
+	runs, _ := inventory.ListRuns(ctx)
+	if len(moments) != 0 || len(runs) != 0 {
+		t.Errorf("moments %v, runs %v: want none", moments, runs)
 	}
 }
 
@@ -168,13 +149,13 @@ func TestClipCreatePartial(t *testing.T) {
 	if got["rendered"] != 2 || got["failed"] != 1 || len(clips) != 3 {
 		t.Errorf("clip statuses %v, want 2 rendered and 1 failed", got)
 	}
-	jobs, _ := inventory.ListRuns(ctx)
-	if len(jobs) != 1 || jobs[0].Status != "partial" {
-		t.Errorf("jobs %+v: want one partial run", jobs)
+	runs, _ := inventory.ListRuns(ctx)
+	if len(runs) != 1 || runs[0].Status != "partial" {
+		t.Errorf("runs %+v: want one partial run", runs)
 	}
 	code, env = trady(t, "status")
-	runs, _ := dataOf(env)["runs"].([]any)
-	if code != 0 || len(runs) != 1 || runs[0].(map[string]any)["source"] != "ep1" || runs[0].(map[string]any)["status"] != "partial" {
+	rows, _ := dataOf(env)["runs"].([]any)
+	if code != 0 || len(rows) != 1 || rows[0].(map[string]any)["source"] != "ep1" || rows[0].(map[string]any)["status"] != "partial" {
 		t.Errorf("status: exit %d, %v", code, env)
 	}
 }
@@ -195,7 +176,7 @@ func TestClipCreateKeepsSavedMoments(t *testing.T) {
 	if code, _ := trady(t, "moment", "remove", "ep1", ms[0].ID); code != 0 {
 		t.Fatal("moment remove")
 	}
-	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 || dataOf(env)["moment_count"] != float64(len(ms)-1) {
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 || resultOf(env)["moment_count"] != float64(len(ms)-1) {
 		t.Fatalf("second run: exit %d %v", code, env)
 	}
 	if cs, _ := inventory.ListClips(ctx, src.ID); len(cs) != len(ms)-1 {

@@ -125,7 +125,7 @@ func init() {
 		{Path: "list", Usage: []string{"trady list [--limit N]"}, Short: "List the recordings in trady's list",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady list", "trady list --limit 5"}, run: cmdList},
-		{Path: "status", Usage: []string{"trady status [--limit N]"}, Short: "Show the clip runs and how each one ended",
+		{Path: "status", Usage: []string{"trady status [--limit N]"}, Short: "Show the runs that go now and how the last ones ended",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady status", "trady status --limit 3"}, run: cmdStatus},
 		{Path: "version", Usage: []string{"trady version"}, Short: "Show the version of trady",
@@ -151,9 +151,10 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun,
 			Examples: []string{"trady source remove ep1"}, run: sourceRemove},
 
-		{Path: "transcript create", Usage: []string{"trady transcript create NAME"}, Short: "Make the timed text of a recording with whisper.cpp",
-			Tier: tierChange, Agent: agentMayRun, Engines: []string{"ffmpeg", "whisper-cli"},
-			Examples: []string{"trady transcript create ep1"}, run: transcriptCreate},
+		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--wait DURATION] [--dry-run]"),
+			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
+			Flags: runFlags, Engines: []string{"ffmpeg", "whisper-cli"},
+			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --wait 0"}, run: transcriptCreate},
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
@@ -177,9 +178,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked"}, run: momentRemove},
 
-		{Path: "clip create", Usage: []string{"trady clip create NAME [--to DIR]"}, Short: "Cut the moments of a recording into captioned clips",
-			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagTo}, Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips"}, run: clipCreate},
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--wait DURATION] [--dry-run]"),
+			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
+			Flags: append([]flag{flagTo}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0"}, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},
@@ -190,6 +192,13 @@ func init() {
 			Flags:    []flag{flagProject, flagDryRun},
 			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},
 	}
+}
+
+// runUsage is the usage of a command that starts a long run: start is how
+// it starts one; the other lines come back to one.
+func runUsage(start string) []string {
+	cmd := strings.Join(strings.Fields(start)[:3], " ") + " NAME --attach ID"
+	return []string{start, cmd + " [--offset N] [--wait DURATION]", cmd + " --stop [--dry-run]", cmd + " --remove [--dry-run]"}
 }
 
 var flagName = regexp.MustCompile(`^--[a-z][a-z-]*$`)

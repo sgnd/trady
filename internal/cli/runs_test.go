@@ -1,0 +1,378 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/run"
+)
+
+// TestMain lets this test binary be the worker of a run: the tests start
+// real worker processes, as trady does. With TRADY_TEST_WORK=hold the work
+// of every run waits until the file TRADY_TEST_RELEASE is there, or the
+// run is stopped.
+func TestMain(m *testing.M) {
+	if id := os.Getenv("TRADY_TEST_WORKER"); id != "" {
+		if os.Getenv("TRADY_TEST_WORK") == "hold" {
+			for k, v := range runKinds {
+				v.work = holdWork
+				runKinds[k] = v
+			}
+		}
+		os.Exit(runWorker(id))
+	}
+	os.Exit(m.Run())
+}
+
+func holdWork(ctx context.Context, src inventory.Source, _ map[string]string, log *runLog) workResult {
+	log.line("holding")
+	for {
+		if _, err := os.Stat(os.Getenv("TRADY_TEST_RELEASE")); err == nil {
+			log.line("released")
+			return workResult{status: "done", data: clipCreateData{Source: src.Name, Selection: "held"}}
+		}
+		select {
+		case <-ctx.Done():
+			return workResult{status: "failed"}
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// useWorkers makes every run of the test start this test binary as its
+// worker, and stops every worker that still runs when the test ends.
+func useWorkers(t *testing.T) {
+	t.Helper()
+	old := workerCommand
+	workerCommand = func(id string) (*exec.Cmd, error) {
+		cmd := exec.Command(os.Args[0], "-test.run=^$")
+		cmd.Env = append(os.Environ(), "TRADY_TEST_WORKER="+id)
+		return cmd, nil
+	}
+	t.Cleanup(func() {
+		workerCommand = old
+		folders, _ := run.Folders()
+		for _, f := range folders {
+			if alive, _ := run.Alive(f.ID); !alive {
+				continue
+			}
+			r, err := inventory.GetRun(context.Background(), f.ID)
+			if err != nil || r.PID == 0 {
+				t.Errorf("run %s still runs and has no process ID to stop", f.ID)
+				continue
+			}
+			if !stopAndWait(f.ID, r.PID, true) {
+				t.Errorf("run %s did not stop", f.ID)
+			}
+		}
+	})
+}
+
+// holdRuns makes the runs of the test wait for release, and returns it.
+func holdRuns(t *testing.T) (release func()) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "release")
+	t.Setenv("TRADY_TEST_WORK", "hold")
+	t.Setenv("TRADY_TEST_RELEASE", path)
+	return func() { writeFile(t, path, "") }
+}
+
+// startHeld starts a held run of `clip create ep1` with --wait 0, the way
+// clip create does once its checks pass, so it needs no ffmpeg and runs on
+// every system. It returns the run ID.
+func startHeld(t *testing.T, src inventory.Source) string {
+	t.Helper()
+	cmd, _ := lookup([]string{"clip", "create"})
+	old := out.P
+	var buf bytes.Buffer
+	out.P = &out.Printer{Out: &buf, Err: &bytes.Buffer{}, Format: "json"}
+	out.P.Reset(cmd.Path)
+	code := startRun(call{ctx: context.Background(), cmd: cmd, pos: []string{src.Name}, vals: map[string]string{}},
+		src, map[string]string{"--to": t.TempDir()}, 0)
+	out.P = old
+	var env map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatalf("not JSON: %q", buf.String())
+	}
+	c, _, hint := errorOf(env)
+	id, _ := dataOf(env)["run"].(string)
+	if code != out.ExitTimeout || c != codeRunWaitTimeout || !run.ValidID(id) || !strings.Contains(hint, "--attach "+id+" --offset ") {
+		t.Fatalf("a held run with --wait 0: exit %d, %v", code, env)
+	}
+	return id
+}
+
+func waitUntil(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatalf("waited 20 s: %s", what)
+}
+
+func alive(t *testing.T, id string) bool {
+	t.Helper()
+	a, err := run.Alive(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// A run outlives the command that started it: --wait 0 returns at once
+// with exit 7, the run ID and the way back, and the worker goes on. An
+// --attach later reads the log to its end and returns how the run ended;
+// a log read to its end goes, and the record stays for `trady status`.
+func TestRunOutlivesItsCommand(t *testing.T) {
+	_, src := withRecording(t, 600)
+	release := holdRuns(t)
+	id := startHeld(t, src)
+	if !regexp.MustCompile(`^[a-z2-7]{52}$`).MatchString(id) {
+		t.Fatalf("run ID %q", id)
+	}
+	if !alive(t, id) {
+		t.Fatal("the worker ended with the command that started it")
+	}
+	dir, _ := run.Dir(id)
+	if runtime.GOOS != "windows" {
+		for path, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, run.LogFile): 0o600} {
+			if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
+				t.Errorf("%s: %v, want %v", path, fi.Mode().Perm(), want)
+			}
+		}
+	}
+
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--wait", "0")
+	d := dataOf(env)
+	from, _ := d["next_from"].(float64)
+	if code != out.ExitTimeout || d["status"] != "running" || !strings.Contains(d["log"].(string), "run "+id+" started") || from == 0 {
+		t.Fatalf("attach while it runs: exit %d, %v", code, env)
+	}
+	release()
+	code, env = trady(t, "clip", "create", "ep1", "--attach", id, "--offset", strconv.FormatInt(int64(from), 10), "--wait", "20s")
+	d = dataOf(env)
+	result, _ := d["result"].(map[string]any)
+	if code != 0 || d["status"] != "done" || d["exit_code"] != 0.0 || result["selection"] != "held" ||
+		strings.Contains(d["log"].(string), "started") || !strings.Contains(d["log"].(string), "released") {
+		t.Fatalf("attach to the end: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the log of a run read to its end is still there: %v", err)
+	}
+	_, env = trady(t, "status")
+	runs, _ := dataOf(env)["runs"].([]any)
+	if len(runs) != 1 || runs[0].(map[string]any)["id"] != id || runs[0].(map[string]any)["status"] != "done" {
+		t.Errorf("status after the run: %v", env)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id); code != 0 || dataOf(env)["log"] != "" {
+		t.Errorf("attach after the log went: exit %d, %v", code, env)
+	}
+}
+
+// --attach ID --stop ends a running run and the programs it started; a run
+// that is not running cannot be stopped; the stopped run says so.
+func TestStopARun(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	holdRuns(t)
+	id := startHeld(t, src)
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop", "--dry-run"); code != 0 || !alive(t, id) {
+		t.Fatalf("--stop --dry-run: exit %d, %v; the run must still run", code, env)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop"); code != 0 || dataOf(env)["status"] != "stopped" {
+		t.Fatalf("--stop: exit %d, %v", code, env)
+	}
+	if alive(t, id) {
+		t.Fatal("the run still runs after --stop")
+	}
+	r, _ := inventory.GetRun(ctx, id)
+	if r.Status != "stopped" || r.FinishedAt == nil || r.ExitCode == nil || *r.ExitCode != out.ExitError {
+		t.Errorf("record after --stop: %+v", r)
+	}
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop")
+	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeRunProcessMissing {
+		t.Errorf("a second --stop: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "clip", "create", "ep1", "--attach", id)
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeRunStopped || dataOf(env)["status"] != "stopped" {
+		t.Errorf("attach to a stopped run: exit %d, %v", code, env)
+	}
+}
+
+// --attach ID --remove takes away a run that ended, and refuses one that
+// still runs.
+func TestRemoveARun(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	holdRuns(t)
+	id := startHeld(t, src)
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--remove")
+	if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeRunBusy || !strings.Contains(hint, "--stop") || !alive(t, id) {
+		t.Fatalf("--remove while it runs: exit %d, %v", code, env)
+	}
+	if code, _ := trady(t, "clip", "create", "ep1", "--attach", id, "--stop"); code != 0 {
+		t.Fatal("--stop")
+	}
+	dir, _ := run.Dir(id)
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--remove", "--dry-run"); code != 0 {
+		t.Fatalf("--remove --dry-run: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("--dry-run removed the run: %v", err)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--remove"); code != 0 {
+		t.Fatalf("--remove: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the run's folder is still there: %v", err)
+	}
+	if _, err := inventory.GetRun(ctx, id); !isNotFound(err) {
+		t.Errorf("the run's record is still there: %v", err)
+	}
+	code, env = trady(t, "clip", "create", "ep1", "--attach", id)
+	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeRunNotFound {
+		t.Errorf("attach to a removed run: exit %d, %v", code, env)
+	}
+}
+
+// What --attach accepts: a run ID of this command on this recording, and
+// only the flags that act on a run.
+func TestAttachChecks(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.AddSource(ctx, "ep2", "/media/ep2.mp4", inventory.Source{DurationSec: 600}); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := run.NewID()
+	if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		args []string
+		code string
+	}{
+		{[]string{"clip", "create", "ep1", "--attach", "../../x"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", strings.Repeat("a", 52)}, codeRunNotFound},
+		{[]string{"clip", "create", "ep2", "--attach", id}, codeRunNotFound},
+		{[]string{"transcript", "create", "ep1", "--attach", id}, codeRunNotFound},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--to", "x"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--stop", "--remove"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--stop", "--wait", "1s"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--dry-run"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--offset", "-1"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--attach", id, "--wait", "soon"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--offset", "10"}, codeUsage},
+		{[]string{"clip", "create", "ep1", "--stop"}, codeUsage},
+		{[]string{"transcript", "create", "ep1", "--remove"}, codeUsage},
+	}
+	for _, c := range cases {
+		code, env := trady(t, c.args...)
+		if got, _, _ := errorOf(env); got != c.code || code != catalog[c.code].Exit {
+			t.Errorf("%v: exit %d, %v; want %s", c.args, code, env, c.code)
+		}
+	}
+}
+
+// One heavy run works at a time: a second run waits, `trady status` says
+// it is queued, and it starts once the first ended.
+func TestOneHeavyRunAtATime(t *testing.T) {
+	_, src := withRecording(t, 600)
+	release := holdRuns(t)
+	first := startHeld(t, src)
+	waitUntil(t, "the first run works", func() bool {
+		r, _ := inventory.GetRun(context.Background(), first)
+		return r.Status == "running"
+	})
+	second := startHeld(t, src)
+	waitUntil(t, "status shows the second run queued", func() bool {
+		_, env := trady(t, "status")
+		for _, r := range dataOf(env)["runs"].([]any) {
+			if m := r.(map[string]any); m["id"] == second && m["status"] == "queued" {
+				return true
+			}
+		}
+		return false
+	})
+	release()
+	for _, id := range []string{first, second} {
+		if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--wait", "20s"); code != 0 {
+			t.Errorf("run %s: exit %d, %v", id, code, env)
+		}
+	}
+}
+
+// A run whose worker ended without writing how shows as lost, and an
+// attach says it ended without a result.
+func TestLostRun(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	id, _ := run.NewID()
+	if err := run.Make(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	_, env := trady(t, "status")
+	if runs := dataOf(env)["runs"].([]any); runs[0].(map[string]any)["status"] != "lost" {
+		t.Errorf("status of a run with no worker: %v", env)
+	}
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id)
+	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeRunProcessMissing {
+		t.Errorf("attach to a lost run: exit %d, %v", code, env)
+	}
+}
+
+// A run that ended more than 7 days ago goes, log and record, when the
+// next run starts; a newer one and a running one stay.
+func TestOldRunsAreSwept(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	holdRuns(t)
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	recent := time.Now().Add(-time.Hour)
+	ids := map[string]*time.Time{}
+	for _, at := range []*time.Time{&old, &recent} {
+		id, _ := run.NewID()
+		if err := run.Make(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "done", StartedAt: *at, FinishedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		ids[id] = at
+	}
+	running := startHeld(t, src)
+	for id, at := range ids {
+		_, err := inventory.GetRun(ctx, id)
+		dir, _ := run.Dir(id)
+		_, statErr := os.Stat(dir)
+		if gone := isNotFound(err) && os.IsNotExist(statErr); gone != (at == &old) {
+			t.Errorf("run that ended %s ago: gone %v", time.Since(*at).Round(time.Hour), gone)
+		}
+	}
+	if !alive(t, running) {
+		t.Error("the new run does not run")
+	}
+}
+
+// A recording whose run still goes cannot be removed: its worker writes to
+// its records.
+func TestSourceRemoveWaitsForItsRun(t *testing.T) {
+	_, src := withRecording(t, 600)
+	holdRuns(t)
+	startHeld(t, src)
+	code, env := trady(t, "source", "remove", "ep1")
+	if c, _, _ := errorOf(env); code != out.ExitConflict || c != codeSourceBusy {
+		t.Errorf("source remove during a run: exit %d, %v", code, env)
+	}
+}

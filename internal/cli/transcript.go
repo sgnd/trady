@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -24,26 +26,74 @@ func transcriptEngines(name string) error {
 	return nil
 }
 
+// transcriptCreate makes the timed text of a recording as a long run. The
+// programs and the model it needs are checked before the run starts.
 func transcriptCreate(c call) int {
 	src, err := findSource(c)
 	if err != nil {
 		return c.fail(err)
 	}
+	if c.vals["--attach"] != "" {
+		return attachRun(c, src)
+	}
+	if err := noAttachFlags(c); err != nil {
+		return c.fail(err)
+	}
+	wait, werr := c.wait()
+	if werr != nil {
+		return c.fail(werr)
+	}
 	if err := transcriptEngines(src.Name); err != nil {
 		return c.fail(err)
 	}
-	tctx, cancel := media.WithTimeout(c.ctx)
+	if c.on("--dry-run") {
+		what := "makes the transcript of " + out.SafeText(src.Name) + " with " + filepath.Base(media.ModelPath())
+		if _, err := inventory.GetTranscript(c.ctx, src.ID); err == nil {
+			what += ", in place of the one it has"
+		}
+		return planRun(c, src, nil, what)
+	}
+	return startRun(c, src, nil, wait)
+}
+
+// transcriptWork transcribes the recording of a run of `transcript
+// create` and saves the transcript in place of an older one.
+func transcriptWork(ctx context.Context, src inventory.Source, _ map[string]string, log *runLog) workResult {
+	if err := transcriptEngines(src.Name); err != nil {
+		return failed(err)
+	}
+	log.step(ctx, "transcribing %s with %s", out.SafeText(src.Name), filepath.Base(media.ModelPath()))
+	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	segs, model, err := media.Transcribe(tctx, src.Path)
 	if err != nil {
-		return c.fail(err)
+		return failed(err)
 	}
-	t, err := inventory.SaveTranscript(c.ctx, src.ID, model, segs)
+	t, err := inventory.SaveTranscript(ctx, src.ID, model, segs)
 	if err != nil {
-		return c.fail(storeErr(err))
+		return failed(storeErr(err))
 	}
-	out.P.Print(transcriptData(t))
-	return 0
+	d := transcriptCreateData{Source: src.Name, Model: t.Model, SegmentCount: len(t.Segments),
+		Next: "trady transcript read " + shellQuote(src.Name)}
+	for _, s := range t.Segments {
+		d.WordCount += len(s.Words)
+	}
+	return workResult{status: "done", data: d}
+}
+
+// transcriptCreateData is the result of `transcript create`; the text
+// itself is printed by `transcript read`.
+type transcriptCreateData struct {
+	Source       string `json:"source"`
+	Model        string `json:"model"`
+	SegmentCount int    `json:"segment_count"`
+	WordCount    int    `json:"word_count"` // words with their own time, for word-by-word captions
+	Next         string `json:"next"`
+}
+
+func (d transcriptCreateData) Text() string {
+	return fmt.Sprintf("transcript of %s: %d segments, %d timed words (%s)\nnext: %s",
+		out.SafeText(d.Source), d.SegmentCount, d.WordCount, d.Model, d.Next)
 }
 
 func transcriptRead(c call) int {

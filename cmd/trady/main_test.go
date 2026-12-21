@@ -118,31 +118,43 @@ func TestEndToEnd(t *testing.T) {
 	r.fail("FILE_NOT_FOUND", 3, "source", "add", "ep9", filepath.Join(home, "missing.mp4"))
 	r.ok("source", "show", "ep1")
 
-	// the file is not a video, so no clip renders: the run fails and says so.
-	// With ffmpeg the cut fails (RENDER_FAILED, exit 1); without it nothing
-	// is tried (ENGINE_MISSING, exit 3). Either way the run exits non-zero.
-	noClipCode, noClipExit := "RENDER_FAILED", 1
+	// The file is not a video, so no clip renders. With ffmpeg the run
+	// starts in a worker process, the cut fails and the run says so
+	// (RENDER_FAILED, exit 1); without ffmpeg nothing starts (ENGINE_MISSING,
+	// exit 3).
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		noClipCode, noClipExit = "ENGINE_MISSING", 3
-	}
-	r.fail(noClipCode, noClipExit, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
-	if e := r.ok("status"); !bytes.Contains(e.Data, []byte(`"status":"failed"`)) || !bytes.Contains(e.Data, []byte("0 of ")) {
-		t.Fatalf("status after a run with no clip: %s", e.Data)
-	}
-	if n := count(t, r.ok("moment", "list", "ep1")); n == 0 {
-		t.Fatal("moment list: want at least one moment")
-	}
-	if n := count(t, r.ok("clip", "list", "ep1")); n == 0 {
-		t.Fatal("clip list: want at least one clip")
+		r.fail("ENGINE_MISSING", 3, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
+		if n := count(t, r.ok("status")); n != 0 {
+			t.Fatalf("status: %d runs, want none", n)
+		}
+	} else {
+		r.fail("RENDER_FAILED", 1, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
+		if e := r.ok("status"); !bytes.Contains(e.Data, []byte(`"status":"failed"`)) || !bytes.Contains(e.Data, []byte("0 of ")) {
+			t.Fatalf("status after a run with no clip: %s", e.Data)
+		}
+		if n := count(t, r.ok("moment", "list", "ep1")); n == 0 {
+			t.Fatal("moment list: want at least one moment")
+		}
+		if n := count(t, r.ok("clip", "list", "ep1")); n == 0 {
+			t.Fatal("clip list: want at least one clip")
+		}
+		// --wait 0 returns at once and the worker goes on; --attach finds how
+		// it ended. The second run cuts the same moments instead of adding more.
+		before := count(t, r.ok("moment", "list", "ep1"))
+		e, code := r.run("clip", "create", "ep1", "--to", filepath.Join(home, "out"), "--wait", "0")
+		var d struct {
+			Run string `json:"run"`
+		}
+		if err := json.Unmarshal(e.Data, &d); err != nil || len(d.Run) != 52 || (code != 7 && code != 1) {
+			t.Fatalf("--wait 0: exit %d, %s", code, e.Data)
+		}
+		r.fail("RENDER_FAILED", 1, "clip", "create", "ep1", "--attach", d.Run, "--wait", "30s")
+		if after := count(t, r.ok("moment", "list", "ep1")); after != before {
+			t.Fatalf("second run: %d moments, want %d", after, before)
+		}
 	}
 	r.ok("list")
 
-	// running again cuts the same moments instead of adding more
-	before := count(t, r.ok("moment", "list", "ep1"))
-	r.fail(noClipCode, noClipExit, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
-	if after := count(t, r.ok("moment", "list", "ep1")); after != before {
-		t.Fatalf("second run: %d moments, want %d", after, before)
-	}
 	r.ok("moment", "add", "ep1", "--start", "1", "--end", "10")
 	r.ok("moment", "remove", "ep1", "--picked")
 

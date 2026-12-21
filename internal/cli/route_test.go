@@ -57,6 +57,12 @@ func dataOf(env map[string]any) map[string]any {
 	return d
 }
 
+// resultOf is the result of a run that a command started or came back to.
+func resultOf(env map[string]any) map[string]any {
+	r, _ := dataOf(env)["result"].(map[string]any)
+	return r
+}
+
 // withRecording makes an empty trady home with one recording, ep1, of the
 // given length, as `source add` would have left it.
 func withRecording(t *testing.T, durationSec float64) (context.Context, inventory.Source) {
@@ -64,6 +70,7 @@ func withRecording(t *testing.T, durationSec float64) (context.Context, inventor
 	t.Setenv("TRADY_HOME", t.TempDir())
 	t.Setenv("TRADY_VAULT_PASS", "")
 	t.Setenv("TRADY_KEYCHAIN", "off")
+	useWorkers(t)
 	ctx := context.Background()
 	src, err := inventory.AddSource(ctx, "ep1", "/media/ep1.mp4", inventory.Source{DurationSec: durationSec})
 	if err != nil {
@@ -260,7 +267,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
-		{[]string{"transcript", "create", "ep2"}, "hello there"},
+		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segments"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},

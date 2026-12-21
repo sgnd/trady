@@ -5,116 +5,134 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
-	"github.com/sgnd/trady/internal/run"
 	"github.com/sgnd/trady/internal/store"
 )
 
-// clipCreate is the one-line journey (spec exception E1): it makes the
-// transcript when whisper.cpp is here and there is none, the moments when
-// there are none, then cuts one clip per moment with burned captions. A new
-// run replaces the clips of the last one. 0 of N clips cut is a failure,
-// and k of N is partial: both exit 1 with RENDER_FAILED.
+// clipCreate is the one-line journey (spec exception E1) as a long run:
+// the worker makes the transcript when whisper.cpp is here and there is
+// none, the moments when there are none, then cuts one clip per moment
+// with burned captions. ffmpeg is checked before the run starts.
 func clipCreate(c call) int {
 	src, err := findSource(c)
 	if err != nil {
 		return c.fail(err)
 	}
+	if c.vals["--attach"] != "" {
+		return attachRun(c, src)
+	}
+	if err := noAttachFlags(c); err != nil {
+		return c.fail(err)
+	}
+	wait, werr := c.wait()
+	if werr != nil {
+		return c.fail(werr)
+	}
+	if ff, _ := media.LookPath(); ff == "" {
+		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
+			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
+	}
 	outDir := c.vals["--to"]
 	if outDir == "" {
 		outDir = filepath.Join(store.Path(""), "exports", src.ID)
 	}
-	id, err := run.NewID()
+	abs, err := filepath.Abs(outDir)
 	if err != nil {
 		return c.fail(err)
 	}
-	job := inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running", Message: "choosing moments", StartedAt: time.Now().UTC()}
-	if err := inventory.AddRun(c.ctx, job); err != nil {
-		return c.fail(storeErr(err))
+	flags := map[string]string{"--to": abs}
+	if c.on("--dry-run") {
+		return planRun(c, src, flags, "cuts the clips of "+out.SafeText(src.Name)+" into "+out.SafeText(abs))
 	}
-	segs, captionNote, newTranscript := captionsFor(c.ctx, src, &job)
-	// moments scored before this transcript existed do not come from it
-	moments, selection, err := chooseMoments(c.ctx, src, segs, newTranscript)
-	if err != nil {
-		return failJob(c, job, err)
-	}
-	if err := inventory.ClearClips(c.ctx, src.ID); err != nil {
-		return failJob(c, job, err)
-	}
-	job.Message = "cutting clips"
-	saveRun(c.ctx, job)
+	return startRun(c, src, flags, wait)
+}
 
+// noAttachFlags refuses the flags that need --attach on a command without it.
+func noAttachFlags(c call) *out.Error {
+	for _, f := range []string{"--offset", "--stop", "--remove"} {
+		if _, ok := c.vals[f]; ok {
+			return c.usage("%s goes with --attach ID", f)
+		}
+	}
+	return nil
+}
+
+// clipWork cuts the clips of a run of `clip create`. A new run replaces
+// the clip records of the last one. 0 of N clips cut is a failure, and k
+// of N is partial: both end with RENDER_FAILED.
+func clipWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
 	ffmpeg, _ := media.LookPath()
+	if ffmpeg == "" {
+		return failed(errc(codeEngineMissing, "cutting clips needs ffmpeg, which is not installed"))
+	}
+	outDir := flags["--to"]
+	segs, captionNote, newTranscript := captionsFor(ctx, src, log)
+	// moments scored before this transcript existed do not come from it
+	log.step(ctx, "choosing moments")
+	moments, selection, err := chooseMoments(ctx, src, segs, newTranscript)
+	if err != nil {
+		return failed(storeErr(err))
+	}
+	if err := inventory.ClearClips(ctx, src.ID); err != nil {
+		return failed(storeErr(err))
+	}
 	rendered := 0
-	for _, m := range moments {
+	for i, m := range moments {
+		if ctx.Err() != nil {
+			break
+		}
+		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
 		cl := inventory.Clip{SourceID: src.ID, MomentID: m.ID, Status: "pending"}
 		clipPath := filepath.Join(outDir, shortID(m.ID)+".mp4")
-		if ffmpeg == "" {
-			cl.Status = "skipped"
-			cl.Note = "ffmpeg not installed; moment kept, no file"
+		pctx, cancel := media.WithTimeout(ctx)
+		caps := media.Captions{
+			ASS: media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height),
+			SRT: media.SRT(segs, m.StartSec, m.EndSec),
+		}
+		burned, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, clipPath, caps)
+		cancel()
+		if err != nil {
+			cl.Status = "failed"
+			cl.Note = err.Error()
+			log.line("clip %d failed: %s", i+1, out.SafeText(cl.Note))
 		} else {
-			pctx, cancel := media.WithTimeout(c.ctx)
-			caps := media.Captions{
-				ASS: media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height),
-				SRT: media.SRT(segs, m.StartSec, m.EndSec),
-			}
-			burned, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, clipPath, caps)
-			cancel()
-			if err != nil {
-				cl.Status = "failed"
-				cl.Note = err.Error()
-			} else {
-				cl.Status = "rendered"
-				cl.Path = clipPath
-				rendered++
-				if note := noLibassNote(caps, burned, clipPath); note != "" {
-					cl.Note = note
-					captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
-				}
+			cl.Status = "rendered"
+			cl.Path = clipPath
+			rendered++
+			log.line("clip %d: %s", i+1, out.SafeText(clipPath))
+			if note := noLibassNote(caps, burned, clipPath); note != "" {
+				cl.Note = note
+				captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
 			}
 		}
-		if _, err := inventory.AddClip(c.ctx, cl); err != nil {
-			return failJob(c, job, err)
+		if _, err := inventory.AddClip(ctx, cl); err != nil {
+			return failed(storeErr(err))
 		}
 	}
-
-	now := time.Now().UTC()
-	job.FinishedAt = &now
-	job.Message = fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
+	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
+		OutDir: outDir, Captions: captionNote, Selection: selection}
+	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
-		job.Status = "done"
+		return workResult{status: "done", data: d}
 	case rendered == 0:
-		job.Status = "failed"
-	default:
-		job.Status = "partial"
+		return workResult{status: "failed", data: d, err: errc(codeRenderFailed, "%s", msg).
+			WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
 	}
-	saveRun(c.ctx, job)
-	if rendered < len(moments) {
-		if ffmpeg == "" { // the moments are kept; only the clips are missing
-			return c.fail(errc(codeEngineMissing, "%s: ffmpeg was not found, so no clip was cut", job.Message).
-				WithHint("install ffmpeg (`trady doctor` shows the command), then run `trady clip create " + shellQuote(src.Name) + "` again"))
-		}
-		return c.fail(errc(codeRenderFailed, "%s", job.Message).
-			WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`"))
-	}
-	out.P.Print(clipCreateData{Source: src.Name, Run: job, MomentCount: len(moments), Rendered: rendered,
-		OutDir: outDir, Captions: captionNote, Selection: selection})
-	return 0
+	return workResult{status: "partial", data: d, err: errc(codeRenderFailed, "%s", msg).
+		WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
 }
 
 type clipCreateData struct {
-	Source      string        `json:"source"`
-	Run         inventory.Run `json:"run"`
-	MomentCount int           `json:"moment_count"`
-	Rendered    int           `json:"rendered"`
-	OutDir      string        `json:"out_dir"`
-	Captions    string        `json:"captions"`
-	Selection   string        `json:"selection"`
+	Source      string `json:"source"`
+	MomentCount int    `json:"moment_count"`
+	Rendered    int    `json:"rendered"`
+	OutDir      string `json:"out_dir"`
+	Captions    string `json:"captions"`
+	Selection   string `json:"selection"`
 }
 
 func (d clipCreateData) Text() string {
@@ -139,15 +157,14 @@ func noLibassNote(caps media.Captions, burned bool, clipPath string) string {
 // captionsFor returns the source's transcript, making it first when
 // whisper.cpp and a model are on this machine. The note says what happened,
 // and made says the transcript is new.
-func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Run) (segs []inventory.Segment, note string, made bool) {
+func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs []inventory.Segment, note string, made bool) {
 	if t, err := inventory.GetTranscript(ctx, src.ID); err == nil {
 		return t.Segments, captionNote("from the saved transcript", t.Segments), false
 	}
 	if media.WhisperPath() == "" || media.ModelPath() == "" {
 		return nil, "off: install whisper-cli and a model to burn in captions (see `trady doctor`)", false
 	}
-	job.Message = "transcribing"
-	saveRun(ctx, *job)
+	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	segs, model, err := media.Transcribe(tctx, src.Path)
@@ -158,24 +175,6 @@ func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Run) 
 		return nil, "off: could not save the transcript: " + err.Error(), false
 	}
 	return segs, captionNote("from a new transcript", segs), true
-}
-
-// saveRun writes the state of a run; a failure to write it does not stop
-// the run.
-func saveRun(ctx context.Context, r inventory.Run) {
-	_, _ = inventory.UpdateRun(ctx, r.ID, func(old *inventory.Run) error {
-		*old = r
-		return nil
-	})
-}
-
-func failJob(c call, job inventory.Run, err error) int {
-	now := time.Now().UTC()
-	job.Status = "failed"
-	job.FinishedAt = &now
-	job.Message = err.Error()
-	saveRun(c.ctx, job)
-	return c.fail(storeErr(err))
 }
 
 // captionNote says how the captions are made: word by word when the

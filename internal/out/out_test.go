@@ -131,3 +131,51 @@ func TestFail(t *testing.T) {
 		t.Fatalf("usage text: %q", errb.String())
 	}
 }
+
+// A failure can carry data: a run that is still going says how to come
+// back to it. JSON has both; text prints the data and then the error.
+func TestFailWithData(t *testing.T) {
+	var b, e bytes.Buffer
+	p := &Printer{Out: &b, Err: &e, Format: "json"}
+	p.Reset("clip create")
+	code := p.FailData(Errf(ExitTimeout, "RUN_WAIT_TIMEOUT", "attach", "still running"), map[string]any{"run": "abc", "next_from": 7})
+	var env struct {
+		OK    bool           `json:"ok"`
+		Data  map[string]any `json:"data"`
+		Error *Error         `json:"error"`
+	}
+	if err := json.Unmarshal(b.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if code != ExitTimeout || env.OK || env.Error == nil || env.Error.Code != "RUN_WAIT_TIMEOUT" || env.Data["run"] != "abc" {
+		t.Fatalf("exit %d, %s", code, b.String())
+	}
+	b.Reset()
+	p.Format = "text"
+	p.FailData(Errf(ExitTimeout, "RUN_WAIT_TIMEOUT", "attach", "still running"), textData("run abc"))
+	if b.String() != "run abc\n" || !strings.HasPrefix(e.String(), "RUN_WAIT_TIMEOUT: still running") {
+		t.Fatalf("text: %q %q", b.String(), e.String())
+	}
+}
+
+type textData string
+
+func (d textData) Text() string { return string(d) }
+
+// A dry run says so in the envelope's meta.
+func TestDryRunMeta(t *testing.T) {
+	var b bytes.Buffer
+	p := &Printer{Out: &b, Err: &b, Format: "json"}
+	p.Reset("source add")
+	p.DryRun()
+	p.Print(textData("would add"))
+	if !strings.Contains(b.String(), `"dry_run":true`) {
+		t.Fatalf("no dry_run in meta: %s", b.String())
+	}
+	b.Reset()
+	p.Reset("source add")
+	p.Print(textData("added"))
+	if strings.Contains(b.String(), "dry_run") {
+		t.Fatalf("dry_run kept after Reset: %s", b.String())
+	}
+}

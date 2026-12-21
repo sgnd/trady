@@ -96,7 +96,8 @@ type Printer struct {
 	Version string
 	start   time.Time
 	cmd     string
-	limit   int // the --limit a list stopped at; 0 when it showed all
+	limit   int  // the --limit a list stopped at; 0 when it showed all
+	dryRun  bool // the command only said what it would change
 }
 
 var P = &Printer{Out: os.Stdout, Err: os.Stderr, Format: "auto", start: time.Now()}
@@ -107,6 +108,15 @@ func (p *Printer) Reset(command string) {
 	p.cmd = command
 	p.start = time.Now()
 	p.limit = 0
+	p.dryRun = false
+}
+
+// DryRun says the result printed next is what the command would change;
+// it changed nothing.
+func (p *Printer) DryRun() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dryRun = true
 }
 
 // Truncated says the list printed next stopped at --limit n.
@@ -114,6 +124,14 @@ func (p *Printer) Truncated(n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.limit = n
+}
+
+// JSON says whether the result goes out as JSON. Text output may stream
+// while a command waits; JSON output is one envelope at the end.
+func (p *Printer) JSON() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.useJSON()
 }
 
 func (p *Printer) useJSON() bool {
@@ -132,6 +150,7 @@ func (p *Printer) meta() Meta {
 		Contract:   Contract,
 		Version:    p.Version,
 		DurationMS: time.Since(p.start).Milliseconds(),
+		DryRun:     p.dryRun,
 		Truncated:  p.limit > 0,
 	}
 }
@@ -160,7 +179,11 @@ func (p *Printer) Print(data any) {
 	}
 }
 
-func (p *Printer) Fail(err error) int {
+func (p *Printer) Fail(err error) int { return p.FailData(err, nil) }
+
+// FailData prints err with data beside it: in JSON both are in the
+// envelope; as text the data goes to stdout and the error to stderr.
+func (p *Printer) FailData(err error, data any) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e, ok := err.(*Error)
@@ -173,8 +196,11 @@ func (p *Printer) Fail(err error) int {
 	if p.useJSON() {
 		enc := json.NewEncoder(p.Out)
 		enc.SetEscapeHTML(false)
-		_ = enc.Encode(Envelope{OK: false, Command: p.cmd, Error: e, Meta: p.meta()})
+		_ = enc.Encode(Envelope{OK: false, Command: p.cmd, Data: data, Error: e, Meta: p.meta()})
 	} else {
+		if t, ok := data.(Texter); ok {
+			fmt.Fprintln(p.Out, t.Text())
+		}
 		fmt.Fprintf(p.Err, "%s: %s\n", e.Code, e.Message)
 		if e.Hint != "" {
 			fmt.Fprintf(p.Err, "hint: %s\n", e.Hint)
