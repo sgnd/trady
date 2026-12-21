@@ -93,8 +93,15 @@ looked for, and the file is left as it was.
 
 The `secret` commands are gone. The upgrade does not delete the secrets
 v0.0.1 stored: they stay sealed in `store.db`, where no command of this
-trady reads them, and in `store.db.v1.bak`. To read one, go back to
-v0.0.1 as below and run `trady secret show NAME --reveal`.
+trady reads them, and in `store.db.v1.bak`. `trady doctor` says how many
+are left and whether `store.db.v1.bak` is there; it names none of them.
+To read one, go back to v0.0.1 as below and run
+`trady secret show NAME --reveal`.
+
+This trady has no command that removes them. A command for a person to
+remove them from `store.db` is planned for a later minor release. Until
+then, deleting `store.db.v1.bak` removes that copy, and also the way back
+to v0.0.1.
 
 ## Going back to v0.0.1
 

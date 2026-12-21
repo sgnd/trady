@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -141,14 +142,54 @@ func cmdDoctor(c call) int {
 		out.P.Print(d)
 		return 1
 	}
+	secrets, err := oldSecrets(ctx, db)
 	db.Close()
+	if err != nil {
+		d.Store = "present but a record does not open: " + err.Error()
+		d.KeyMode = mode
+		d.OK = false
+		d.Warnings = append(d.Warnings, err.Error())
+		out.P.Print(d)
+		return 1
+	}
 	d.Store = path
 	d.KeyMode = mode
-	if w := passphraseWarning(mode, os.Getenv("TRADY_VAULT_PASS")); w != "" {
-		d.Warnings = append(d.Warnings, w)
+	for _, w := range []string{passphraseWarning(mode, os.Getenv("TRADY_VAULT_PASS")), oldSecretsWarning(secrets)} {
+		if w != "" {
+			d.Warnings = append(d.Warnings, w)
+		}
 	}
 	out.P.Print(d)
 	return 0
+}
+
+// oldSecrets counts the secrets that the `secret` commands of v0.0.1 left
+// sealed in the store. No command of this trady reads or removes them.
+func oldSecrets(ctx context.Context, db *sealdb.DB) (int, error) {
+	n := 0
+	err := db.View(ctx, func(tx *sealdb.Tx) error {
+		rows, err := tx.List("secret")
+		n = len(rows)
+		return err
+	})
+	return n, err
+}
+
+// oldSecretsWarning says how many secrets of v0.0.1 are still in the
+// store, and in store.db.v1.bak when it is there. It names none of them.
+func oldSecretsWarning(n int) string {
+	if n == 0 {
+		return ""
+	}
+	what := fmt.Sprintf("%d secrets that the `secret` commands of v0.0.1 stored are", n)
+	if n == 1 {
+		what = "1 secret that the `secret` commands of v0.0.1 stored is"
+	}
+	where := "store.db"
+	if _, err := os.Lstat(store.Path(store.DBFile + ".v1.bak")); err == nil {
+		where = "store.db and in store.db.v1.bak"
+	}
+	return what + " still sealed in " + where + "; this trady cannot show or remove them (see docs/features/store.md)"
 }
 
 // passphraseWarning is doctor's warning for a store whose passphrase a
