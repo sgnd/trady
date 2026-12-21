@@ -24,37 +24,38 @@ type errorCode struct {
 }
 
 const (
-	codeUsage                 = "USAGE"
-	codeNeedsPerson           = "NEEDS_PERSON"
-	codeConfirmRequired       = "CONFIRM_REQUIRED"
-	codeError                 = "ERROR"
-	codeSourceNotFound        = "SOURCE_NOT_FOUND"
-	codeSourceExists          = "SOURCE_EXISTS"
-	codeFileNotFound          = "FILE_NOT_FOUND"
-	codeTranscriptNotFound    = "TRANSCRIPT_NOT_FOUND"
-	codeMomentNotFound        = "MOMENT_NOT_FOUND"
-	codeEngineMissing         = "ENGINE_MISSING"
-	codeModelMissing          = "MODEL_MISSING"
-	codeRenderFailed          = "RENDER_FAILED"
-	codeStoreLocked           = "STORE_LOCKED"
-	codeStoreKeyFailed        = "STORE_KEY_FAILED"
-	codeStoreNewer            = "STORE_NEWER"
-	codeStoreMigrationFailed  = "STORE_MIGRATION_FAILED"
-	codeStoreBusy             = "STORE_BUSY"
-	codeSourceBusy            = "SOURCE_BUSY"
-	codeRunNotFound           = "RUN_NOT_FOUND"
-	codeRunWaitTimeout        = "RUN_WAIT_TIMEOUT"
-	codeRunBusy               = "RUN_BUSY"
-	codeRunProcessMissing     = "RUN_PROCESS_MISSING"
-	codeRunStartFailed        = "RUN_START_FAILED"
-	codeRunStopFailed         = "RUN_STOP_FAILED"
-	codeRunStopped            = "RUN_STOPPED"
-	codeEngineFailed          = "ENGINE_FAILED"
-	codeModelChecksumMismatch = "MODEL_CHECKSUM_MISMATCH"
-	codeFileExists            = "FILE_EXISTS"
-	codeStyleNotFound         = "STYLE_NOT_FOUND"
-	codeNoFolder              = "NO_FOLDER"
-	codeWriteFailed           = "WRITE_FAILED"
+	codeUsage                  = "USAGE"
+	codeNeedsPerson            = "NEEDS_PERSON"
+	codeConfirmRequired        = "CONFIRM_REQUIRED"
+	codeError                  = "ERROR"
+	codeSourceNotFound         = "SOURCE_NOT_FOUND"
+	codeSourceExists           = "SOURCE_EXISTS"
+	codeFileNotFound           = "FILE_NOT_FOUND"
+	codeTranscriptNotFound     = "TRANSCRIPT_NOT_FOUND"
+	codeMomentNotFound         = "MOMENT_NOT_FOUND"
+	codeEngineMissing          = "ENGINE_MISSING"
+	codeModelMissing           = "MODEL_MISSING"
+	codeRenderFailed           = "RENDER_FAILED"
+	codeStoreLocked            = "STORE_LOCKED"
+	codeStoreKeyFailed         = "STORE_KEY_FAILED"
+	codeStorePassphraseInvalid = "STORE_PASSPHRASE_INVALID"
+	codeStoreNewer             = "STORE_NEWER"
+	codeStoreMigrationFailed   = "STORE_MIGRATION_FAILED"
+	codeStoreBusy              = "STORE_BUSY"
+	codeSourceBusy             = "SOURCE_BUSY"
+	codeRunNotFound            = "RUN_NOT_FOUND"
+	codeRunWaitTimeout         = "RUN_WAIT_TIMEOUT"
+	codeRunBusy                = "RUN_BUSY"
+	codeRunProcessMissing      = "RUN_PROCESS_MISSING"
+	codeRunStartFailed         = "RUN_START_FAILED"
+	codeRunStopFailed          = "RUN_STOP_FAILED"
+	codeRunStopped             = "RUN_STOPPED"
+	codeEngineFailed           = "ENGINE_FAILED"
+	codeModelChecksumMismatch  = "MODEL_CHECKSUM_MISMATCH"
+	codeFileExists             = "FILE_EXISTS"
+	codeStyleNotFound          = "STYLE_NOT_FOUND"
+	codeNoFolder               = "NO_FOLDER"
+	codeWriteFailed            = "WRITE_FAILED"
 )
 
 var errorCodes = []errorCode{
@@ -82,6 +83,7 @@ var errorCodes = []errorCode{
 	{codeRunStopFailed, out.ExitError, "the run did not stop", "see it with `trady status`"},
 	{codeRunStopped, out.ExitError, "the run was stopped with --stop before it ended", "run the command again to start a new run"},
 	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
+	{codeStorePassphraseInvalid, out.ExitUsage, "a new store takes as its passphrase only 256 random bits as a generator writes them (64 hex, 43 base64url or 52 base32 characters), never one a person makes up", "make one with `openssl rand -hex 32`, keep it in a password manager, and export it as TRADY_VAULT_PASS; or unset TRADY_VAULT_PASS, and trady keeps a random key in the keychain or in store.key"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
 	{codeStoreMigrationFailed, out.ExitError, "a store an older trady wrote could not be brought to this version; nothing was changed", "check the store with `trady doctor`, then run it again"},
@@ -118,6 +120,8 @@ func storeErr(err error) error {
 		return nil
 	case errors.Is(err, store.ErrLocked):
 		return errc(codeStoreLocked, "%v", err)
+	case errors.Is(err, store.ErrPassphraseForm):
+		return errc(codeStorePassphraseInvalid, "%v", err)
 	case errors.Is(err, store.ErrKey), errors.Is(err, sealdb.ErrWrongKey):
 		return errc(codeStoreKeyFailed, "%v", err)
 	case errors.Is(err, store.ErrNewerStore), errors.Is(err, sealdb.ErrNewerFormat):

@@ -2,18 +2,29 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
+	"golang.org/x/crypto/scrypt"
+
 	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/sealrow"
 	"github.com/sgnd/trady/internal/store/storetest"
 )
 
+// generated is a passphrase as `openssl rand -hex 32` writes it.
+const generated = "4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f"
+
 func TestPassphraseMode(t *testing.T) {
 	t.Setenv("TRADY_HOME", t.TempDir())
-	t.Setenv("TRADY_VAULT_PASS", "a-test-passphrase-long-enough")
+	t.Setenv("TRADY_VAULT_PASS", generated)
 	ctx := context.Background()
 	db, _, err := Open(ctx, true)
 	if err != nil {
@@ -22,6 +33,13 @@ func TestPassphraseMode(t *testing.T) {
 	db.Close()
 	if m, err := KeyMode(ctx); err != nil || m != "passphrase" {
 		t.Fatalf("key mode %q, %v", m, err)
+	}
+	meta, err := sealdb.Peek(ctx, Path(DBFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta["scrypt_n"] != "131072" {
+		t.Errorf("scrypt_n of a new store %q, want 131072 (2^17)", meta["scrypt_n"])
 	}
 	// reopen with the same passphrase works
 	db, _, err = Open(ctx, false)
@@ -36,11 +54,135 @@ func TestPassphraseMode(t *testing.T) {
 	}
 }
 
-func TestShortPassphrase(t *testing.T) {
+// A new store takes a passphrase only in a generator's form: 256 bits as
+// 64 hex, 43 base64url (no padding) or 52 base32 characters.
+func TestGeneratedForm(t *testing.T) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	good := map[string]string{
+		"hex":               generated,
+		"hex upper":         strings.ToUpper(generated),
+		"hex of random":     hex.EncodeToString(b),
+		"base64url":         base64.RawURLEncoding.EncodeToString(b),
+		"base32":            base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b),
+		"base32 lower":      strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)),
+		"base64url literal": "T3E-q_9XyZ0aBcDeFgHiJkLmNoPqRsTuVwXyZ01234w",
+		"base32 literal":    "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSQ",
+	}
+	for name, p := range good {
+		if !GeneratedForm(p) {
+			t.Errorf("%s %q: refused", name, p)
+		}
+	}
+	bad := map[string]string{
+		"empty":               "",
+		"a phrase":            "a-test-passphrase-long-enough",
+		"15 characters":       "fifteen-chars-x",
+		"63 hex":              generated[:63],
+		"65 hex":              generated + "a",
+		"64 not hex":          strings.Repeat("g", 64),
+		"base64 with padding": base64.URLEncoding.EncodeToString(b),
+		"base64 std alphabet": "T3E+q/9XyZ0aBcDeFgHiJkLmNoPqRsTuVwXyZ012345",
+		"base64url 42":        base64.RawURLEncoding.EncodeToString(b)[:42],
+		"base64url high bits": "T3E-q_9XyZ0aBcDeFgHiJkLmNoPqRsTuVwXyZ012347",
+		"base32 with padding": base32.StdEncoding.EncodeToString(b),
+		"base32 51":           base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)[:51],
+		"hex with a space":    generated[:32] + " " + generated[33:],
+		"hex with a line end": generated + "\n",
+	}
+	for name, p := range bad {
+		if GeneratedForm(p) {
+			t.Errorf("%s %q: taken", name, p)
+		}
+	}
+}
+
+// A passphrase a person makes up is refused for a new store, with
+// ErrPassphraseForm, before any file is written.
+func TestNewStoreRefusesAMadeUpPassphrase(t *testing.T) {
+	for _, p := range []string{"short", "a-test-passphrase-long-enough", generated[:63]} {
+		t.Setenv("TRADY_HOME", t.TempDir())
+		t.Setenv("TRADY_VAULT_PASS", p)
+		if _, _, err := Open(context.Background(), true); !errors.Is(err, ErrPassphraseForm) {
+			t.Fatalf("%q: want ErrPassphraseForm, got %v", p, err)
+		}
+		for _, name := range []string{DBFile, KeyFile} {
+			if _, err := os.Stat(Path(name)); !os.IsNotExist(err) {
+				t.Errorf("%q: %s was written: %v", p, name, err)
+			}
+		}
+	}
+}
+
+// passphraseStore writes a store as an older trady made it from a
+// passphrase it took then, with scrypt cost n.
+func passphraseStore(t *testing.T, pass string, n int) {
+	t.Helper()
 	t.Setenv("TRADY_HOME", t.TempDir())
-	t.Setenv("TRADY_VAULT_PASS", "short")
-	if _, _, err := Open(context.Background(), true); !errors.Is(err, ErrKey) {
-		t.Fatalf("want ErrKey, got %v", err)
+	if err := EnsureHome(); err != nil {
+		t.Fatal(err)
+	}
+	salt := make([]byte, 16)
+	if _, err := rand.Read(salt); err != nil {
+		t.Fatal(err)
+	}
+	master, err := scrypt.Key([]byte(pass), salt, n, 8, 1, keyLen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := sealrow.NewKey(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	db, err := sealdb.Open(ctx, Path(DBFile), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(ctx, func(tx *sealdb.Tx) error {
+		for k, v := range map[string]string{"key_mode": "passphrase", "salt": hex.EncodeToString(salt), "scrypt_n": strconv.Itoa(n), "version": strconv.Itoa(Version)} {
+			if err := tx.SetMeta(k, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A store an older trady made with a passphrase a person chose still opens.
+func TestOldMadeUpPassphraseStillOpens(t *testing.T) {
+	passphraseStore(t, "a-test-passphrase-long-enough", 1<<10)
+	t.Setenv("TRADY_VAULT_PASS", "a-test-passphrase-long-enough")
+	db, mode, err := Open(context.Background(), false)
+	if err != nil {
+		t.Fatalf("an older passphrase store does not open: %v", err)
+	}
+	db.Close()
+	if mode != "passphrase" {
+		t.Errorf("key mode %q", mode)
+	}
+}
+
+// The scrypt cost read from a store is a power of two of at most 2^20;
+// anything else is a damaged store, refused before scrypt runs.
+func TestScryptCostIsBounded(t *testing.T) {
+	t.Setenv("TRADY_VAULT_PASS", generated)
+	salt := strings.Repeat("ab", 16)
+	for _, n := range []string{"1099511627776", "2097152", "3", "1000", "1", "0", "-1024", "x"} {
+		_, err := ResolveMaster(map[string]string{"key_mode": "passphrase", "salt": salt, "scrypt_n": n})
+		if !errors.Is(err, ErrKey) {
+			t.Errorf("scrypt_n %s: want ErrKey, got %v", n, err)
+		}
+	}
+	for _, n := range []string{"1024", "1048576"} {
+		if _, err := ResolveMaster(map[string]string{"key_mode": "passphrase", "salt": salt, "scrypt_n": n}); err != nil {
+			t.Errorf("scrypt_n %s: %v", n, err)
+		}
 	}
 }
 

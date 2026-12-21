@@ -4,12 +4,15 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"golang.org/x/crypto/scrypt"
 
@@ -19,10 +22,14 @@ import (
 )
 
 const (
-	keyLen      = 32
-	PassphraseN = 1 << 15
-	DBFile      = "store.db"
-	KeyFile     = "store.key"
+	keyLen = 32
+	// PassphraseN is the scrypt cost of a new passphrase store, and
+	// maxPassphraseN the most trady takes from a store's meta: a larger
+	// value would only make scrypt ask for more memory than a computer has.
+	PassphraseN    = 1 << 17
+	maxPassphraseN = 1 << 20
+	DBFile         = "store.db"
+	KeyFile        = "store.key"
 	// LockFile is held while one trady process reads or writes store.db,
 	// so a run's worker and a command never write it at once.
 	LockFile = "store.lock"
@@ -41,7 +48,30 @@ var (
 	ErrLocked     = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
 	ErrKey        = errors.New("store: key problem")
 	ErrBusy       = errors.New("store: busy (another trady process holds it)")
+	// ErrPassphraseForm: a new store takes only a passphrase a generator
+	// made, never one a person made up (GeneratedForm).
+	ErrPassphraseForm = errors.New("store: TRADY_VAULT_PASS is not a 256-bit value as a generator writes it (64 hex, 43 base64url or 52 base32 characters)")
 )
+
+// GeneratedForm reports whether p is 256 random bits as a generator writes
+// them: 64 hex characters, 43 base64url characters without padding, or 52
+// base32 characters without padding. Hex and base32 may be in either case.
+func GeneratedForm(p string) bool {
+	switch len(p) {
+	case 64:
+		b, err := hex.DecodeString(p)
+		return err == nil && len(b) == keyLen
+	case 43:
+		b, err := base64.RawURLEncoding.Strict().DecodeString(p)
+		return err == nil && len(b) == keyLen
+	case 52:
+		enc := base32.StdEncoding.WithPadding(base32.NoPadding)
+		up := strings.ToUpper(p)
+		b, err := enc.DecodeString(up)
+		return err == nil && len(b) == keyLen && enc.EncodeToString(b) == up
+	}
+	return false
+}
 
 // Path joins name under the home directory.
 func Path(name string) string {
@@ -171,7 +201,9 @@ func loadMaster(meta map[string]string) ([]byte, error) {
 		}
 		salt, err := hex.DecodeString(meta["salt"])
 		n, nerr := strconv.Atoi(meta["scrypt_n"])
-		if err != nil || len(salt) < 16 || nerr != nil || n < 2 {
+		// scrypt takes a power of two above 1; more than maxPassphraseN is
+		// no store trady wrote
+		if err != nil || len(salt) < 16 || nerr != nil || n < 2 || n > maxPassphraseN || n&(n-1) != 0 {
 			return nil, fmt.Errorf("%w: passphrase settings damaged", ErrKey)
 		}
 		return scrypt.Key([]byte(p), salt, n, 8, 1, keyLen)
@@ -203,8 +235,8 @@ func loadMaster(meta map[string]string) ([]byte, error) {
 
 func newMaster() ([]byte, map[string]string, error) {
 	if p := os.Getenv("TRADY_VAULT_PASS"); p != "" {
-		if len(p) < 15 {
-			return nil, nil, fmt.Errorf("%w: TRADY_VAULT_PASS must be at least 15 characters", ErrKey)
+		if !GeneratedForm(p) {
+			return nil, nil, ErrPassphraseForm
 		}
 		salt := make([]byte, 16)
 		if _, err := rand.Read(salt); err != nil {

@@ -77,11 +77,12 @@ jobs:
       - name: Run the binary end to end
         env:
           TRADY_HOME: /tmp/trady-home
-          TRADY_VAULT_PASS: ci-passphrase-long-enough
           TRADY_WHISPER_MODEL: /home/runner/whisper/ggml-tiny.bin
           TRADY_AGENT: "1"
         run: |
           set -eu
+          TRADY_VAULT_PASS=$(openssl rand -hex 32)
+          export TRADY_VAULT_PASS
           make build
           espeak-ng -s 120 -w /tmp/long.wav "Why does everyone cut clips by hand? Honestly, the secret is simple. Find the moment, cut it, and add captions. The first step is a transcript. It saved me forty percent of my time! Then trady ranks the windows and cuts the best one."
           ffmpeg -y -f lavfi -i color=size=320x240:rate=25 -i /tmp/long.wav -shortest -c:v libx264 -c:a aac /tmp/long.mp4

@@ -68,6 +68,7 @@ func TestStoreErrorsGetTheirCodes(t *testing.T) {
 		sealdb.ErrNewerFormat:                    codeStoreNewer,
 		inventory.ErrUpgrade:                     codeStoreMigrationFailed,
 		fmt.Errorf("x: %w", store.ErrBusy):       codeStoreBusy,
+		store.ErrPassphraseForm:                  codeStorePassphraseInvalid,
 	}
 	for err, want := range cases {
 		var e *out.Error

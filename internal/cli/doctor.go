@@ -144,8 +144,21 @@ func cmdDoctor(c call) int {
 	db.Close()
 	d.Store = path
 	d.KeyMode = mode
+	if w := passphraseWarning(mode, os.Getenv("TRADY_VAULT_PASS")); w != "" {
+		d.Warnings = append(d.Warnings, w)
+	}
 	out.P.Print(d)
 	return 0
+}
+
+// passphraseWarning is doctor's warning for a store whose passphrase a
+// person made up: an older trady took one, and such a store still opens.
+func passphraseWarning(mode, pass string) string {
+	if mode != "passphrase" || store.GeneratedForm(pass) {
+		return ""
+	}
+	return "the store's key comes from a passphrase a person made up, which can be guessed from a copy of store.db; " +
+		"to move to a key trady makes, unset TRADY_VAULT_PASS and set TRADY_HOME to a new folder (see docs/features/store.md)"
 }
 
 // networkNote is what doctor says about the network. A test in cmd/trady

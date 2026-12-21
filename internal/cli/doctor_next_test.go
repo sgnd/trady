@@ -104,3 +104,21 @@ func TestShellQuote(t *testing.T) {
 		}
 	}
 }
+
+// doctor warns on a store whose passphrase a person made up, and says how
+// to move to a key trady makes; a generated passphrase gets no warning.
+func TestDoctorWarnsOnAMadeUpPassphrase(t *testing.T) {
+	cases := map[string]bool{"a-test-passphrase-long-enough": true, strings.Repeat("ab", 32): false}
+	for pass, warn := range cases {
+		got := passphraseWarning("passphrase", pass)
+		if (got != "") != warn {
+			t.Errorf("%q: warning %q, want one: %v", pass, got, warn)
+		}
+		if warn && (!strings.Contains(got, "TRADY_VAULT_PASS") || !strings.Contains(got, "store.md")) {
+			t.Errorf("the warning does not say how to move: %q", got)
+		}
+	}
+	if got := passphraseWarning("keyfile", "anything"); got != "" {
+		t.Errorf("a key file store got %q", got)
+	}
+}

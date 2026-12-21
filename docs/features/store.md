@@ -18,11 +18,32 @@ trady picks the first that applies when it creates the store:
 
 | Mode | When | Notes |
 |---|---|---|
-| `passphrase` | `TRADY_VAULT_PASS` is set | At least 15 characters; the key comes from scrypt |
+| `passphrase` | `TRADY_VAULT_PASS` is set | 256 random bits as a generator writes them; the key comes from scrypt (N = 2^17) |
 | `keychain` | macOS, and `TRADY_KEYCHAIN` is not `off` | The key lives in the Keychain |
 | `keyfile` | Otherwise (CI, Linux, Windows) | The key lives in `store.key` |
 
 `trady doctor` prints `key_mode`.
+
+### The passphrase
+
+A new store takes as its passphrase only a value a generator made: 64 hex
+characters, 43 base64url characters without padding, or 52 base32
+characters without padding. Anything else, such as a phrase a person made
+up, is refused with `STORE_PASSPHRASE_INVALID`, and no file is written.
+To make one:
+
+```sh
+openssl rand -hex 32
+```
+
+Keep it in a password manager: without it the store does not open.
+
+A store that an older trady made with a passphrase a person chose still
+opens. `trady doctor` warns about it, because a copy of `store.db` can be
+opened by guessing that passphrase. This trady has no command yet that
+moves such a store to a new key. To start a store with a key trady makes,
+unset `TRADY_VAULT_PASS` and set `TRADY_HOME` to a new folder; the records
+of the old store stay in the old folder.
 
 ## Version
 

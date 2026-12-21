@@ -56,6 +56,10 @@ changes go into one release; not every merge gets a tag.
 - `moment remove --picked` and `--all` of more than 3 moments by an AI agent stop with `CONFIRM_REQUIRED` (exit 6). The agent asks the person, then runs it again with `--yes`. A person is not asked.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
 
+### Security
+
+- A new store takes as its passphrase (`TRADY_VAULT_PASS`) only 256 random bits as a generator writes them: 64 hex, 43 base64url or 52 base32 characters. Anything else is refused with `STORE_PASSPHRASE_INVALID` (exit 2). The scrypt cost of a new passphrase store is 2^17 (was 2^15), and trady refuses a store whose scrypt cost is not a power of two of at most 2^20. A store made with an older passphrase still opens, and `doctor` warns about it.
+
 ### Removed
 
 - `secret set`, `list`, `show` and `rm`, and the vault behind them: no command needs a secret. The store of records stays sealed. Secrets stored by v0.0.1 are not deleted: they stay in `store.db.v1.bak` (and sealed in `store.db`), and v0.0.1 reads them from that copy. [docs/features/store.md](docs/features/store.md) says how to go back to v0.0.1.
