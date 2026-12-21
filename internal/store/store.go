@@ -23,6 +23,9 @@ const (
 	PassphraseN = 1 << 15
 	DBFile      = "store.db"
 	KeyFile     = "store.key"
+	// LockFile is held while one trady process reads or writes store.db,
+	// so a run's worker and a command never write it at once.
+	LockFile = "store.lock"
 )
 
 // Version is the format of the records in store.db that this trady reads
@@ -37,6 +40,7 @@ var (
 	ErrNewerStore = errors.New("store: made by a newer trady")
 	ErrLocked     = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
 	ErrKey        = errors.New("store: key problem")
+	ErrBusy       = errors.New("store: busy (another trady process holds it)")
 )
 
 // Path joins name under the home directory.

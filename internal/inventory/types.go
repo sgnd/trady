@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/sgnd/trady/internal/lockfile"
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
 )
@@ -87,7 +89,27 @@ type Job struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
+// lockWait is how long a command waits for another trady process to let
+// the store go.
+var lockWait = 30 * time.Second
+
+// withDB opens the store, brings it to this version, and runs fn, while it
+// holds the store's lock. fn never calls withDB again: the lock is not
+// taken twice.
 func withDB(ctx context.Context, create bool, fn func(*sealdb.DB) error) error {
+	if err := store.EnsureHome(); err != nil {
+		return err
+	}
+	lctx, cancel := context.WithTimeout(ctx, lockWait)
+	defer cancel()
+	unlock, err := lockfile.Lock(lctx, store.Path(store.LockFile))
+	if errors.Is(err, lockfile.ErrBusy) {
+		return fmt.Errorf("%w: waited %s", store.ErrBusy, lockWait)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	db, _, err := store.Open(ctx, create)
 	if err != nil {
 		return err

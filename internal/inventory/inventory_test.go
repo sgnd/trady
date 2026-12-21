@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/sgnd/trady/internal/lockfile"
 	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/store"
 )
 
 func setup(t *testing.T) context.Context {
@@ -235,5 +238,33 @@ func TestClearOutput(t *testing.T) {
 	}
 	if ms, _ := ListMoments(ctx, "s2"); len(ms) != 2 {
 		t.Errorf("another recording lost moments: %+v", ms)
+	}
+}
+
+// One trady writes the store at a time: while another process holds the
+// store's lock, a change waits, and gives up with store.ErrBusy when the
+// wait ends. Without the lock two processes that write at once (a run's
+// worker and a command) would lose one of the two changes.
+func TestStoreLockStopsASecondWriter(t *testing.T) {
+	ctx := setup(t)
+	if _, err := ListSources(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureHome(); err != nil {
+		t.Fatal(err)
+	}
+	unlock, ok, err := lockfile.TryLock(store.Path(store.LockFile))
+	if err != nil || !ok {
+		t.Fatalf("take the store lock: %v %v", ok, err)
+	}
+	old := lockWait
+	lockWait = 100 * time.Millisecond
+	t.Cleanup(func() { lockWait = old })
+	if _, err := AddSource(ctx, "ep1", "/media/ep1.mp4", Source{}); !errors.Is(err, store.ErrBusy) {
+		t.Fatalf("add while another process holds the store: %v, want store.ErrBusy", err)
+	}
+	unlock()
+	if _, err := AddSource(ctx, "ep1", "/media/ep1.mp4", Source{}); err != nil {
+		t.Fatalf("add after the lock was let go: %v", err)
 	}
 }

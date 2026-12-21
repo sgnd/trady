@@ -40,6 +40,7 @@ const (
 	codeStoreKeyFailed       = "STORE_KEY_FAILED"
 	codeStoreNewer           = "STORE_NEWER"
 	codeStoreMigrationFailed = "STORE_MIGRATION_FAILED"
+	codeStoreBusy            = "STORE_BUSY"
 	codeNoFolder             = "NO_FOLDER"
 	codeWriteFailed          = "WRITE_FAILED"
 )
@@ -60,6 +61,7 @@ var errorCodes = []errorCode{
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
 	{codeStoreMigrationFailed, out.ExitError, "a store an older trady wrote could not be brought to this version; nothing was changed", "check the store with `trady doctor`, then run it again"},
+	{codeStoreBusy, out.ExitConflict, "another trady process held the store for 30 seconds", "see what runs with `trady status`, then run it again"},
 	{codeNoFolder, out.ExitError, "trady cannot find the folder to install into", "set HOME, or run it from the project folder"},
 	{codeWriteFailed, out.ExitError, "a file could not be written", "check that you may write to the folder the message names"},
 	{codeError, out.ExitError, "a failure with no more specific code", out.ErrorHint},
@@ -98,6 +100,8 @@ func storeErr(err error) error {
 		return errc(codeStoreNewer, "%v", err)
 	case errors.Is(err, inventory.ErrUpgrade):
 		return errc(codeStoreMigrationFailed, "%v", err)
+	case errors.Is(err, store.ErrBusy):
+		return errc(codeStoreBusy, "%v", err)
 	}
 	return err
 }
