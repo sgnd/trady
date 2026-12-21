@@ -47,22 +47,25 @@ jobs:
             *) prerelease=false h="## $GITHUB_REF_NAME " ;;
           esac
           awk -v h="$h" 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md | sed '/./,$!d' >body.md
-          [ -s body.md ] || { echo "::error::CHANGELOG.md has no section ${h% }"; exit 1; }
+          [ -s body.md ] || { echo "::error::CHANGELOG.md has no section ${h% }, or it is empty"; exit 1; }
+          install='curl --proto '\''=https'\'' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh |'
           if [ "$prerelease" = true ]; then
             printf '%s\n\n' "A test release of the next version, with the changes not yet released. It is a pre-release: it never becomes the latest release, and install.sh installs it only with \`TRADY_VERSION=$GITHUB_REF_NAME\`." >notes.md
+            install="$install TRADY_VERSION=$GITHUB_REF_NAME sh"
           else
             : >notes.md
+            install="$install sh"
           fi
           cat body.md >>notes.md
-          cat >>notes.md <<'NOTES'
+          cat >>notes.md <<NOTES
 
           Install or update:
 
-          ```sh
-          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh
-          ```
+          \`\`\`sh
+          $install
+          \`\`\`
 
-          Check a download: `gh attestation verify FILE --repo sgnd/trady`
+          Check a download: \`gh attestation verify FILE --repo sgnd/trady\`
           NOTES
           echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
       - run: make dist VERSION="$GITHUB_REF_NAME"
@@ -79,17 +82,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ steps.notes.outputs.prerelease }}
         run: |
-          # Go on only when the lookup says "release not found"; any other
-          # failure (rate limit, server error) stops the job.
-          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>&1); then
-            if [ "$draft" = true ]; then
-              echo "::error::a draft for $GITHUB_REF_NAME exists; remove the draft by hand, then re-run"
-            else
-              echo "::error::a published release $GITHUB_REF_NAME exists; a published release cannot change; cut a new version"
-            fi
+          set -eu
+          case "$PRERELEASE" in true|false) ;; *) echo "::error::PRERELEASE is '$PRERELEASE', not true or false"; exit 1 ;; esac
+          # One lookup of every release, drafts too: the draft field of each
+          # release with this tag, one per line. Nothing means none; a failed
+          # lookup (rate limit, server error) stops the job.
+          if ! found=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .draft'); then
+            echo "::error::could not look up the releases of $GITHUB_REPOSITORY"
             exit 1
-          elif [ "$draft" != "release not found" ]; then
-            echo "::error::could not look up the release $GITHUB_REF_NAME: $draft"
+          fi
+          if [ -n "$found" ]; then
+            if printf '%s\n' "$found" | grep -qx false; then
+              echo "::error::a published release $GITHUB_REF_NAME exists; a published release cannot change; cut a new version"
+            elif printf '%s\n' "$found" | grep -qvx true; then
+              echo "::error::the lookup of the release $GITHUB_REF_NAME gave $found, not true or false"
+            else
+              echo "::error::a draft for $GITHUB_REF_NAME exists; remove the draft by hand, then re-run"
+            fi
             exit 1
           fi
           set -- --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
@@ -114,6 +123,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ steps.notes.outputs.prerelease }}
         run: |
+          set -eu
+          case "$PRERELEASE" in true|false) ;; *) echo "::error::PRERELEASE is '$PRERELEASE', not true or false"; exit 1 ;; esac
           if [ "$PRERELEASE" = true ]; then
             gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
           else
