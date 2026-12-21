@@ -309,8 +309,15 @@ func writeKeyFile(kp string) ([]byte, error) {
 			os.Remove(kp)
 			return nil, err
 		}
-		_ = f.Sync()
-		f.Close()
+		if err := f.Sync(); err != nil {
+			f.Close()
+			os.Remove(kp)
+			return nil, err
+		}
+		if err := f.Close(); err != nil {
+			os.Remove(kp)
+			return nil, err
+		}
 		return key, nil
 	}
 	return os.ReadFile(kp)

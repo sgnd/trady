@@ -284,3 +284,34 @@ func TestMissingKeycheckIsTampered(t *testing.T) {
 		t.Fatalf("want ErrTampered, got %v", err)
 	}
 }
+
+// A write that fails leaves the store file as it was, and the change it
+// carried is not seen by a later read.
+func TestFailedWriteChangesNothing(t *testing.T) {
+	path, key, a := newStore(t)
+	ctx := context.Background()
+	db, err := Open(ctx, path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(path)
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil { // the write's temporary file cannot be made
+		t.Fatal(err)
+	}
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.Delete(a) }); err == nil {
+		t.Fatal("the write did not fail")
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Error("a failed write changed the file")
+	}
+	err = db.View(ctx, func(tx *Tx) error {
+		r, err := tx.Get(a)
+		if err != nil || r.Deleted {
+			t.Errorf("after a failed delete: %+v, %v", r, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
