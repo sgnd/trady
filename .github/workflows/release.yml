@@ -33,6 +33,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - name: Write the release notes from CHANGELOG.md
         run: |
           awk -v h="## $GITHUB_REF_NAME " 'index($0, h) == 1 { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md | sed '/./,$!d' >notes.md
