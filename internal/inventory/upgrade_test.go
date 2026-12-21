@@ -3,9 +3,11 @@ package inventory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/sealdb"
@@ -141,5 +143,75 @@ func TestUpgradeKeepsAnEarlierBackup(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("want one more backup beside the earlier one, found %d", n)
+	}
+}
+
+// brokenV1Store writes a version 1 store whose upgrade fails: one moment
+// is not JSON.
+func brokenV1Store(t *testing.T) context.Context {
+	t.Helper()
+	ctx := setup(t)
+	db, _, err := store.Open(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(ctx, func(tx *sealdb.Tx) error {
+		_, err := tx.Put("moment", "m1", []byte("not json"))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	storetest.SetMeta(t, store.Path(store.DBFile), "version", "")
+	return ctx
+}
+
+// backups lists the copies of the version 1 store.
+func backups(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(store.Path(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), store.DBFile+".v1.bak") {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// An upgrade that keeps failing keeps one copy of the unchanged store, and
+// each failure is the upgrade's own, not one of making the copy.
+func TestFailingUpgradeKeepsOneCopy(t *testing.T) {
+	ctx := brokenV1Store(t)
+	for i := range 3 {
+		_, err := ListMoments(ctx, "")
+		if !errors.Is(err, ErrUpgrade) || strings.Contains(err.Error(), "copy") {
+			t.Fatalf("open %d: %v; want the upgrade's own failure", i+1, err)
+		}
+	}
+	if got := backups(t); len(got) != 1 || got[0] != store.DBFile+".v1.bak" {
+		t.Errorf("copies after three failed upgrades: %v, want one", got)
+	}
+}
+
+// With an earlier, different copy in the way, repeated failures in the
+// same second add one copy beside it and never fail on its name.
+func TestFailingUpgradeBesideAnEarlierCopy(t *testing.T) {
+	ctx := brokenV1Store(t)
+	if err := os.WriteFile(store.Path(store.DBFile+".v1.bak"), []byte("an earlier copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		_, err := ListMoments(ctx, "")
+		if !errors.Is(err, ErrUpgrade) || strings.Contains(err.Error(), "copy") {
+			t.Fatalf("open %d: %v; want the upgrade's own failure", i+1, err)
+		}
+	}
+	if got := backups(t); len(got) != 2 {
+		t.Errorf("copies: %v, want the earlier one and one more", got)
 	}
 }

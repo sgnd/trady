@@ -1,12 +1,15 @@
 package inventory
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sgnd/trady/internal/sealdb"
@@ -126,15 +129,46 @@ func version1To2(tx *sealdb.Tx) error {
 
 // keepCopy copies the file at from to a new file at to, or beside it under a
 // name with the time when to is taken: an older copy is never written over.
+// When to, or a copy beside it, already holds the same bytes, it writes
+// nothing, so an upgrade that fails again and again keeps one copy.
 func keepCopy(from, to string) error {
 	b, err := os.ReadFile(from)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, os.ErrExist) {
-		f, err = os.OpenFile(to+"."+time.Now().UTC().Format("20060102T150405Z"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	dir, base := filepath.Split(to)
+	entries, err := os.ReadDir(filepath.Clean(dir))
+	if err != nil {
+		return err
 	}
+	for _, e := range entries {
+		if e.Name() != base && !strings.HasPrefix(e.Name(), base+".") {
+			continue
+		}
+		if old, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil && bytes.Equal(old, b) {
+			return nil
+		}
+	}
+	stamp := to + "." + time.Now().UTC().Format("20060102T150405Z")
+	for i := 0; i < 100; i++ {
+		name := to
+		switch {
+		case i == 1:
+			name = stamp
+		case i > 1:
+			name = stamp + "-" + strconv.Itoa(i)
+		}
+		err := writeNew(name, b)
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	return fmt.Errorf("%s and 99 names beside it are taken", to)
+}
+
+// writeNew writes b to a file at name that must not exist yet.
+func writeNew(name string, b []byte) error {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
