@@ -50,7 +50,7 @@ changes go into one release; not every merge gets a tag.
 
 ### Removed
 
-- `secret set`, `list`, `show` and `rm`, and the vault behind them: no command needs a secret. The store of records stays sealed.
+- `secret set`, `list`, `show` and `rm`, and the vault behind them: no command needs a secret. The store of records stays sealed. Secrets stored by v0.0.1 are not deleted: they stay in `store.db.v1.bak` (and sealed in `store.db`), and v0.0.1 reads them from that copy. [docs/features/store.md](docs/features/store.md) says how to go back to v0.0.1.
 
 ### Fixed
 
