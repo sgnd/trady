@@ -191,6 +191,10 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 	return res, nil
 }
 
+// afterLook runs in place between the look at path and the move; a test
+// puts a file there at that moment.
+var afterLook = func(path string) {}
+
 // place moves the finished file tmp to path, and never writes through a
 // link at path. A regular file at path is replaced only with replace;
 // anything else there stops it, and stays as it is.
@@ -204,6 +208,7 @@ func place(tmp, path string, replace bool) error {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
+	afterLook(path)
 	if replace {
 		// a rename replaces the name, a link too, and writes through none
 		return os.Rename(tmp, path)

@@ -72,17 +72,25 @@ whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)).
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
-create` replaces a clip (and the `.srt` beside it) that a clip record says
-trady made, also one that a stopped run or a failed cut left; any other
+create` replaces a clip that a clip record says trady made, and the `.srt`
+beside it when the record says trady wrote that `.srt`, also one that a
+stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 
 ffmpeg cuts each clip into a new folder of trady's own beside it
-(`.trady-cut-*`, removed after the cut), and trady then moves the clip and
-its `.srt` into place. A link at either name is never written through: the
-clip fails with a note that says so, and the link stays as it was. So does
-a file that came to that name after the run started, unless it is one
-`--overwrite` may replace.
+(`.trady-cut-*`), and trady then moves the clip and its `.srt` into place.
+trady never writes through a link: a link at either name makes the clip
+fail with a note that says so, and the link stays as it was. A regular file
+that comes to either name during the run stays as it is and the clip
+fails, except with `--overwrite` where the run replaces a clip trady made:
+there that file is replaced.
+
+The `.trady-cut-*` folder is removed after the cut, also after a failed
+cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
+one, with a partial clip in it. trady does not remove such a folder later,
+since another run into the same folder may be using it: remove it by hand
+when no `clip create` runs there.
 
 ## Long runs
 

@@ -90,8 +90,10 @@ func TestGeneratedForm(t *testing.T) {
 		"base64url high bits": "T3E-q_9XyZ0aBcDeFgHiJkLmNoPqRsTuVwXyZ012347",
 		"base32 with padding": base32.StdEncoding.EncodeToString(b),
 		"base32 51":           base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)[:51],
-		"hex with a space":    generated[:32] + " " + generated[33:],
-		"hex with a line end": generated + "\n",
+		// the last character carries 4 bits past the 256: a generator writes them as 0
+		"base32 trailing bits": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSR",
+		"hex with a space":     generated[:32] + " " + generated[33:],
+		"hex with a line end":  generated + "\n",
 	}
 	for name, p := range bad {
 		if GeneratedForm(p) {

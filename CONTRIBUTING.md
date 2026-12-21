@@ -44,6 +44,12 @@ A change people notice gets a line under `[Unreleased]` in
 renames that heading to `## vX.Y.Z - YYYY-MM-DD`; `release.yml` writes the
 release notes from the section with that heading and fails without it.
 
+Releases are immutable: once published, a release's files and tag cannot
+change, so a wrong release is fixed by a new version. `release.yml` uploads
+the release as a draft and publishes it only when the draft holds every file
+of `dist/` with the same size and SHA-256. A draft left by a failed run is removed by
+hand before the job runs again.
+
 ## Merging outside pull requests
 
 For maintainers. When a co-author signs by a comment, re-run the CLA check

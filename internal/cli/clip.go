@@ -187,7 +187,7 @@ func clipTargets(outDir string, moments []inventory.Moment, srt bool) []string {
 }
 
 // madeByTrady are the files trady made for recording sourceID, by its clip
-// records: each clip and the .srt beside it.
+// records: each clip, and the .srt beside it when trady wrote that.
 func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) {
 	clips, err := inventory.ListClips(ctx, sourceID)
 	if err != nil {
@@ -196,14 +196,18 @@ func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) 
 	return madeBy(clips), nil
 }
 
-// madeBy are the files that clips name: each clip and the .srt beside it.
-// A clip names its file from the moment trady starts to write it.
+// madeBy are the files that clips name: each clip, and the .srt beside it
+// that trady wrote. A clip names its file from the moment trady starts to
+// write it, and its .srt once trady wrote that; a person's own .srt beside
+// a clip is not trady's.
 func madeBy(clips []inventory.Clip) map[string]bool {
 	made := map[string]bool{}
 	for _, cl := range clips {
 		if cl.Path != "" {
 			made[cl.Path] = true
-			made[media.SRTPath(cl.Path)] = true
+		}
+		if cl.SRT != "" {
+			made[cl.SRT] = true
 		}
 	}
 	return made
@@ -273,7 +277,15 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
 		path := clipPath(outDir, m.ID)
-		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, Status: "pending"})
+		// the .srt an earlier run wrote beside this clip stays trady's until
+		// this run replaces or removes it
+		srt := ""
+		for _, old := range last {
+			if old.Path == path && old.SRT != "" {
+				srt = old.SRT
+			}
+		}
+		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, SRT: srt, Status: "pending"})
 		if err != nil {
 			return failed(storeErr(err))
 		}
@@ -299,8 +311,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			cl.Status = "rendered"
 			rendered++
 			log.line("clip %d: %s", i+1, out.SafeText(path))
-			if res.Burned && made[media.SRTPath(path)] { // an .srt an earlier run left
-				_ = os.Remove(media.SRTPath(path))
+			if res.Burned && cl.SRT != "" { // an .srt an earlier run left
+				if err := os.Remove(cl.SRT); err == nil || os.IsNotExist(err) {
+					cl.SRT = ""
+				}
+			}
+			if res.SRT != "" {
+				cl.SRT = res.SRT
 			}
 			if note := srtNote(caps, res); note != "" {
 				cl.Note = note

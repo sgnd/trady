@@ -51,7 +51,8 @@ type Clip struct {
 	SourceID string `json:"source_id"`
 	MomentID string `json:"moment_id"`
 	Path     string `json:"path,omitempty"`
-	Status   string `json:"status"` // pending|rendered|failed
+	SRT      string `json:"srt,omitempty"` // the .srt beside the clip, when trady wrote it
+	Status   string `json:"status"`        // pending|rendered|failed
 	Note     string `json:"note,omitempty"`
 }
 

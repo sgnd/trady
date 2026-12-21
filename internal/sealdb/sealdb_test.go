@@ -132,7 +132,8 @@ func setRecords(t *testing.T, path string, recs []json.RawMessage) {
 
 // A change to the store that trady did not make is refused with
 // ErrTampered: a changed meta field, a removed record, an older copy of a
-// record put back, or a store turned back into format 1.
+// record put back, a record marked deleted, or a store turned back into
+// format 1.
 func TestChangesOutsideTradyAreTampered(t *testing.T) {
 	cases := map[string]func(t *testing.T, path string, key *sealrow.Key, a string){
 		"version changed": func(t *testing.T, path string, _ *sealrow.Key, _ string) {
@@ -173,6 +174,30 @@ func TestChangesOutsideTradyAreTampered(t *testing.T) {
 				t.Fatal("no record of a to put back")
 			}
 			setRecords(t, path, now)
+		},
+		"record marked deleted": func(t *testing.T, path string, _ *sealrow.Key, a string) {
+			// a list skips a deleted record without opening it, so only the
+			// mac sees this change
+			recs := records(t, path)
+			marked := false
+			for i := range recs {
+				var r map[string]json.RawMessage
+				if err := json.Unmarshal(recs[i], &r); err != nil {
+					t.Fatal(err)
+				}
+				if string(r["id"]) == `"`+a+`"` {
+					r["deleted"] = json.RawMessage("true")
+					b, err := json.Marshal(r)
+					if err != nil {
+						t.Fatal(err)
+					}
+					recs[i], marked = b, true
+				}
+			}
+			if !marked {
+				t.Fatal("no record of a to mark")
+			}
+			setRecords(t, path, recs)
 		},
 		"back to format 1": func(t *testing.T, path string, _ *sealrow.Key, _ string) {
 			storetest.Edit(t, path, func(file map[string]json.RawMessage) {
@@ -285,6 +310,20 @@ func TestMissingKeycheckIsTampered(t *testing.T) {
 	}
 }
 
+// A format 1 store has no mac, so only the keycheck lookup sees that its
+// keycheck record is gone.
+func TestFormat1StoreWithoutKeycheckIsTampered(t *testing.T) {
+	master, key := testKey(t)
+	path := filepath.Join(t.TempDir(), "store.db")
+	storetest.WriteFormat1(t, path, master, map[string]string{"key_mode": "keyfile"},
+		[]storetest.Row{{Type: "source", ID: "s1", Data: []byte(`{"name":"a"}`)}})
+	recs := records(t, path)
+	setRecords(t, path, recs[1:]) // WriteFormat1 writes the keycheck first
+	if _, err := Open(context.Background(), path, key); !errors.Is(err, ErrTampered) {
+		t.Fatalf("want ErrTampered, got %v", err)
+	}
+}
+
 // A write that fails leaves the store file as it was, and the change it
 // carried is not seen by a later read.
 func TestFailedWriteChangesNothing(t *testing.T) {
@@ -308,6 +347,51 @@ func TestFailedWriteChangesNothing(t *testing.T) {
 		r, err := tx.Get(a)
 		if err != nil || r.Deleted {
 			t.Errorf("after a failed delete: %+v, %v", r, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Once the store file holds a change, a failed sync of its folder does not
+// undo it: Update reports ErrNotSynced, and later reads see the change, as
+// the file on disk has it.
+func TestFailedFolderSyncKeepsTheWrite(t *testing.T) {
+	path, key, a := newStore(t)
+	ctx := context.Background()
+	db, err := Open(ctx, path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := syncDir
+	syncDir = func(string) error { return errors.New("no sync") }
+	t.Cleanup(func() { syncDir = real })
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.Delete(a) }); !errors.Is(err, ErrNotSynced) {
+		t.Fatalf("want ErrNotSynced, got %v", err)
+	}
+	syncDir = real
+	err = db.View(ctx, func(tx *Tx) error {
+		if r, err := tx.Get(a); err != nil || !r.Deleted {
+			t.Errorf("in memory after the write: %+v, %v", r, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the next write builds on the change, and the file opens with it
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.SetMeta("note", "x") }); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, path, key)
+	if err != nil {
+		t.Fatalf("the store after the write: %v", err)
+	}
+	err = db.View(ctx, func(tx *Tx) error {
+		if r, err := tx.Get(a); err != nil || !r.Deleted {
+			t.Errorf("on disk after the write: %+v, %v", r, err)
 		}
 		return nil
 	})

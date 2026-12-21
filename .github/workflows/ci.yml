@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: make lint
       - run: make test
@@ -45,6 +46,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng cmake
       # the build and the tiny model (about 75 MB) are cached, so most runs download nothing;
       # it is built for any CPU (GGML_NATIVE=OFF), because the next run may get another one
@@ -114,6 +116,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: go vet ./...
       - run: go build -o /dev/null ./cmd/trady
       - run: for p in $(go list ./...); do go test -c -o /dev/null "$p" || exit 1; done
@@ -130,6 +133,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: go vet ./...
       - run: go build -o trady.exe ./cmd/trady
       - run: ./trady.exe version
@@ -146,4 +150,5 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: make security
