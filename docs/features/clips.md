@@ -35,7 +35,7 @@ there stops with `FILE_NOT_FOUND`, and nothing is added.
 | `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
 | `clip` | The rendered file of one moment, or why it was skipped |
-| run | One `clip create`: what it cut and how it ended; `trady status` lists them |
+| run | One `clip create`: what it cut and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
 source and every record on it; files on disk are never removed.

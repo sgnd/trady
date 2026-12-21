@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,8 +39,9 @@ func (d statusData) Text() string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// cmdStatus lists the clip runs, oldest first, with the name of the
-// recording each one cut.
+// cmdStatus lists the clip runs by the time each started, oldest first,
+// with the name of the recording each one cut. --limit N keeps the N
+// newest.
 func cmdStatus(c call) int {
 	if err := c.want(); err != nil {
 		return c.fail(err)
@@ -60,8 +62,13 @@ func cmdStatus(c call) int {
 	for _, s := range sources {
 		name[s.ID] = s.Name
 	}
+	slices.SortStableFunc(jobs, func(a, b inventory.Job) int { return a.StartedAt.Compare(b.StartedAt) })
+	if n > 0 && len(jobs) > n {
+		out.P.Truncated(n)
+		jobs = jobs[len(jobs)-n:]
+	}
 	runs := []run{}
-	for _, j := range limited(jobs, n) {
+	for _, j := range jobs {
 		runs = append(runs, run{ID: j.ID, Kind: j.Kind, Source: name[j.SourceID], Status: j.Status,
 			Message: j.Message, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt})
 	}

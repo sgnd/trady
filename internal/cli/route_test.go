@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
@@ -191,6 +193,38 @@ func TestLimit(t *testing.T) {
 	meta, _ = env["meta"].(map[string]any)
 	if dataOf(env)["count"] != 3.0 || meta["truncated"] != nil {
 		t.Fatalf("--limit 0: %v", env)
+	}
+}
+
+// status --limit N shows the N newest runs, oldest of them first, whatever
+// order the store keeps them in.
+func TestStatusLimitShowsTheNewestRuns(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for _, h := range []int{3, 1, 4, 2} {
+		if _, err := inventory.AddJob(ctx, inventory.Job{Kind: "clip.create", SourceID: src.ID, Status: "done",
+			Message: "run " + strconv.Itoa(h), StartedAt: t0.Add(time.Duration(h) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env := trady(t, "status", "--limit", "2")
+	runs, _ := dataOf(env)["runs"].([]any)
+	var got []string
+	for _, r := range runs {
+		got = append(got, r.(map[string]any)["message"].(string))
+	}
+	meta, _ := env["meta"].(map[string]any)
+	if code != 0 || strings.Join(got, ",") != "run 3,run 4" || meta["truncated"] != true {
+		t.Errorf("status --limit 2: exit %d, runs %v, meta %v; want run 3,run 4, truncated", code, got, meta)
+	}
+	_, env = trady(t, "status")
+	runs, _ = dataOf(env)["runs"].([]any)
+	got = nil
+	for _, r := range runs {
+		got = append(got, r.(map[string]any)["message"].(string))
+	}
+	if strings.Join(got, ",") != "run 1,run 2,run 3,run 4" {
+		t.Errorf("status: runs %v, want oldest first", got)
 	}
 }
 
