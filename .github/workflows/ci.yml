@@ -85,13 +85,12 @@ jobs:
           make build
           espeak-ng -s 120 -w /tmp/long.wav "Why does everyone cut clips by hand? Honestly, the secret is simple. Find the moment, cut it, and add captions. The first step is a transcript. It saved me forty percent of my time! Then trady ranks the windows and cuts the best one."
           ffmpeg -y -f lavfi -i color=size=320x240:rate=25 -i /tmp/long.wav -shortest -c:v libx264 -c:a aac /tmp/long.mp4
-          ./bin/trady source add /tmp/long.mp4 --name ci
-          ./bin/trady source transcribe ci -o text
-          ./bin/trady project create ci --name ci-cuts
-          ./bin/trady project run ci-cuts --out /tmp/clips -o json | tee /tmp/run.json
+          ./bin/trady source add ci /tmp/long.mp4
+          ./bin/trady transcript create ci -o text
+          ./bin/trady clip create ci --to /tmp/clips -o json | tee /tmp/run.json
           grep -q '"selection":"scored from the transcript"' /tmp/run.json
           grep -q '"captions":"burned in' /tmp/run.json
-          ./bin/trady clip list ci-cuts -o text
+          ./bin/trady clip list ci -o text
           ls -l /tmp/clips/*.mp4
 
   cross:

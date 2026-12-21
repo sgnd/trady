@@ -142,7 +142,7 @@ each word fills with colour while it is spoken.
 - [Features](docs/features/README.md)
 - [Install](docs/features/install.md)
 - [Store](docs/features/store.md)
-- [Projects](docs/features/projects.md)
+- [Clips](docs/features/clips.md)
 - [Captions](docs/features/captions.md)
 - [Privacy](docs/features/privacy.md)
 - [Output](docs/features/output.md)

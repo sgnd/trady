@@ -12,7 +12,7 @@ keep the copyright of what you wrote.
 trady is a local-first command line for turning long recordings into short
 captioned clips. It follows the same architecture ideas as
 [komando](https://github.com/sgnd/komando): one static binary, a sealed
-local store, secrets out of sight, safe by default, for people and AI agents.
+local store, safe by default, for people and AI agents.
 
 ## Report a bug or suggest a feature
 
@@ -33,7 +33,7 @@ make test     # unit tests
 
 ## Before you add something
 
-- It fits local media / clip work, or the shared foundation (store, secrets, output).
+- It fits local media / clip work, or the shared foundation (store, output).
 - It works as a command for a person and for an AI agent: no prompt an agent can meet.
 - Prefer no new dependency; if needed, keep it small and permissively licensed (MIT/BSD/Apache). Pure Go (`CGO_ENABLED=0`).
 
