@@ -79,10 +79,11 @@ write.
 
 ffmpeg cuts each clip into a new folder of trady's own beside it
 (`.trady-cut-*`, removed after the cut), and trady then moves the clip and
-its `.srt` into place. A link at either name is never written through: the
-clip fails with a note that says so, and the link stays as it was. So does
-a file that came to that name after the run started, unless it is one
-`--overwrite` may replace.
+its `.srt` into place. trady never writes through a link: a link at either
+name makes the clip fail with a note that says so, and the link stays as it
+was. A regular file that comes to either name during the run stays as it
+is and the clip fails, except with `--overwrite` where the run replaces a
+clip trady made: there that file is replaced.
 
 ## Long runs
 
