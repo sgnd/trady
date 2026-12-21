@@ -221,7 +221,11 @@ func newMaster() ([]byte, map[string]string, error) {
 		}, nil
 	}
 	if os.Getenv("TRADY_KEYCHAIN") != "off" {
-		if k, ok := keychainNewKey(); ok && len(k) >= keyLen {
+		k, ok, err := keychainNewKey()
+		if err != nil {
+			return nil, nil, err
+		}
+		if ok && len(k) >= keyLen {
 			return k[:keyLen], map[string]string{"key_mode": "keychain"}, nil
 		}
 	}
