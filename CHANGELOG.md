@@ -34,6 +34,7 @@ changes go into one release; not every merge gets a tag.
 - `store.db` keeps a format version. A store without one is version 1; this release writes version 3, where moments, clips and runs hang on their recording and each run has a run ID. Opening an older store upgrades it in one write and keeps the old file as `store.db.v1.bak` (or `.v2.bak`). A store from a newer trady is refused with `STORE_NEWER`. Keep `store.db.v1.bak` if you may go back to v0.0.1 or need the secrets v0.0.1 stored in it; delete it otherwise.
 - `transcript create` and `clip create` run in a worker process that keeps going after the command ends. The command waits `--wait` (1 minute; `0` returns at once); a run still going exits 7 with `RUN_WAIT_TIMEOUT`, the run ID first in the result and `next_from`. `--attach ID [--offset N]` reads on and returns the run's own exit code, `--attach ID --stop` stops it with its ffmpeg or whisper-cli, and `--attach ID --remove` removes an ended run. One heavy run works at a time; the next waits. Logs are in `~/.trady/runs/<ID>/` (0700, files 0600), removed once read to the end or after 7 days, never while the run goes. `status` lists the runs (it showed the clip runs before). On Windows the long run is experimental, and `schema` says so. `transcript create` returns a summary; `transcript read` prints the text.
 - `clip create` without ffmpeg starts nothing and fails with `ENGINE_MISSING`; before, it kept the moments and marked each clip `skipped`. It never writes over a file: with `--overwrite` it replaces only clips trady made, and any other file stops it with `FILE_EXISTS` (exit 8) before a clip is cut.
+- `doctor` says how many secrets of the v0.0.1 `secret` commands are still sealed in `store.db`, and whether `store.db.v1.bak` holds them too. It names none of them.
 - `doctor` sums up `engine list` and `model list`. The model hint is a download to the current folder and `trady model install base --from ggml-base.bin`, which checks the file. On a Mac the libass hint is Homebrew's `ffmpeg-full`, with its folder first on `PATH`.
 - One trady process reads or writes the store at a time; another waits up to 30 seconds, then stops with `STORE_BUSY` (exit 8).
 - The macOS keychain gets 20 seconds: a home folder with no keychain made `source add` hang; now it stops with `STORE_KEY_FAILED` and says what to do.
@@ -55,6 +56,18 @@ changes go into one release; not every merge gets a tag.
 - `agent skill install` teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` (from a project folder, not from the home folder) or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
 - `moment remove --picked` and `--all` of more than 3 moments by an AI agent stop with `CONFIRM_REQUIRED` (exit 6). The agent asks the person, then runs it again with `--yes`. A person is not asked.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
+
+### Security
+
+- A new store takes as its passphrase (`TRADY_VAULT_PASS`) only 256 random bits as a generator writes them: 64 hex, 43 base64url or 52 base32 characters. Anything else is refused with `STORE_PASSPHRASE_INVALID` (exit 2). The scrypt cost of a new passphrase store is 2^17 (was 2^15), and trady refuses a store whose scrypt cost is not a power of two of at most 2^20. A store made with an older passphrase still opens, and `doctor` warns about it.
+- `store.db` keeps an HMAC over its meta and its list of records (file format 2), so a store changed outside trady is refused with `STORE_DAMAGED` (exit 1) and nothing in it is changed. [SECURITY.md](SECURITY.md) says what is noticed and what is not. A store of file format 1 opens, and the first write moves it to format 2; v0.0.1 then refuses it as a store of a newer trady. The upgrade from store version 1 refuses a record that already hangs on a recording, in place of dropping it.
+- On Windows, a home folder that trady makes gets an access list with the user's account alone, so a `TRADY_HOME` outside the user folder is not open to other users. `doctor` warns, on every system, when other users may open the home folder.
+- `TRADY_VAULT_PASS` goes only to trady's own worker; ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
+- A new store never replaces a store key in the macOS keychain. When the keychain holds one for the home but the home has no store, trady stops with `STORE_KEY_EXISTS` (exit 8). The new key is read back from the keychain before a store is sealed with it.
+- ffmpeg and ffprobe read a recording through the file protocol only (`-protocol_whitelist file`).
+- `--attach ID --stop` never signals process ID 1, and a worker does only a run that is starting.
+- `store.db` is synced to the disk before it replaces the old file, so a power cut leaves the old store or the new one.
+- `clip create` cuts each clip, and writes its `.srt`, into a folder of its own beside the clip, then moves them into place. It never writes through a link at a clip's or an `.srt`'s name, and replaces a file there only when `--overwrite` allows it.
 
 ### Removed
 

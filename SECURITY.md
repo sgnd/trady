@@ -22,6 +22,25 @@ changed.
 - Tampering with `~/.trady` that goes unnoticed.
 - Changing `TRADY_HOME` for an agent without a person's yes.
 
+## What the store notices
+
+Each record in `store.db` is sealed with AES-256-GCM, bound to its ID,
+type and version. The file also keeps an HMAC-SHA256 over its index: the
+meta (such as the store version and key mode) and the ID, type, version,
+time and a hash of every record, in order. Both keys come from the store's
+key. So trady refuses, with `STORE_DAMAGED`, a store in which any of these
+was changed outside trady:
+
+- a record's content;
+- a meta field;
+- a record removed, added or moved;
+- an older copy of one record put back.
+
+It does not notice an older copy of the whole `store.db` put in place of
+the current one, such as a backup or a `store.db.v<N>.bak`: that is a store
+trady wrote. A store written by a trady before this check (file format 1)
+has no HMAC; it opens, and the first change trady writes adds it.
+
 ## Supported versions
 
 Only the newest release gets fixes. Prefer install from Releases (or

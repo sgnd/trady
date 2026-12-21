@@ -22,7 +22,8 @@ import (
 const workerArg = "__worker"
 
 // workerCommand is the command that starts the worker of run id: this
-// trady again. Tests replace it.
+// trady again, with all of its environment, since the worker opens the
+// store (every other program gets store.ChildEnv). Tests replace it.
 var workerCommand = func(id string) (*exec.Cmd, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -109,6 +110,10 @@ func runWorker(id string) int {
 	defer stop()
 
 	r, err := inventory.UpdateRun(ctx, id, func(r *inventory.Run) error {
+		// only the worker that startRun started does a run, once
+		if r.Status != "starting" {
+			return fmt.Errorf("the run is %s, not starting; this worker does nothing", r.Status)
+		}
 		r.PID, r.Status = os.Getpid(), "queued"
 		return nil
 	})

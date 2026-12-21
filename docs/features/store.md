@@ -1,6 +1,10 @@
 # Local store
 
-Data directory: `~/.trady` (override with `TRADY_HOME`), mode 0700.
+Data directory: `~/.trady` (override with `TRADY_HOME`). trady makes it
+open to your own user only: mode 0700, and on Windows an access list with
+your account alone, which what trady makes in it inherits. A folder that
+is there already is left as it is. `trady doctor` warns when other users of
+the computer may open it, and says what to do.
 
 | File | Role |
 |------|------|
@@ -18,16 +22,59 @@ trady picks the first that applies when it creates the store:
 
 | Mode | When | Notes |
 |---|---|---|
-| `passphrase` | `TRADY_VAULT_PASS` is set | At least 15 characters; the key comes from scrypt |
+| `passphrase` | `TRADY_VAULT_PASS` is set | 256 random bits as a generator writes them; the key comes from scrypt (N = 2^17) |
 | `keychain` | macOS, and `TRADY_KEYCHAIN` is not `off` | The key lives in the Keychain |
 | `keyfile` | Otherwise (CI, Linux, Windows) | The key lives in `store.key` |
 
 `trady doctor` prints `key_mode`.
 
+### The keychain key
+
+trady never replaces a keychain item. When the keychain already holds a
+store key for this home but the home has no `store.db` (the file was
+moved, or is not back from a backup yet), trady makes no new store and
+stops with `STORE_KEY_EXISTS`: a new key would mean the old store and its
+`.bak` copies never open again. Put the `store.db` back, or, to start a
+new store on purpose, remove the item first; the message names it:
+
+```sh
+security delete-generic-password -s "trady vault ..." -a trady
+```
+
+### The passphrase
+
+A new store takes as its passphrase only a value a generator made: 64 hex
+characters, 43 base64url characters without padding, or 52 base32
+characters without padding. Anything else, such as a phrase a person made
+up, is refused with `STORE_PASSPHRASE_INVALID`, and no file is written.
+To make one:
+
+```sh
+openssl rand -hex 32
+```
+
+Keep it in a password manager: without it the store does not open.
+trady passes `TRADY_VAULT_PASS` only to its own worker of a long run;
+ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
+
+A store that an older trady made with a passphrase a person chose still
+opens. `trady doctor` warns about it, because a copy of `store.db` can be
+opened by guessing that passphrase. This trady has no command yet that
+moves such a store to a new key. To start a store with a key trady makes,
+unset `TRADY_VAULT_PASS` and set `TRADY_HOME` to a new folder; the records
+of the old store stay in the old folder.
+
 ## Version
 
 `store.db` keeps the version of its records in its meta, as `version`.
 `trady schema` prints the version this trady writes (`store_version`).
+
+The file itself has a format too (`format`). Format 2 keeps an HMAC over
+the meta and the list of records, so a change made outside trady is
+refused with `STORE_DAMAGED` ([SECURITY.md](../../SECURITY.md) says what
+is noticed and what is not). A format 1 file, from a trady before this
+check, opens as it is; the first change trady writes turns it into
+format 2.
 
 | Version | Records |
 |---|---|
@@ -50,13 +97,20 @@ looked for, and the file is left as it was.
 
 The `secret` commands are gone. The upgrade does not delete the secrets
 v0.0.1 stored: they stay sealed in `store.db`, where no command of this
-trady reads them, and in `store.db.v1.bak`. To read one, go back to
-v0.0.1 as below and run `trady secret show NAME --reveal`.
+trady reads them, and in `store.db.v1.bak`. `trady doctor` says how many
+are left and whether `store.db.v1.bak` is there; it names none of them.
+To read one, go back to v0.0.1 as below and run
+`trady secret show NAME --reveal`.
+
+This trady has no command that removes them. A command for a person to
+remove them from `store.db` is planned for a later minor release. Until
+then, deleting `store.db.v1.bak` removes that copy, and also the way back
+to v0.0.1.
 
 ## Going back to v0.0.1
 
-v0.0.1 does not check the version of a store, so it opens a newer store
-without refusing it and finds no projects in it. To go back:
+v0.0.1 refuses a store this trady has written ("store made by a newer
+trady"). To go back:
 
 1. Stop every trady that is running.
 2. Copy `store.db.v1.bak` over `store.db` in the same folder. The key does

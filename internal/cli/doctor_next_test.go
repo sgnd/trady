@@ -1,8 +1,16 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/sgnd/trady/internal/store"
+	"github.com/sgnd/trady/internal/store/storetest"
 )
 
 // Each system gets its own exact command for each engine, and for an
@@ -102,5 +110,98 @@ func TestShellQuote(t *testing.T) {
 		if got := shellQuote(in); got != want {
 			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
 		}
+	}
+}
+
+// doctor warns on a store whose passphrase a person made up, and says how
+// to move to a key trady makes; a generated passphrase gets no warning.
+func TestDoctorWarnsOnAMadeUpPassphrase(t *testing.T) {
+	cases := map[string]bool{"a-test-passphrase-long-enough": true, strings.Repeat("ab", 32): false}
+	for pass, warn := range cases {
+		got := passphraseWarning("passphrase", pass)
+		if (got != "") != warn {
+			t.Errorf("%q: warning %q, want one: %v", pass, got, warn)
+		}
+		if warn && (!strings.Contains(got, "TRADY_VAULT_PASS") || !strings.Contains(got, "store.md")) {
+			t.Errorf("the warning does not say how to move: %q", got)
+		}
+	}
+	if got := passphraseWarning("keyfile", "anything"); got != "" {
+		t.Errorf("a key file store got %q", got)
+	}
+}
+
+// storeWithSecrets writes a home whose store holds n secrets of the
+// v0.0.1 `secret` commands, as that trady left them, and a store.db.v1.bak
+// when bak is true.
+func storeWithSecrets(t *testing.T, n int, bak bool) {
+	t.Helper()
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", "")
+	t.Setenv("TRADY_KEYCHAIN", "off")
+	if err := store.EnsureHome(); err != nil {
+		t.Fatal(err)
+	}
+	master := bytes.Repeat([]byte{7}, 32)
+	if err := os.WriteFile(store.Path(store.KeyFile), master, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var rows []storetest.Row
+	for i := range n {
+		rows = append(rows, storetest.Row{Type: "secret", ID: fmt.Sprintf("s%d", i), Data: []byte(`{"name":"token","value":"secret-value-marker"}`)})
+	}
+	storetest.WriteFormat1(t, store.Path(store.DBFile), master, map[string]string{"key_mode": "keyfile", "version": "3"}, rows)
+	if bak {
+		if err := os.WriteFile(store.Path(store.DBFile+".v1.bak"), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// doctor says how many secrets of v0.0.1 are still sealed in the store,
+// and in store.db.v1.bak when that is there, never a name or a value.
+func TestDoctorReportsOldSecrets(t *testing.T) {
+	storeWithSecrets(t, 2, true)
+	_, env := trady(t, "doctor")
+	warns := fmt.Sprint(dataOf(env)["warnings"])
+	if !strings.Contains(warns, "2 secrets") || !strings.Contains(warns, "store.db.v1.bak") || !strings.Contains(warns, "store.md") {
+		t.Errorf("doctor warnings: %s", warns)
+	}
+	if strings.Contains(fmt.Sprint(env), "secret-value-marker") || strings.Contains(fmt.Sprint(env), "token") {
+		t.Error("doctor shows a secret's name or value")
+	}
+
+	storeWithSecrets(t, 1, false)
+	_, env = trady(t, "doctor")
+	warns = fmt.Sprint(dataOf(env)["warnings"])
+	if !strings.Contains(warns, "1 secret ") || strings.Contains(warns, "v1.bak") {
+		t.Errorf("one secret, no backup: %s", warns)
+	}
+
+	storeWithSecrets(t, 0, true)
+	_, env = trady(t, "doctor")
+	if warns = fmt.Sprint(dataOf(env)["warnings"]); strings.Contains(warns, "secret") {
+		t.Errorf("a store without secrets: %s", warns)
+	}
+}
+
+// doctor warns when other users of the computer may open the home folder.
+func TestDoctorWarnsOnAHomeOthersMayOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix modes; package home tests the Windows access list")
+	}
+	d := filepath.Join(t.TempDir(), "home")
+	t.Setenv("TRADY_HOME", d)
+	t.Setenv("TRADY_VAULT_PASS", "")
+	_, env := trady(t, "doctor")
+	if warns := fmt.Sprint(dataOf(env)["warnings"]); strings.Contains(warns, "home folder") {
+		t.Errorf("a home trady made: %s", warns)
+	}
+	if err := os.Chmod(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, env = trady(t, "doctor")
+	if warns := fmt.Sprint(dataOf(env)["warnings"]); !strings.Contains(warns, "home folder") || !strings.Contains(warns, "chmod 700") {
+		t.Errorf("a home others may open: %s", warns)
 	}
 }

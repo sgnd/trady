@@ -61,13 +61,17 @@ func TestOutCodesMatchTheCatalogue(t *testing.T) {
 
 func TestStoreErrorsGetTheirCodes(t *testing.T) {
 	cases := map[error]string{
-		fmt.Errorf("x: %w", store.ErrLocked):     codeStoreLocked,
-		fmt.Errorf("x: %w", store.ErrKey):        codeStoreKeyFailed,
-		sealdb.ErrWrongKey:                       codeStoreKeyFailed,
-		fmt.Errorf("x: %w", store.ErrNewerStore): codeStoreNewer,
-		sealdb.ErrNewerFormat:                    codeStoreNewer,
-		inventory.ErrUpgrade:                     codeStoreMigrationFailed,
-		fmt.Errorf("x: %w", store.ErrBusy):       codeStoreBusy,
+		fmt.Errorf("x: %w", store.ErrLocked):                           codeStoreLocked,
+		fmt.Errorf("x: %w", store.ErrKey):                              codeStoreKeyFailed,
+		sealdb.ErrWrongKey:                                             codeStoreKeyFailed,
+		fmt.Errorf("x: %w", store.ErrNewerStore):                       codeStoreNewer,
+		sealdb.ErrNewerFormat:                                          codeStoreNewer,
+		inventory.ErrUpgrade:                                           codeStoreMigrationFailed,
+		fmt.Errorf("x: %w", store.ErrBusy):                             codeStoreBusy,
+		fmt.Errorf("%w (x)", store.ErrKeyExists):                       codeStoreKeyExists,
+		store.ErrPassphraseForm:                                        codeStorePassphraseInvalid,
+		fmt.Errorf("x: %w", sealdb.ErrTampered):                        codeStoreDamaged,
+		fmt.Errorf("%w: %w", inventory.ErrUpgrade, sealdb.ErrTampered): codeStoreDamaged,
 	}
 	for err, want := range cases {
 		var e *out.Error

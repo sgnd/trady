@@ -77,6 +77,13 @@ trady made, also one that a stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 
+ffmpeg cuts each clip into a new folder of trady's own beside it
+(`.trady-cut-*`, removed after the cut), and trady then moves the clip and
+its `.srt` into place. A link at either name is never written through: the
+clip fails with a note that says so, and the link stays as it was. So does
+a file that came to that name after the run started, unless it is one
+`--overwrite` may replace.
+
 ## Long runs
 
 Transcribing and cutting take minutes, longer than an AI agent's tool call

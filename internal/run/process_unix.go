@@ -16,12 +16,16 @@ func start(cmd *exec.Cmd) error {
 	return cmd.Start()
 }
 
+// kill sends a signal; tests replace it, so no signal of a test reaches a
+// process.
+var kill = syscall.Kill
+
 func stop(pid int, hard bool) error {
 	sig := syscall.SIGTERM
 	if hard {
 		sig = syscall.SIGKILL
 	}
-	if err := syscall.Kill(-pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := kill(-pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
 		return err
 	}
 	return nil

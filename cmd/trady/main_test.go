@@ -94,7 +94,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Skip("builds the binary")
 	}
 	home := t.TempDir()
-	r := runner{t: t, bin: buildBinary(t), home: home, pass: "a-test-passphrase-long-enough"}
+	r := runner{t: t, bin: buildBinary(t), home: home, pass: "4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f"}
 	media := filepath.Join(home, "ep.mp4")
 	if err := os.WriteFile(media, []byte("not really a video"), 0o600); err != nil {
 		t.Fatal(err)
@@ -188,15 +188,16 @@ func TestEndToEnd(t *testing.T) {
 	r.fail("TRANSCRIPT_NOT_FOUND", 3, "transcript", "read", "ep")
 }
 
-func TestShortPassphrase(t *testing.T) {
+// A passphrase a person made up is refused for a new store.
+func TestMadeUpPassphrase(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
 	home := t.TempDir()
-	r := runner{t: t, bin: buildBinary(t), home: home, pass: "short"}
+	r := runner{t: t, bin: buildBinary(t), home: home, pass: "a-test-passphrase-long-enough"}
 	media := filepath.Join(home, "ep.mp4")
 	if err := os.WriteFile(media, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.fail("STORE_KEY_FAILED", 1, "source", "add", media)
+	r.fail("STORE_PASSPHRASE_INVALID", 2, "source", "add", media)
 }

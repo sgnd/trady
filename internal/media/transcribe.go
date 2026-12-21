@@ -13,6 +13,7 @@ import (
 
 	"github.com/sgnd/trady/internal/home"
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // DefaultModel is the whisper.cpp model file trady looks for under TRADY_HOME/models.
@@ -80,7 +81,8 @@ func Transcribe(ctx context.Context, src string) ([]inventory.Segment, string, e
 	defer os.RemoveAll(dir)
 
 	wav := filepath.Join(dir, "audio.wav")
-	if err := run(ctx, "", ffmpeg, "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav); err != nil {
+	args := append(append([]string{"-y"}, input(src)...), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav)
+	if err := run(ctx, "", ffmpeg, args...); err != nil {
 		return nil, "", err
 	}
 	base := filepath.Join(dir, "out")
@@ -203,6 +205,7 @@ func groupWords(entries []inventory.Segment) []inventory.Segment {
 
 func run(ctx context.Context, dir, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = store.ChildEnv()
 	cmd.Dir = dir
 	var errb bytes.Buffer
 	cmd.Stderr = &errb

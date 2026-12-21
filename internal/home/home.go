@@ -2,7 +2,9 @@
 package home
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -20,14 +22,23 @@ func Dir() (string, error) {
 	return filepath.Join(d, ".trady"), nil
 }
 
-// Ensure creates Dir with mode 0700 if missing.
+// Ensure creates Dir if missing, open to the user trady runs as only:
+// mode 0700, and on Windows an access list with that user alone. A folder
+// that is there already is left as it is; doctor warns when it is not
+// private (Private). When Windows does not take the access list, Ensure
+// goes on, and doctor warns.
 func Ensure() (string, error) {
 	d, err := Dir()
 	if err != nil {
 		return "", err
 	}
+	_, err = os.Stat(d)
+	missing := errors.Is(err, fs.ErrNotExist)
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		return "", fmt.Errorf("home: make %s: %w", d, err)
+	}
+	if missing {
+		_ = restrict(d)
 	}
 	return d, nil
 }

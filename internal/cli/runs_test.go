@@ -405,3 +405,32 @@ func TestRecordsWaitForTheirRun(t *testing.T) {
 		t.Errorf("moments %+v, want the one pick", got)
 	}
 }
+
+// A worker does only a run that is starting: one started again for a run
+// that ended, or that another worker took, changes nothing and fails.
+func TestWorkerRefusesARunThatIsNotStarting(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for _, status := range []string{"done", "running", "queued"} {
+		id, err := run.NewID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := run.Make(id); err != nil {
+			t.Fatal(err)
+		}
+		r := inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: status, Message: "as it was", StartedAt: time.Now().UTC()}
+		if err := inventory.AddRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		if code := runWorker(id); code == 0 {
+			t.Errorf("%s: the worker went on", status)
+		}
+		got, err := inventory.GetRun(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != status || got.Message != "as it was" || got.PID != 0 {
+			t.Errorf("%s: the record changed: %+v", status, got)
+		}
+	}
+}

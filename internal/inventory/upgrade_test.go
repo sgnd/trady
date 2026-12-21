@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
@@ -16,47 +17,62 @@ import (
 	"github.com/sgnd/trady/internal/store/storetest"
 )
 
+// olderStore writes a key file and a store as a trady before file format
+// 2 wrote it, with the given meta and rows, and returns the file's bytes.
+func olderStore(t *testing.T, meta map[string]string, rows []storetest.Row) []byte {
+	t.Helper()
+	if err := store.EnsureHome(); err != nil {
+		t.Fatal(err)
+	}
+	master := make([]byte, 32)
+	if _, err := rand.Read(master); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path(store.KeyFile), master, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]string{"key_mode": "keyfile"}
+	for k, v := range meta {
+		m[k] = v
+	}
+	path := store.Path(store.DBFile)
+	storetest.WriteFormat1(t, path, master, m, rows)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// row is a store row with v as its JSON.
+func row(t *testing.T, typ, id string, v map[string]any) storetest.Row {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return storetest.Row{Type: typ, ID: id, Data: b}
+}
+
 // v1Store writes a store as trady wrote it before store versions: moments,
 // clips and jobs hang on a project, a project on a source, and the meta has
 // no version. One moment's project is gone, and one project's source. It returns the source ID and the file's bytes.
 func v1Store(t *testing.T) (context.Context, string, []byte) {
 	t.Helper()
 	ctx := setup(t)
-	db, _, err := store.Open(ctx, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	put := func(tx *sealdb.Tx, typ, id string, v map[string]any) {
-		b, _ := json.Marshal(v)
-		if _, err := tx.Put(typ, id, b); err != nil {
-			t.Fatal(err)
-		}
-	}
-	err = db.Update(ctx, func(tx *sealdb.Tx) error {
-		put(tx, "source", "src1", map[string]any{"id": "src1", "name": "ep1", "path": "/media/ep1.mp4", "duration_sec": 600})
-		put(tx, "project", "prj1", map[string]any{"id": "prj1", "name": "ep1-cuts", "source_id": "src1", "status": "done"})
-		put(tx, "moment", "m1", map[string]any{"id": "m1", "project_id": "prj1", "title": "scored", "start_sec": 10, "end_sec": 40})
-		put(tx, "moment", "m2", map[string]any{"id": "m2", "project_id": "prj1", "title": "mine", "start_sec": 100, "end_sec": 130, "picked": true})
-		put(tx, "moment", "m9", map[string]any{"id": "m9", "project_id": "gone", "title": "orphan"})
+	b := olderStore(t, nil, []storetest.Row{
+		row(t, "source", "src1", map[string]any{"id": "src1", "name": "ep1", "path": "/media/ep1.mp4", "duration_sec": 600}),
+		row(t, "project", "prj1", map[string]any{"id": "prj1", "name": "ep1-cuts", "source_id": "src1", "status": "done"}),
+		row(t, "moment", "m1", map[string]any{"id": "m1", "project_id": "prj1", "title": "scored", "start_sec": 10, "end_sec": 40}),
+		row(t, "moment", "m2", map[string]any{"id": "m2", "project_id": "prj1", "title": "mine", "start_sec": 100, "end_sec": 130, "picked": true}),
+		row(t, "moment", "m9", map[string]any{"id": "m9", "project_id": "gone", "title": "orphan"}),
 		// v0.0.1 removed a source and left its project
-		put(tx, "project", "prj2", map[string]any{"id": "prj2", "name": "ep0-cuts", "source_id": "src0", "status": "done"})
-		put(tx, "moment", "m3", map[string]any{"id": "m3", "project_id": "prj2", "title": "of a removed recording", "start_sec": 10, "end_sec": 40})
-		put(tx, "clip", "c3", map[string]any{"id": "c3", "project_id": "prj2", "moment_id": "m3", "status": "rendered", "path": "/out/m3.mp4"})
-		put(tx, "clip", "c1", map[string]any{"id": "c1", "project_id": "prj1", "moment_id": "m1", "status": "rendered", "path": "/out/m1.mp4"})
-		put(tx, "job", "j1", map[string]any{"id": "j1", "kind": "project.run", "project_id": "prj1", "status": "done"})
-		return nil
+		row(t, "project", "prj2", map[string]any{"id": "prj2", "name": "ep0-cuts", "source_id": "src0", "status": "done"}),
+		row(t, "moment", "m3", map[string]any{"id": "m3", "project_id": "prj2", "title": "of a removed recording", "start_sec": 10, "end_sec": 40}),
+		row(t, "clip", "c3", map[string]any{"id": "c3", "project_id": "prj2", "moment_id": "m3", "status": "rendered", "path": "/out/m3.mp4"}),
+		row(t, "clip", "c1", map[string]any{"id": "c1", "project_id": "prj1", "moment_id": "m1", "status": "rendered", "path": "/out/m1.mp4"}),
+		row(t, "job", "j1", map[string]any{"id": "j1", "kind": "project.run", "project_id": "prj1", "status": "done"}),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-
-	path := store.Path(store.DBFile)
-	storetest.SetMeta(t, path, "version", "")
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return ctx, "src1", b
 }
 
@@ -152,19 +168,7 @@ func TestUpgradeKeepsAnEarlierBackup(t *testing.T) {
 func brokenV1Store(t *testing.T) context.Context {
 	t.Helper()
 	ctx := setup(t)
-	db, _, err := store.Open(ctx, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = db.Update(ctx, func(tx *sealdb.Tx) error {
-		_, err := tx.Put("moment", "m1", []byte("not json"))
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	storetest.SetMeta(t, store.Path(store.DBFile), "version", "")
+	olderStore(t, nil, []storetest.Row{{Type: "moment", ID: "m1", Data: []byte("not json")}})
 	return ctx
 }
 
@@ -222,33 +226,11 @@ func TestFailingUpgradeBesideAnEarlierCopy(t *testing.T) {
 func v2Store(t *testing.T) (context.Context, []byte) {
 	t.Helper()
 	ctx := setup(t)
-	db, _, err := store.Open(ctx, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = db.Update(ctx, func(tx *sealdb.Tx) error {
-		for typ, v := range map[string]map[string]any{
-			"source": {"id": "src1", "name": "ep1", "path": "/media/ep1.mp4"},
-			"job": {"id": "j1", "kind": "clip create", "source_id": "src1", "status": "partial",
-				"message": "2 of 3 clips rendered", "started_at": "2026-12-20T10:00:00Z", "finished_at": "2026-12-20T10:05:00Z"},
-		} {
-			b, _ := json.Marshal(v)
-			if _, err := tx.Put(typ, v["id"].(string), b); err != nil {
-				return err
-			}
-		}
-		return nil
+	b := olderStore(t, map[string]string{"version": "2"}, []storetest.Row{
+		row(t, "source", "src1", map[string]any{"id": "src1", "name": "ep1", "path": "/media/ep1.mp4"}),
+		row(t, "job", "j1", map[string]any{"id": "j1", "kind": "clip create", "source_id": "src1", "status": "partial",
+			"message": "2 of 3 clips rendered", "started_at": "2026-12-20T10:00:00Z", "finished_at": "2026-12-20T10:05:00Z"}),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	path := store.Path(store.DBFile)
-	storetest.SetMeta(t, path, "version", "2")
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return ctx, b
 }
 
@@ -287,5 +269,54 @@ func TestUpgradeFromVersion2(t *testing.T) {
 	}
 	if kept, err := os.ReadFile(store.Path(store.DBFile + ".v2.bak")); err != nil || string(kept) != string(old) {
 		t.Fatalf("the version 2 file is not kept as it was: %v", err)
+	}
+}
+
+// A store whose version was changed outside trady is refused, not
+// upgraded: an upgrade from version 1 would drop every moment and clip.
+// Nothing is lost: with the version put back, every record is there.
+func TestChangedVersionIsRefusedAndLosesNothing(t *testing.T) {
+	ctx := setup(t)
+	src, err := AddSource(ctx, "ep1", "/media/ep1.mp4", Source{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := AddMoment(ctx, Moment{SourceID: src.ID, Title: "mine", StartSec: 10, EndSec: 40, Picked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddClip(ctx, Clip{SourceID: src.ID, MomentID: m.ID, Path: "/out/m.mp4", Status: "rendered"}); err != nil {
+		t.Fatal(err)
+	}
+	path := store.Path(store.DBFile)
+	storetest.SetMeta(t, path, "version", "1")
+	if ms, err := ListMoments(ctx, src.ID); !errors.Is(err, sealdb.ErrTampered) {
+		t.Fatalf("a store with a changed version: %d moments, %v; want ErrTampered", len(ms), err)
+	}
+	storetest.SetMeta(t, path, "version", strconv.Itoa(store.Version))
+	ms, err := ListMoments(ctx, src.ID)
+	cs, cerr := ListClips(ctx, src.ID)
+	if err != nil || cerr != nil || len(ms) != 1 || len(cs) != 1 {
+		t.Fatalf("after the version is put back: %d moments (%v), %d clips (%v)", len(ms), err, len(cs), cerr)
+	}
+}
+
+// The upgrade from version 1 refuses a moment or clip that already hangs
+// on a recording, as version 2 keeps them: the store's version does not
+// match its records. It deletes nothing.
+func TestUpgradeFromVersion1RefusesNewerRecords(t *testing.T) {
+	for _, typ := range []string{TypeMoment, TypeClip} {
+		ctx := setup(t)
+		old := olderStore(t, nil, []storetest.Row{
+			row(t, "source", "src1", map[string]any{"id": "src1", "name": "ep1", "path": "/media/ep1.mp4"}),
+			row(t, typ, "r1", map[string]any{"id": "r1", "source_id": "src1", "title": "mine", "start_sec": 10, "end_sec": 40}),
+		})
+		_, err := ListMoments(ctx, "src1")
+		if !errors.Is(err, ErrUpgrade) || !errors.Is(err, sealdb.ErrTampered) {
+			t.Fatalf("%s on a recording in a version 1 store: %v; want ErrUpgrade and ErrTampered", typ, err)
+		}
+		if now, _ := os.ReadFile(store.Path(store.DBFile)); string(now) != string(old) {
+			t.Errorf("%s: the store was changed", typ)
+		}
 	}
 }

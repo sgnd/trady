@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/store"
 )
 
 func LookPath() (ffmpeg, ffprobe string) {
@@ -41,7 +44,8 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		out.ProbeNote = "ffprobe not found; duration unknown"
 		return out, nil
 	}
-	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", abs)
+	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", abs)
+	cmd.Env = store.ChildEnv()
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -76,6 +80,13 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	return out, nil
 }
 
+// input are ffmpeg's arguments that read the recording src: through the
+// file protocol only, so a recording that is a playlist cannot make ffmpeg
+// open anything but local files.
+func input(src string) []string {
+	return []string{"-protocol_whitelist", "file", "-i", src}
+}
+
 // Captions are the captions of one clip: ASS (word by word) when it is
 // not empty, else SRT (one line per spoken segment). With Burn they go into
 // the picture when this ffmpeg has libass, else, and without Burn, the SRT
@@ -101,7 +112,12 @@ func SRTPath(clipPath string) string {
 // Cut extracts [start,end) seconds to outPath as MP4 (re-encode for
 // reliability) with its captions. The .srt beside the clip is written only
 // once the cut worked, so a failed cut leaves no file.
-func Cut(ctx context.Context, src string, start, end float64, outPath string, caps Captions) (CutResult, error) {
+//
+// ffmpeg and the .srt write into a new folder of trady's own beside the
+// clip, and the finished files are then moved into place (place): no write
+// goes through a link that is at, or comes to, the clip's or the .srt's
+// name. A file there is replaced only with replace.
+func Cut(ctx context.Context, src string, start, end float64, outPath string, caps Captions, replace bool) (CutResult, error) {
 	var res CutResult
 	ffmpeg, _ := LookPath()
 	if ffmpeg == "" {
@@ -117,10 +133,14 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 	if err != nil {
 		return res, err
 	}
-	args := []string{
-		"-y", "-ss", fmt.Sprintf("%.3f", start), "-i", src,
-		"-t", fmt.Sprintf("%.3f", end-start),
+	work, err := os.MkdirTemp(filepath.Dir(absOut), ".trady-cut-")
+	if err != nil {
+		return res, err
 	}
+	defer os.RemoveAll(work)
+	tmpOut := filepath.Join(work, "clip"+filepath.Ext(absOut))
+	args := append([]string{"-y", "-ss", fmt.Sprintf("%.3f", start)}, input(src)...)
+	args = append(args, "-t", fmt.Sprintf("%.3f", end-start))
 	dir := ""
 	burn := caps.Burn && (caps.ASS != "" || caps.SRT != "") && CanBurnCaptions(ctx)
 	if burn {
@@ -146,9 +166,12 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
 		"-c:a", "aac", "-movflags", "+faststart",
-		absOut,
+		tmpOut,
 	)
 	if err := run(ctx, dir, ffmpeg, args...); err != nil {
+		return res, err
+	}
+	if err := place(tmpOut, absOut, replace); err != nil {
 		return res, err
 	}
 	if burn {
@@ -156,12 +179,46 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 		return res, nil
 	}
 	if caps.SRT != "" {
-		res.SRT = SRTPath(absOut)
-		if err := os.WriteFile(res.SRT, []byte(caps.SRT), 0o600); err != nil {
+		tmp := filepath.Join(work, "captions.srt")
+		if err := os.WriteFile(tmp, []byte(caps.SRT), 0o600); err != nil {
 			return res, err
 		}
+		if err := place(tmp, SRTPath(absOut), replace); err != nil {
+			return res, err
+		}
+		res.SRT = SRTPath(absOut)
 	}
 	return res, nil
+}
+
+// place moves the finished file tmp to path, and never writes through a
+// link at path. A regular file at path is replaced only with replace;
+// anything else there stops it, and stays as it is.
+func place(tmp, path string, replace bool) error {
+	fi, err := os.Lstat(path)
+	switch {
+	case err == nil && !fi.Mode().IsRegular():
+		return fmt.Errorf("%s is not a regular file, so trady does not write over it", path)
+	case err == nil && !replace:
+		return fmt.Errorf("%s is there already, so trady does not write over it", path)
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	if replace {
+		// a rename replaces the name, a link too, and writes through none
+		return os.Rename(tmp, path)
+	}
+	// a hard link is made only where no name is, so a file or link that
+	// came after the look above stays as it is
+	err = os.Link(tmp, path)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("%s is there already, so trady does not write over it", path)
+	}
+	// a file system without hard links
+	return os.Rename(tmp, path)
 }
 
 // SuggestMoments builds evenly spaced placeholder moments when AI scoring is not available.
@@ -228,7 +285,9 @@ func CanBurnCaptions(ctx context.Context) bool {
 	if ok, known := filters[ffmpeg]; known {
 		return ok
 	}
-	b, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters").Output() // #nosec G204 -- ffmpeg from PATH, fixed arguments
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters") // #nosec G204 -- ffmpeg from PATH, fixed arguments
+	cmd.Env = store.ChildEnv()
+	b, err := cmd.Output()
 	if ctx.Err() != nil {
 		return false
 	}

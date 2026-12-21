@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,13 +31,19 @@ var keychainWait = 20 * time.Second
 // runSecurity runs the security tool with stdin until ctx ends; tests
 // replace it.
 var runSecurity = func(ctx context.Context, stdin string, args ...string) ([]byte, error) {
+	return securityCommand(ctx, stdin, args...).Output()
+}
+
+// securityCommand is the security tool with args and stdin, until ctx ends.
+func securityCommand(ctx context.Context, stdin string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, securityTool, args...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
+	cmd.Env = ChildEnv()
 	cmd.Stderr = io.Discard
 	cmd.WaitDelay = time.Second
-	return cmd.Output()
+	return cmd
 }
 
 // security runs the security tool for at most keychainWait. No answer in
@@ -66,20 +73,38 @@ func keychainGet() ([]byte, error) {
 
 // keychainNewKey keeps a new key in the keychain. ok false means there is
 // no keychain to use, and the caller keeps the key in a file; an error
-// means the keychain did not answer, and the caller stops.
+// means the keychain did not answer, already holds a key for this home
+// (ErrKeyExists), or does not hold the new key, and the caller stops.
+//
+// It never replaces an item: the stores and backups an item opens would
+// never open again. The key is read back before a store is sealed with it.
 func keychainNewKey() (key []byte, ok bool, err error) {
+	_, err = security("", "find-generic-password", "-s", keychainService(), "-a", "trady")
+	switch {
+	case err == nil:
+		return nil, false, fmt.Errorf("%w (keychain item %q)", ErrKeyExists, keychainService())
+	case errors.Is(err, ErrKey):
+		return nil, false, err
+	}
 	key = make([]byte, keyLen)
 	if _, err := rand.Read(key); err != nil {
 		return nil, false, err
 	}
 	// `security -i` reads the command from stdin, so the key stays out of
 	// the process list.
-	line := fmt.Sprintf("add-generic-password -U -a trady -s %q -w %s\n", keychainService(), hex.EncodeToString(key))
+	line := fmt.Sprintf("add-generic-password -a trady -s %q -w %s\n", keychainService(), hex.EncodeToString(key))
 	if _, err := security(line, "-i"); err != nil {
 		if errors.Is(err, ErrKey) {
 			return nil, false, err
 		}
 		return nil, false, nil
+	}
+	got, err := keychainGet()
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: the new key could not be read back from the keychain: %v", ErrKey, err)
+	}
+	if !hmac.Equal(got, key) {
+		return nil, false, fmt.Errorf("%w: the keychain does not hold the new key (keychain item %q)", ErrKey, keychainService())
 	}
 	return key, true, nil
 }
