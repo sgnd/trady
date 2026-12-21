@@ -70,6 +70,27 @@ func withRecording(t *testing.T, durationSec float64) (context.Context, inventor
 	return ctx, src
 }
 
+// A name an older trady stored with control characters prints as visible
+// text in every hint and next step, never as a terminal command.
+func TestStoredNameWithEscapePrintsSafely(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	name := "ep\x1b[31m"
+	if _, err := inventory.AddSource(ctx, name, "/media/ep2.mp4", inventory.Source{DurationSec: 600}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"transcript", "read", name},
+		{"moment", "list", name},
+		{"moment", "remove", name, "nope0000"},
+		{"clip", "list", name},
+	} {
+		_, stdout, stderr := tradyText(t, args...)
+		if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
+			t.Errorf("%v: the name is not shown as visible text:\n%q\n%q", args, stdout, stderr)
+		}
+	}
+}
+
 // The commands spec v2.1 removes answer "unknown command", as any word
 // trady does not have: no alias, no special message.
 func TestRemovedCommandsAreUnknown(t *testing.T) {

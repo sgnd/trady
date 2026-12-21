@@ -75,7 +75,7 @@ func transcriptRemove(c call) int {
 func transcriptErr(src inventory.Source, err error) error {
 	if isNotFound(err) {
 		return errc(codeTranscriptNotFound, "recording %q has no transcript", src.Name).
-			WithHint("make one with `trady transcript create " + src.Name + "`")
+			WithHint("make one with `trady transcript create " + shellQuote(src.Name) + "`")
 	}
 	return storeErr(err)
 }

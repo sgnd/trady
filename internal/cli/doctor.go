@@ -94,14 +94,16 @@ func nextSteps(goos, modelPath string, have tools) []nextStep {
 	return steps
 }
 
-// shellQuote quotes s for a shell only when it needs it.
+// shellQuote quotes s for a shell only when it needs it. Control
+// characters show as text (out.SafeText), so a name from the store never
+// reaches the terminal as a terminal command.
 func shellQuote(s string) string {
 	if strings.IndexFunc(s, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:~", r))
 	}) < 0 {
 		return s
 	}
-	return `"` + strings.NewReplacer(`"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"`
+	return `"` + out.SafeText(strings.NewReplacer(`"`, `\"`, "$", `\$`, "`", "\\`").Replace(s)) + `"`
 }
 
 func (d doctorData) Text() string {
