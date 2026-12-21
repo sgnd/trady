@@ -57,6 +57,8 @@ func TestSourceAddRefuses(t *testing.T) {
 		{"a missing file", []string{"ep2", filepath.Join(dir, "missing.mp4")}, out.ExitNotFound, codeFileNotFound},
 		{"a folder", []string{dir}, out.ExitNotFound, codeFileNotFound},
 		{"a taken name", []string{"ep1", good}, out.ExitConflict, codeSourceExists},
+		{"the first of two paths missing", []string{filepath.Join(dir, "missing.mp4"), good}, out.ExitNotFound, codeFileNotFound},
+		{"the first of two files missing, no folder", []string{"missing.MOV", good}, out.ExitNotFound, codeFileNotFound},
 		{"two good, one missing", []string{good, other, filepath.Join(dir, "missing.mp4")}, out.ExitNotFound, codeFileNotFound},
 		{"the same name twice", []string{good, other, good}, out.ExitConflict, codeSourceExists},
 		{"a control character in the name", []string{"a\x1bb", good}, out.ExitUsage, codeUsage},

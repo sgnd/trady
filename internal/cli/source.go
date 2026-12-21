@@ -13,7 +13,8 @@ import (
 )
 
 // sourceAdd adds `NAME PATH`, or one recording per PATH named after its
-// file. When the first of two words is a file, both are paths. Every path
+// file. When the first of two words is a file, both are paths; when it is
+// not a file but looks like a path, it is a missing file. Every path
 // and name is checked before anything is added, so a bad one adds none.
 func sourceAdd(c call) int {
 	if len(c.pos) == 0 {
@@ -22,6 +23,11 @@ func sourceAdd(c call) int {
 	type entry struct{ name, path string }
 	var add []entry
 	if len(c.pos) == 2 && !isFile(c.pos[0]) {
+		if looksLikePath(c.pos[0]) {
+			abs, _ := filepath.Abs(c.pos[0])
+			return c.fail(errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).
+				WithHint("give NAME PATH, or the paths of files that are there"))
+		}
 		add = []entry{{c.pos[0], c.pos[1]}}
 	} else {
 		for _, p := range c.pos {
@@ -84,6 +90,21 @@ func sourceAdd(c call) int {
 func isFile(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
+}
+
+// mediaExts are the file endings of the recordings trady is given most.
+var mediaExts = map[string]bool{
+	".mp4": true, ".m4v": true, ".mov": true, ".mkv": true, ".webm": true, ".avi": true,
+	".mpg": true, ".mpeg": true, ".ts": true, ".flv": true, ".wmv": true,
+	".mp3": true, ".m4a": true, ".wav": true, ".aac": true, ".flac": true, ".ogg": true, ".opus": true,
+}
+
+// looksLikePath says whether a word that is not a file was meant as one: it
+// has a folder separator or a recording's file ending. In `source add A B`
+// such an A is a missing file, not the name of B.
+func looksLikePath(w string) bool {
+	return strings.ContainsRune(w, '/') || strings.ContainsRune(w, filepath.Separator) ||
+		mediaExts[strings.ToLower(filepath.Ext(w))]
 }
 
 type sourceAddData struct {

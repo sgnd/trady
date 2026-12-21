@@ -21,6 +21,12 @@ trady moment remove ep1 3f2a9c1d   # drop one before cutting
 trady clip create ep1         # cut the moments that are left
 ```
 
+`trady source add NAME PATH` names one recording; `trady source add
+PATH...` adds each file under the name of its file. With two words, the
+first is a path when it is a file, or when it has a `/` or a recording's
+file ending (`.mp4`, `.mov`, `.wav` and the like): such a word that is not
+there stops with `FILE_NOT_FOUND`, and nothing is added.
+
 ## Records (sealed)
 
 | Record | What it holds |
