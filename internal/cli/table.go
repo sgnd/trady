@@ -93,7 +93,9 @@ type command struct {
 	Flags    []flag   `json:"flags"`
 	Engines  []string `json:"engines,omitempty"`
 	Examples []string `json:"examples"`
-	run      func(c call) int
+	// Experimental names a part that may still change in a minor release.
+	Experimental string `json:"experimental,omitempty"`
+	run          func(c call) int
 }
 
 // words splits the path: the type or noun words, then the verb.
@@ -161,7 +163,7 @@ func init() {
 		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--wait DURATION] [--dry-run]"),
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
 			Flags: runFlags, Engines: []string{"ffmpeg", "whisper-cli"},
-			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --wait 0"}, run: transcriptCreate},
+			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --wait 0"}, Experimental: windowsRuns, run: transcriptCreate},
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
@@ -188,7 +190,7 @@ func init() {
 		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
 			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite"}, run: clipCreate},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "style list", Usage: []string{"trady style list"}, Short: "List the caption styles",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady style list"}, run: styleList},
@@ -227,6 +229,9 @@ func init() {
 			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},
 	}
 }
+
+// windowsRuns is the experimental part of every command that starts a run.
+const windowsRuns = "on Windows the long run (--wait, --attach, --stop, --remove) is experimental: CI runs it there, no person has yet"
 
 // runUsage is the usage of a command that starts a long run: start is how
 // it starts one; the other lines come back to one.

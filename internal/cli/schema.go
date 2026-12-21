@@ -23,6 +23,8 @@ type schemaEntry struct {
 	Engines  []string `json:"engines,omitempty"`
 	Batch    int      `json:"batch"`
 	Examples []string `json:"examples"`
+	// Experimental names a part that may still change in a minor release.
+	Experimental string `json:"experimental,omitempty"`
 }
 
 func entryOf(c *command) schemaEntry {
@@ -34,6 +36,7 @@ func entryOf(c *command) schemaEntry {
 	return schemaEntry{
 		Path: c.Path, Type: typ, Verb: v, Class: verbs[v].class, Tier: c.Tier, Agent: c.Agent,
 		Short: c.Short, Usage: c.Usage, Flags: flags, Engines: c.Engines, Batch: 1, Examples: c.Examples,
+		Experimental: c.Experimental,
 	}
 }
 
