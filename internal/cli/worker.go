@@ -22,7 +22,8 @@ import (
 const workerArg = "__worker"
 
 // workerCommand is the command that starts the worker of run id: this
-// trady again. Tests replace it.
+// trady again, with all of its environment, since the worker opens the
+// store (every other program gets store.ChildEnv). Tests replace it.
 var workerCommand = func(id string) (*exec.Cmd, error) {
 	exe, err := os.Executable()
 	if err != nil {

@@ -37,6 +37,8 @@ openssl rand -hex 32
 ```
 
 Keep it in a password manager: without it the store does not open.
+trady passes `TRADY_VAULT_PASS` only to its own worker of a long run;
+ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
 
 A store that an older trady made with a passphrase a person chose still
 opens. `trady doctor` warns about it, because a copy of `store.db` can be

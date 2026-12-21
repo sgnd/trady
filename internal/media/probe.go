@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/store"
 )
 
 func LookPath() (ffmpeg, ffprobe string) {
@@ -44,6 +45,7 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		return out, nil
 	}
 	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", abs)
+	cmd.Env = store.ChildEnv()
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -278,7 +280,9 @@ func CanBurnCaptions(ctx context.Context) bool {
 	if ok, known := filters[ffmpeg]; known {
 		return ok
 	}
-	b, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters").Output() // #nosec G204 -- ffmpeg from PATH, fixed arguments
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters") // #nosec G204 -- ffmpeg from PATH, fixed arguments
+	cmd.Env = store.ChildEnv()
+	b, err := cmd.Output()
 	if ctx.Err() != nil {
 		return false
 	}

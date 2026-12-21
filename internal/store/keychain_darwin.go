@@ -30,13 +30,19 @@ var keychainWait = 20 * time.Second
 // runSecurity runs the security tool with stdin until ctx ends; tests
 // replace it.
 var runSecurity = func(ctx context.Context, stdin string, args ...string) ([]byte, error) {
+	return securityCommand(ctx, stdin, args...).Output()
+}
+
+// securityCommand is the security tool with args and stdin, until ctx ends.
+func securityCommand(ctx context.Context, stdin string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, securityTool, args...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
+	cmd.Env = ChildEnv()
 	cmd.Stderr = io.Discard
 	cmd.WaitDelay = time.Second
-	return cmd.Output()
+	return cmd
 }
 
 // security runs the security tool for at most keychainWait. No answer in

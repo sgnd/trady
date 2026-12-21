@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -304,5 +305,24 @@ func TestStoredVersionRefusesNonsense(t *testing.T) {
 		if _, err := StoredVersion(map[string]string{"version": v}); err == nil {
 			t.Errorf("version %q: want an error", v)
 		}
+	}
+}
+
+// Programs trady starts that are not trady get its environment without
+// the passphrase, whatever the case of its name.
+func TestChildEnvLeavesOutThePassphrase(t *testing.T) {
+	t.Setenv("TRADY_VAULT_PASS", "pass-marker")
+	t.Setenv("TRADY_TEST_KEEP", "kept")
+	env := ChildEnv()
+	if !slices.Contains(env, "TRADY_TEST_KEEP=kept") {
+		t.Errorf("another variable was left out: %v", env)
+	}
+	for _, kv := range env {
+		if strings.Contains(kv, "pass-marker") || strings.HasPrefix(strings.ToUpper(kv), "TRADY_VAULT_PASS=") {
+			t.Errorf("the passphrase is in the environment: %q", kv)
+		}
+	}
+	if os.Getenv("TRADY_VAULT_PASS") != "pass-marker" {
+		t.Error("ChildEnv changed trady's own environment")
 	}
 }

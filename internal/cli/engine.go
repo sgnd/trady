@@ -11,6 +11,7 @@ import (
 
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // trady downloads nothing and installs nothing: `engine install` and
@@ -272,6 +273,7 @@ func probe(ctx context.Context, name, arg, want string) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(pctx, path, arg) // #nosec G204 -- a program trady knows, a fixed argument
+	cmd.Env = store.ChildEnv()
 	cmd.WaitDelay = time.Second
 	b, err := cmd.CombinedOutput()
 	if pctx.Err() != nil {

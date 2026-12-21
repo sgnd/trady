@@ -13,6 +13,7 @@ import (
 
 	"github.com/sgnd/trady/internal/home"
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // DefaultModel is the whisper.cpp model file trady looks for under TRADY_HOME/models.
@@ -203,6 +204,7 @@ func groupWords(entries []inventory.Segment) []inventory.Segment {
 
 func run(ctx context.Context, dir, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = store.ChildEnv()
 	cmd.Dir = dir
 	var errb bytes.Buffer
 	cmd.Stderr = &errb

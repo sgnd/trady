@@ -311,3 +311,18 @@ func writeKeyFile(kp string) ([]byte, error) {
 	}
 	return os.ReadFile(kp)
 }
+
+// ChildEnv is the environment for a program trady starts that is not
+// trady itself (ffmpeg, ffprobe, whisper-cli, security): this process's,
+// without TRADY_VAULT_PASS. Only trady's own worker gets the passphrase.
+// The name is matched in any case, as Windows reads it.
+func ChildEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if !strings.EqualFold(name, "TRADY_VAULT_PASS") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}

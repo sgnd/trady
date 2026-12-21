@@ -272,3 +272,36 @@ func stringsOf(list []any) string {
 	}
 	return b.String()
 }
+
+// engine test runs ffmpeg and ffprobe without the passphrase in their
+// environment.
+func TestEngineTestGetsNoPassphrase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-ins")
+	}
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", "pass-marker")
+	t.Setenv("TRADY_TEST_KEEP", "kept")
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	envFile := filepath.Join(t.TempDir(), "env")
+	for name, line := range map[string]string{"ffmpeg": "ffmpeg version 9.1", "ffprobe": "ffprobe version 9.1"} {
+		body := "#!/bin/sh\nexport -p >> '" + envFile + "'\necho '" + line + "'\n"
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, env := trady(t, "engine", "test", "ffmpeg"); code != 0 {
+		t.Fatalf("engine test: exit %d, %v", code, env)
+	}
+	got, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(got), "TRADY_TEST_KEEP"); n != 2 {
+		t.Errorf("ffmpeg and ffprobe ran with trady's environment %d times, want 2", n)
+	}
+	if strings.Contains(string(got), "pass-marker") {
+		t.Error("the passphrase reached ffmpeg or ffprobe")
+	}
+}

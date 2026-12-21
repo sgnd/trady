@@ -70,3 +70,18 @@ func TestSlowKeychainTimesOut(t *testing.T) {
 		t.Errorf("reading the key from a slow keychain: %v", err)
 	}
 }
+
+// The security tool gets trady's environment without the passphrase. The
+// command is only built here, never run.
+func TestSecurityGetsNoPassphrase(t *testing.T) {
+	t.Setenv("TRADY_VAULT_PASS", "pass-marker")
+	cmd := securityCommand(context.Background(), "", "-h")
+	if cmd.Env == nil {
+		t.Fatal("security would get all of trady's environment")
+	}
+	for _, kv := range cmd.Env {
+		if strings.Contains(kv, "pass-marker") {
+			t.Errorf("the passphrase is in its environment: %q", kv)
+		}
+	}
+}

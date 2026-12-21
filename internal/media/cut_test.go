@@ -22,6 +22,7 @@ func fakeFFmpeg(t *testing.T) (record string) {
 	bin := t.TempDir()
 	record = filepath.Join(t.TempDir(), "record")
 	script := "#!/bin/sh\n" +
+		"export -p >> '" + record + ".env'\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then [ -n \"$FAKE_NO_ASS\" ] || printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
 		"for a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + record + ".args'; done\n" +
 		"[ -n \"$FAKE_FAIL\" ] && { echo 'cut failed' >&2; exit 1; }\n" +
@@ -31,7 +32,7 @@ func fakeFFmpeg(t *testing.T) (record string) {
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\nexport -p >> '"+record+".env'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -264,5 +265,33 @@ func TestCutReplacesAFileOnlyWhenAllowed(t *testing.T) {
 			t.Errorf("no replace: %v, the file holds %q", err, b)
 		}
 		noTemporaryFiles(t, dir)
+	}
+}
+
+// ffmpeg and ffprobe get trady's environment without the passphrase.
+func TestOutsideProgramsGetNoPassphrase(t *testing.T) {
+	rec := fakeFFmpeg(t)
+	t.Setenv("TRADY_VAULT_PASS", "pass-marker")
+	t.Setenv("TRADY_TEST_KEEP", "kept")
+	media := filepath.Join(t.TempDir(), "in.mp4")
+	if err := os.WriteFile(media, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Probe(context.Background(), media); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", Burn: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	env, err := os.ReadFile(rec + ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ffprobe once, ffmpeg for its filters, ffmpeg for the cut
+	if n := strings.Count(string(env), "TRADY_TEST_KEEP"); n != 3 {
+		t.Errorf("the programs ran with trady's environment %d times, want 3", n)
+	}
+	if strings.Contains(string(env), "pass-marker") {
+		t.Error("the passphrase reached ffmpeg or ffprobe")
 	}
 }
