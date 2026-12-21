@@ -64,6 +64,9 @@ changes go into one release; not every merge gets a tag.
 - On Windows, a home folder that trady makes gets an access list with the user's account alone, so a `TRADY_HOME` outside the user folder is not open to other users. `doctor` warns, on every system, when other users may open the home folder.
 - `TRADY_VAULT_PASS` goes only to trady's own worker; ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
 - A new store never replaces a store key in the macOS keychain. When the keychain holds one for the home but the home has no store, trady stops with `STORE_KEY_EXISTS` (exit 8). The new key is read back from the keychain before a store is sealed with it.
+- ffmpeg and ffprobe read a recording through the file protocol only (`-protocol_whitelist file`).
+- `--attach ID --stop` never signals process ID 1, and a worker does only a run that is starting.
+- `store.db` is synced to the disk before it replaces the old file, so a power cut leaves the old store or the new one.
 - `clip create` cuts each clip, and writes its `.srt`, into a folder of its own beside the clip, then moves them into place. It never writes through a link at a clip's or an `.srt`'s name, and replaces a file there only when `--overwrite` allows it.
 
 ### Removed
