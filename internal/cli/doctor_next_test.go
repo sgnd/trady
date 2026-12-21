@@ -85,6 +85,8 @@ func TestDoctorTextShowsNextCommands(t *testing.T) {
 	}
 }
 
+// shellQuote gives a word a shell reads back as the same word, so a hint
+// with a recording's name can be pasted as it is.
 func TestShellQuote(t *testing.T) {
 	cases := map[string]string{
 		"/home/me/.trady/models/m.bin": "/home/me/.trady/models/m.bin",
@@ -93,6 +95,8 @@ func TestShellQuote(t *testing.T) {
 		"/tmp/$HOME":                   `"/tmp/\$HOME"`,
 		"/tmp/a`id`":                   "\"/tmp/a\\`id\\`\"",
 		"ep\x1b[31m\x07":               `"ep\e[31m\x07"`,
+		`ep1\`:                         `"ep1\\"`, // a last \ would escape the closing quote
+		`a\b`:                          `"a\\b"`,
 	}
 	for in, want := range cases {
 		if got := shellQuote(in); got != want {

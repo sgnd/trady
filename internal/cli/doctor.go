@@ -58,7 +58,7 @@ func doctorSteps(engines []engineRow, models []modelRow) (steps []nextStep, warn
 	return steps, warnings
 }
 
-// shellQuote quotes s for a shell only when it needs it. Control
+// shellQuote quotes s for a POSIX shell only when it needs it. Control
 // characters show as text (out.SafeText), so a name from the store never
 // reaches the terminal as a terminal command.
 func shellQuote(s string) string {
@@ -67,7 +67,9 @@ func shellQuote(s string) string {
 	}) < 0 {
 		return s
 	}
-	return `"` + out.SafeText(strings.NewReplacer(`"`, `\"`, "$", `\$`, "`", "\\`").Replace(s)) + `"`
+	// inside double quotes \ escapes " $ ` and \, so each is escaped; a
+	// name ending in \ would otherwise escape the closing quote
+	return `"` + out.SafeText(strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s)) + `"`
 }
 
 func (d doctorData) Text() string {
