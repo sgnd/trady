@@ -21,16 +21,18 @@ type flag struct {
 }
 
 var (
-	flagLimit   = flag{"--limit", "N", "show at most N items; 0 shows all"}
-	flagTo      = flag{"--to", "DIR", "where the result is written: a file, or a folder when the command writes many files"}
-	flagStart   = flag{"--start", "SEC", "where the moment starts, in seconds from the start of the recording"}
-	flagEnd     = flag{"--end", "SEC", "where the moment ends, in seconds from the start of the recording"}
-	flagTitle   = flag{"--title", "TEXT", "the title of the moment: plain text, at most 120 characters"}
-	flagPicked  = flag{"--picked", "", "only the moments picked with `trady moment add`"}
-	flagAll     = flag{"--all", "", "every item instead of one named item"}
-	flagProject = flag{"--project", "", "the project in the current folder instead of the home folder"}
-	flagDryRun  = flag{"--dry-run", "", "show what would change, and change nothing"}
-	flagYes     = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
+	flagLimit     = flag{"--limit", "N", "show at most N items; 0 shows all"}
+	flagTo        = flag{"--to", "DIR", "where the result is written: a file, or a folder when the command writes many files"}
+	flagStart     = flag{"--start", "SEC", "where the moment starts, in seconds from the start of the recording"}
+	flagEnd       = flag{"--end", "SEC", "where the moment ends, in seconds from the start of the recording"}
+	flagTitle     = flag{"--title", "TEXT", "the title of the moment: plain text, at most 120 characters"}
+	flagPicked    = flag{"--picked", "", "only the moments picked with `trady moment add`"}
+	flagAll       = flag{"--all", "", "every item instead of one named item"}
+	flagProject   = flag{"--project", "", "the project in the current folder instead of the home folder"}
+	flagDryRun    = flag{"--dry-run", "", "show what would change, and change nothing"}
+	flagYes       = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
+	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside trady"}
+	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; trady replaces only a file it made"}
 )
 
 // globalFlags work on every command.
@@ -112,6 +114,8 @@ var groups = map[string]string{
 	"transcript":  "The timed text of a recording: create, read, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
+	"engine":      "Programs trady runs and never ships: ffmpeg and whisper-cli",
+	"model":       "Whisper models for transcripts: list, test, install",
 	"agent":       "AI agents that use trady: install the skill",
 	"agent skill": "The trady skill for AI agents: install",
 }
@@ -134,7 +138,7 @@ func init() {
 		{Path: "schema", Usage: []string{"trady schema [COMMAND...]"}, Short: "Show every command, exit code and error code as data",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady schema", "trady schema moment add"}, run: cmdSchema},
-		{Path: "doctor", Usage: []string{"trady doctor"}, Short: "Check the store, ffmpeg, whisper-cli and the model",
+		{Path: "doctor", Usage: []string{"trady doctor"}, Short: "Check the store, the engines and the models, with what to do next",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady doctor"}, run: cmdDoctor},
 
@@ -185,6 +189,27 @@ func init() {
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},
+
+		{Path: "engine list", Usage: []string{"trady engine list"}, Short: "List the programs trady needs, found or missing",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady engine list"}, run: engineList},
+		{Path: "engine test", Usage: []string{"trady engine test [NAME...]"}, Short: "Run each program once to see that it works",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady engine test", "trady engine test ffmpeg"}, run: engineTest},
+		{Path: "engine install", Usage: []string{"trady engine install NAME [--dry-run]"},
+			Short: "Show the command that installs a program (person only)", Tier: tierPerson,
+			Agent: "never: `NEEDS_PERSON`, exit 6; `--dry-run` may run", Flags: []flag{flagDryRun},
+			Examples: []string{"trady engine install ffmpeg", "trady engine install whisper-cli --dry-run"}, run: engineInstall},
+		{Path: "model list", Usage: []string{"trady model list"}, Short: "List the whisper models, found or missing",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady model list"}, run: modelList},
+		{Path: "model test", Usage: []string{"trady model test [NAME...]"}, Short: "Check that each whisper model has its SHA-256",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady model test", "trady model test base"}, run: modelTest},
+		{Path: "model install", Usage: []string{"trady model install NAME [--dry-run]", "trady model install NAME --from FILE [--overwrite] [--dry-run]"},
+			Short: "Check a downloaded whisper model and copy it in (person only)", Tier: tierPerson,
+			Agent: "never: `NEEDS_PERSON`, exit 6; `--dry-run` may run", Flags: []flag{flagFrom, flagOverwrite, flagDryRun},
+			Examples: []string{"trady model install base", "trady model install base --from ./ggml-base.bin"}, run: modelInstall},
 
 		{Path: "agent skill install", Usage: []string{"trady agent skill install [--project] [--dry-run]"},
 			Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use trady", Tier: tierChange,

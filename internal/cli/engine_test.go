@@ -1,0 +1,235 @@
+package cli
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/sgnd/trady/internal/out"
+)
+
+// A machine with no engine lists each as missing with the command that
+// installs it here; engine test names the first missing one, exit 3.
+func TestEnginesMissing(t *testing.T) {
+	withRecording(t, 600)
+	t.Setenv("PATH", t.TempDir())
+	code, env := trady(t, "engine", "list")
+	rows, _ := dataOf(env)["engines"].([]any)
+	if code != 0 || len(rows) != 2 {
+		t.Fatalf("engine list: exit %d, %v", code, env)
+	}
+	for _, r := range rows {
+		m := r.(map[string]any)
+		if m["found"] != false || m["next"] == "" {
+			t.Errorf("engine list row %v: want missing with a next command", m)
+		}
+	}
+	code, env = trady(t, "engine", "test", "ffmpeg")
+	if c, _, hint := errorOf(env); code != out.ExitNotFound || c != codeEngineMissing || !strings.Contains(hint, "trady engine install ffmpeg") {
+		t.Errorf("engine test: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "engine", "test", "vlc")
+	if c, _, _ := errorOf(env); code != out.ExitUsage || c != codeUsage {
+		t.Errorf("engine test of an engine trady does not know: exit %d, %v", code, env)
+	}
+}
+
+// engine test runs each program once: one that answers works, one that
+// fails is ENGINE_FAILED, exit 1.
+func TestEngineTest(t *testing.T) {
+	withRecording(t, 600)
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-ins")
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	writeExe := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExe("ffmpeg", "echo 'ffmpeg version 9.1'\n")
+	writeExe("ffprobe", "echo 'ffprobe version 9.1'\n")
+	writeExe("whisper-cli", "echo 'usage: whisper-cli [options] file0'\n")
+	code, env := trady(t, "engine", "test")
+	rows, _ := dataOf(env)["engines"].([]any)
+	if code != 0 || len(rows) != 2 || rows[0].(map[string]any)["version"] != "ffmpeg version 9.1" {
+		t.Fatalf("engine test: exit %d, %v", code, env)
+	}
+	writeExe("ffprobe", "exit 1\n")
+	code, env = trady(t, "engine", "test", "ffmpeg")
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeEngineFailed {
+		t.Errorf("engine test of a broken ffprobe: exit %d, %v", code, env)
+	}
+}
+
+// engine install is for a person and changes nothing: it prints the
+// source, the licence and the command for this system. An agent gets
+// NEEDS_PERSON, except with --dry-run.
+func TestEngineInstall(t *testing.T) {
+	withRecording(t, 600)
+	code, env := trady(t, "engine", "install", "ffmpeg")
+	if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson {
+		t.Errorf("agent: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "engine", "install", "ffmpeg", "--dry-run")
+	if meta, _ := env["meta"].(map[string]any); code != 0 || meta["dry_run"] != true {
+		t.Errorf("agent --dry-run: exit %d, %v", code, env)
+	}
+	asPerson(t)
+	code, env = trady(t, "engine", "install", "whisper-cli")
+	d := dataOf(env)
+	ffmpeg, _ := findEngine("whisper-cli")
+	if code != 0 || d["command"] != installCommand(ffmpeg.install, runtime.GOOS) || d["licence"] != "MIT" || d["source"] == "" || d["size"] == "" {
+		t.Errorf("person: exit %d, %v", code, env)
+	}
+	if code, _ := trady(t, "engine", "install", "vlc"); code != out.ExitUsage {
+		t.Errorf("an engine trady does not know: exit %d", code)
+	}
+}
+
+func asPerson(t *testing.T) {
+	t.Helper()
+	old := isAgent
+	isAgent = func() bool { return false }
+	t.Cleanup(func() { isAgent = old })
+}
+
+// fakeModel makes trady know one small model, so a test can download it
+// from a file; it returns its bytes.
+func fakeModel(t *testing.T) []byte {
+	t.Helper()
+	body := []byte("a whisper model, in a test")
+	sum := sha256.Sum256(body)
+	old := models
+	models = []model{{Name: "base", File: "ggml-base.bin", Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), Licence: "MIT", Source: modelURL}}
+	t.Cleanup(func() { models = old })
+	return body
+}
+
+// model install --from checks the file against the model's size and
+// SHA-256 and copies it in (0600); a wrong file is refused and nothing is
+// copied; a file already there is replaced only with --overwrite.
+func TestModelInstallFrom(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	asPerson(t)
+	dir := t.TempDir()
+	good, bad, short := filepath.Join(dir, "good.bin"), filepath.Join(dir, "bad.bin"), filepath.Join(dir, "short.bin")
+	writeFile(t, good, string(body))
+	writeFile(t, bad, strings.Repeat("x", len(body)))
+	writeFile(t, short, "x")
+	target := filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin")
+
+	for _, from := range []string{bad, short} {
+		code, env := trady(t, "model", "install", "base", "--from", from)
+		if c, _, _ := errorOf(env); code != out.ExitError || c != codeModelChecksumMismatch {
+			t.Errorf("%s: exit %d, %v", from, code, env)
+		}
+		if _, err := os.Stat(target); !os.IsNotExist(err) {
+			t.Fatalf("a wrong file was copied: %v", err)
+		}
+	}
+	if code, env := trady(t, "model", "install", "base", "--from", filepath.Join(dir, "none.bin")); code != out.ExitNotFound {
+		t.Errorf("a missing file: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "model", "install", "base", "--from", good, "--dry-run"); code != 0 {
+		t.Fatalf("--dry-run: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("--dry-run copied the file: %v", err)
+	}
+	if code, env := trady(t, "model", "install", "base", "--from", good); code != 0 || dataOf(env)["action"] != "copied" {
+		t.Fatalf("install: exit %d, %v", code, env)
+	}
+	if b, err := os.ReadFile(target); err != nil || string(b) != string(body) {
+		t.Fatalf("the copy: %q %v", b, err)
+	}
+	if fi, _ := os.Stat(target); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
+	}
+	if code, env := trady(t, "model", "install", "base", "--from", good); code != 0 || dataOf(env)["action"] != "unchanged" {
+		t.Errorf("again: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "model", "test", "base"); code != 0 {
+		t.Errorf("model test after install: exit %d, %v", code, env)
+	}
+
+	writeFile(t, target, strings.Repeat("y", len(body))) // a broken model
+	code, env := trady(t, "model", "test")
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeModelChecksumMismatch {
+		t.Errorf("model test of a broken model: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "model", "install", "base", "--from", good)
+	if c, _, _ := errorOf(env); code != out.ExitConflict || c != codeFileExists {
+		t.Errorf("over a broken model without --overwrite: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "model", "install", "base", "--from", good, "--overwrite"); code != 0 || dataOf(env)["action"] != "replaced" {
+		t.Errorf("--overwrite: exit %d, %v", code, env)
+	}
+}
+
+// model install without --from says where the model comes from, its size,
+// checksum and licence, and the commands that get it; an agent gets
+// NEEDS_PERSON.
+func TestModelInstallSaysHow(t *testing.T) {
+	withRecording(t, 600)
+	if code, env := trady(t, "model", "install", "base"); code != out.ExitPolicy {
+		t.Errorf("agent: exit %d, %v", code, env)
+	}
+	asPerson(t)
+	code, env := trady(t, "model", "install", "base")
+	d := dataOf(env)
+	cmds, _ := d["commands"].([]any)
+	if code != 0 || d["sha256"] != models[0].SHA256 || d["size"] != float64(models[0].Size) || len(cmds) != 2 {
+		t.Errorf("exit %d, %v", code, env)
+	}
+	if code, _ := trady(t, "model", "install", "tiny"); code != out.ExitUsage {
+		t.Errorf("a model trady does not know: exit %d", code)
+	}
+}
+
+// model list and doctor show a missing model with the commands that get
+// it, and a found one without.
+func TestModelListAndDoctor(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	t.Setenv("TRADY_WHISPER_MODEL", "")
+	_, env := trady(t, "model", "list")
+	rows, _ := dataOf(env)["models"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["found"] != false || rows[0].(map[string]any)["next"] == nil {
+		t.Fatalf("model list: %v", env)
+	}
+	_, env = trady(t, "doctor")
+	if next, _ := dataOf(env)["next"].([]any); !strings.Contains(stringsOf(next), "trady model install base --from ggml-base.bin") {
+		t.Errorf("doctor next: %v", env)
+	}
+	code, env := trady(t, "model", "test")
+	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeModelMissing {
+		t.Errorf("model test with none: exit %d, %v", code, env)
+	}
+	writeFile(t, filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin"), string(body))
+	_, env = trady(t, "model", "list")
+	if rows, _ := dataOf(env)["models"].([]any); rows[0].(map[string]any)["found"] != true {
+		t.Errorf("model list with the model: %v", env)
+	}
+	_, env = trady(t, "doctor")
+	if models, _ := dataOf(env)["models"].([]any); len(models) != 1 || models[0].(map[string]any)["found"] != true {
+		t.Errorf("doctor models: %v", env)
+	}
+}
+
+func stringsOf(list []any) string {
+	var b strings.Builder
+	for _, v := range list {
+		if m, ok := v.(map[string]any); ok {
+			b.WriteString(m["command"].(string) + "\n")
+		}
+	}
+	return b.String()
+}

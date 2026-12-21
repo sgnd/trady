@@ -12,16 +12,20 @@ import (
 )
 
 // transcriptEngines is the error for the first program or model that a
-// transcription needs and this computer lacks, or nil.
+// transcription needs and this computer lacks, or nil. The hint names the
+// command that shows how to get it.
 func transcriptEngines(name string) error {
 	if ff, _ := media.LookPath(); ff == "" {
-		return errc(codeEngineMissing, "transcribing %s needs ffmpeg, which is not installed", name)
+		return errc(codeEngineMissing, "transcribing %s needs ffmpeg, which is not installed", name).
+			WithHint("`trady engine install ffmpeg` shows how to install it")
 	}
 	if media.WhisperPath() == "" {
-		return errc(codeEngineMissing, "transcribing %s needs whisper-cli, which is not installed", name)
+		return errc(codeEngineMissing, "transcribing %s needs whisper-cli, which is not installed", name).
+			WithHint("`trady engine install whisper-cli` shows how to install it")
 	}
 	if media.ModelPath() == "" {
-		return errc(codeModelMissing, "transcribing %s needs a whisper model, which is not on this computer", name)
+		return errc(codeModelMissing, "transcribing %s needs a whisper model, which is not on this computer", name).
+			WithHint("`trady model install base` shows how to get it")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -253,6 +254,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 	t.Cleanup(func() { isAgent = oldAgent })
 	media := t.TempDir() + "/ep2.mp4"
 	writeFile(t, media, "x")
+	writeFile(t, filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin"), string(fakeModel(t)))
 
 	rows := []struct {
 		args []string
@@ -276,6 +278,12 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moments"},
 		{[]string{"transcript", "remove", "ep1"}, "removed the transcript"},
 		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
+		{[]string{"engine", "list"}, "whisper-cli"},
+		{[]string{"engine", "test"}, "works: ffmpeg version fake"},
+		{[]string{"engine", "install", "ffmpeg"}, "then check it: trady engine test ffmpeg"},
+		{[]string{"model", "list"}, "base"},
+		{[]string{"model", "test"}, "checksum matches"},
+		{[]string{"model", "install", "base"}, "trady model install base --from ggml-base.bin"},
 		{[]string{"agent", "skill", "install", "--dry-run"}, "would create"},
 	}
 	covered := map[string]bool{}
@@ -308,8 +316,12 @@ func TestEveryCommandPrintsText(t *testing.T) {
 	}
 }
 
+// writeFile writes body to path, making its folder first.
 func writeFile(t *testing.T, path, body string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -321,6 +333,7 @@ func fakeWhisper(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = -h ]; then echo 'usage: whisper-cli [options] file0'; exit 0; fi\n" +
 		"while [ $# -gt 0 ]; do [ \"$1\" = -of ] && base=$2; shift; done\n" +
 		"printf '{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' > \"$base.json\"\n"
 	writeFile(t, bin+"/whisper-cli", script)

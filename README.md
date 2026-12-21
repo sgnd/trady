@@ -109,7 +109,7 @@ recording's name. Every command takes `-o json|text` and `--help`;
 | Command | What it does |
 |---|---|
 | `trady list` | List the recordings in trady's list |
-| `trady status` | Show the clip runs and how each one ended |
+| `trady status` | Show the runs that go now and how the last ones ended |
 | `trady version` | Show the version of trady |
 | `trady schema [COMMAND...]` | Show every command, exit code and error code as data |
 | `trady doctor` | Check the store, ffmpeg, whisper-cli and the model |
@@ -126,6 +126,12 @@ recording's name. Every command takes `-o json|text` and `--help`;
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
 | `trady clip create NAME` | Cut the moments into captioned clips (`--to DIR`) |
 | `trady clip list NAME` | List the clips of a recording |
+| `trady engine list` | List the programs trady needs (ffmpeg, whisper-cli), found or missing |
+| `trady engine test [NAME...]` | Run each program once to see that it works |
+| `trady engine install NAME` | Show where a program comes from and the command that installs it; trady installs nothing |
+| `trady model list` | List the whisper models, found or missing |
+| `trady model test [NAME...]` | Check each whisper model against its SHA-256 |
+| `trady model install NAME` | Show how to get a model; `--from FILE` checks a downloaded one and copies it in |
 | `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use trady |
 
 ## Scope

@@ -24,33 +24,36 @@ type errorCode struct {
 }
 
 const (
-	codeUsage                = "USAGE"
-	codeNeedsPerson          = "NEEDS_PERSON"
-	codeConfirmRequired      = "CONFIRM_REQUIRED"
-	codeError                = "ERROR"
-	codeSourceNotFound       = "SOURCE_NOT_FOUND"
-	codeSourceExists         = "SOURCE_EXISTS"
-	codeFileNotFound         = "FILE_NOT_FOUND"
-	codeTranscriptNotFound   = "TRANSCRIPT_NOT_FOUND"
-	codeMomentNotFound       = "MOMENT_NOT_FOUND"
-	codeEngineMissing        = "ENGINE_MISSING"
-	codeModelMissing         = "MODEL_MISSING"
-	codeRenderFailed         = "RENDER_FAILED"
-	codeStoreLocked          = "STORE_LOCKED"
-	codeStoreKeyFailed       = "STORE_KEY_FAILED"
-	codeStoreNewer           = "STORE_NEWER"
-	codeStoreMigrationFailed = "STORE_MIGRATION_FAILED"
-	codeStoreBusy            = "STORE_BUSY"
-	codeSourceBusy           = "SOURCE_BUSY"
-	codeRunNotFound          = "RUN_NOT_FOUND"
-	codeRunWaitTimeout       = "RUN_WAIT_TIMEOUT"
-	codeRunBusy              = "RUN_BUSY"
-	codeRunProcessMissing    = "RUN_PROCESS_MISSING"
-	codeRunStartFailed       = "RUN_START_FAILED"
-	codeRunStopFailed        = "RUN_STOP_FAILED"
-	codeRunStopped           = "RUN_STOPPED"
-	codeNoFolder             = "NO_FOLDER"
-	codeWriteFailed          = "WRITE_FAILED"
+	codeUsage                 = "USAGE"
+	codeNeedsPerson           = "NEEDS_PERSON"
+	codeConfirmRequired       = "CONFIRM_REQUIRED"
+	codeError                 = "ERROR"
+	codeSourceNotFound        = "SOURCE_NOT_FOUND"
+	codeSourceExists          = "SOURCE_EXISTS"
+	codeFileNotFound          = "FILE_NOT_FOUND"
+	codeTranscriptNotFound    = "TRANSCRIPT_NOT_FOUND"
+	codeMomentNotFound        = "MOMENT_NOT_FOUND"
+	codeEngineMissing         = "ENGINE_MISSING"
+	codeModelMissing          = "MODEL_MISSING"
+	codeRenderFailed          = "RENDER_FAILED"
+	codeStoreLocked           = "STORE_LOCKED"
+	codeStoreKeyFailed        = "STORE_KEY_FAILED"
+	codeStoreNewer            = "STORE_NEWER"
+	codeStoreMigrationFailed  = "STORE_MIGRATION_FAILED"
+	codeStoreBusy             = "STORE_BUSY"
+	codeSourceBusy            = "SOURCE_BUSY"
+	codeRunNotFound           = "RUN_NOT_FOUND"
+	codeRunWaitTimeout        = "RUN_WAIT_TIMEOUT"
+	codeRunBusy               = "RUN_BUSY"
+	codeRunProcessMissing     = "RUN_PROCESS_MISSING"
+	codeRunStartFailed        = "RUN_START_FAILED"
+	codeRunStopFailed         = "RUN_STOP_FAILED"
+	codeRunStopped            = "RUN_STOPPED"
+	codeEngineFailed          = "ENGINE_FAILED"
+	codeModelChecksumMismatch = "MODEL_CHECKSUM_MISMATCH"
+	codeFileExists            = "FILE_EXISTS"
+	codeNoFolder              = "NO_FOLDER"
+	codeWriteFailed           = "WRITE_FAILED"
 )
 
 var errorCodes = []errorCode{
@@ -59,16 +62,19 @@ var errorCodes = []errorCode{
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
-	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "see the command that installs it with `trady doctor`"},
-	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "see the command that downloads it with `trady doctor`"},
+	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "`trady engine install NAME` shows the command that installs it"},
+	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "`trady model install base` shows how to get it"},
 	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},
 	{codeRunProcessMissing, out.ExitNotFound, "the run is not running: it ended, or its worker ended without a result", "`--attach ID` reads how it ended; run the command again to start a new run"},
 	{codeRunWaitTimeout, out.ExitTimeout, "the run still runs after --wait", "it is still running: `--attach ID --offset N` (next_from) reads on"},
+	{codeFileExists, out.ExitConflict, "a file is where trady would write, and trady may not replace it", "give another place, or add --overwrite to replace a file trady made"},
 	{codeSourceExists, out.ExitConflict, "a recording with that name is in trady's list already", "give it another name: `trady source add NAME PATH`"},
 	{codeSourceBusy, out.ExitConflict, "a run of the recording is still going", "wait for it, or stop it: `trady status` shows it"},
 	{codeRunBusy, out.ExitConflict, "the run is still running, so it cannot be removed", "stop it first with `--attach ID --stop`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
 	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
+	{codeEngineFailed, out.ExitError, "a program trady needs is there but does not answer", "install it again: `trady engine install NAME` shows how"},
+	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model trady knows: its size or SHA-256 differs; nothing was copied", "download it again: `trady model install NAME` shows the command"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
 	{codeRunStartFailed, out.ExitError, "the worker process of the run did not start", "check this computer with `trady doctor`, then run it again"},
 	{codeRunStopFailed, out.ExitError, "the run did not stop", "see it with `trady status`"},

@@ -12,21 +12,21 @@ import (
 )
 
 // A missing program or model is a thing that is not there: exit 3 with its
-// own code, and the hint names `trady doctor`, which prints the command.
+// own code, and the hint names the command that shows how to get it.
 func TestTranscriptCreateNamesWhatIsMissing(t *testing.T) {
 	withRecording(t, 600)
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "no-model.bin"))
-	check := func(want, mentions string) {
+	check := func(want, mentions, hint string) {
 		t.Helper()
 		code, env := trady(t, "transcript", "create", "ep1")
-		c, msg, hint := errorOf(env)
-		if code != out.ExitNotFound || c != want || !strings.Contains(msg, mentions) || !strings.Contains(hint, "trady doctor") {
-			t.Errorf("exit %d, %s %q %q; want exit 3 %s naming %s", code, c, msg, hint, want, mentions)
+		c, msg, h := errorOf(env)
+		if code != out.ExitNotFound || c != want || !strings.Contains(msg, mentions) || !strings.Contains(h, hint) {
+			t.Errorf("exit %d, %s %q %q; want exit 3 %s naming %s, hint %q", code, c, msg, h, want, mentions, hint)
 		}
 	}
-	check(codeEngineMissing, "ffmpeg")
+	check(codeEngineMissing, "ffmpeg", "trady engine install ffmpeg")
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script stand-ins")
 	}
@@ -35,11 +35,11 @@ func TestTranscriptCreateNamesWhatIsMissing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(codeEngineMissing, "whisper-cli")
+	check(codeEngineMissing, "whisper-cli", "trady engine install whisper-cli")
 	if err := os.WriteFile(filepath.Join(bin, "whisper-cli"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	check(codeModelMissing, "whisper model")
+	check(codeModelMissing, "whisper model", "trady model install base")
 }
 
 func TestTranscriptReadAndRemove(t *testing.T) {
