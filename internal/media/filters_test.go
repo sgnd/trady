@@ -5,7 +5,7 @@ import "testing"
 // resetFilters forgets the cached CanBurnCaptions answer.
 func resetFilters() {
 	filtersMu.Lock()
-	filters = nil
+	clear(filters)
 	filtersMu.Unlock()
 }
 

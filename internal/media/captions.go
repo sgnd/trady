@@ -60,16 +60,15 @@ func cleanWord(s string) string {
 	return plainCaption(styleBlocks.ReplaceAllString(s, ""))
 }
 
-const wordsPerLine = 4
-
 // ASS builds word-by-word captions for the window [start,end) of the source
-// as an Advanced SubStation file: each line shows up to four words, ends at a
-// sentence end or a pause of more than wordPause, and every word fills with
-// colour while it is spoken. Times start at 0, the start of
-// the clip. width and height are the video's size (0 when unknown).
+// as an Advanced SubStation file in style st: each line shows up to the
+// style's words per line, ends at a sentence end or a pause of more than
+// wordPause, and every word fills with colour while it is spoken. Times
+// start at 0, the start of the clip. width and height are the video's size
+// (0 when unknown).
 // It returns "" when no word with a time falls in the window, so the caller
 // can use SRT instead.
-func ASS(segs []inventory.Segment, start, end float64, width, height int) string {
+func ASS(segs []inventory.Segment, start, end float64, width, height int, st Style) string {
 	var words []inventory.Word
 	for _, s := range segs {
 		for _, w := range s.Words {
@@ -92,14 +91,11 @@ func ASS(segs []inventory.Segment, start, end float64, width, height int) string
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n", width, height)
 	b.WriteString("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
-	// white text that fills with yellow as each word is spoken, black outline
-	size := int(math.Round(float64(min(width, height)) * 0.06))
-	fmt.Fprintf(&b, "Style: Default,Arial,%d,&H0000D4FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,%d,0,2,%d,%d,%d,1\n\n",
-		size, max(2, size/18), width/16, width/16, int(math.Round(float64(height)*0.08)))
+	b.WriteString(st.assStyleLine(width, height) + "\n")
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	for i := 0; i < len(words); {
 		j := i + 1
-		for j < len(words) && j-i < wordsPerLine && !sentenceEnd(words[j-1].Text) && words[j].StartSec-words[j-1].EndSec <= wordPause {
+		for j < len(words) && j-i < max(1, st.WordsPerLine) && !sentenceEnd(words[j-1].Text) && words[j].StartSec-words[j-1].EndSec <= wordPause {
 			j++
 		}
 		line := words[i:j]

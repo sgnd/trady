@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
@@ -76,9 +77,9 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	if len(cs) != 1 || cs[0].MomentID != "m1" || cs[0].Path != "/out/m1.mp4" {
 		t.Fatalf("clips of the source after the upgrade: %+v", cs)
 	}
-	js, _ := ListJobs(ctx)
-	if len(js) != 1 || js[0].SourceID != src {
-		t.Fatalf("jobs after the upgrade: %+v", js)
+	rs, _ := ListRuns(ctx)
+	if len(rs) != 1 || rs[0].SourceID != src || rs[0].Kind != "project.run" {
+		t.Fatalf("runs after the upgrade: %+v", rs)
 	}
 	if all, _ := ListMoments(ctx, ""); len(all) != 2 {
 		t.Errorf("a moment of a project or recording that no longer exists is left: %+v", all)
@@ -115,7 +116,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 		t.Errorf("backup mode: %v, want 0600", fi.Mode().Perm())
 	}
 
-	// a second open finds version 2 and leaves everything alone
+	// a second open finds this version and leaves everything alone
 	if ms2, _ := ListMoments(ctx, src); len(ms2) != 2 {
 		t.Errorf("second open: %d moments", len(ms2))
 	}
@@ -213,5 +214,78 @@ func TestFailingUpgradeBesideAnEarlierCopy(t *testing.T) {
 	}
 	if got := backups(t); len(got) != 2 {
 		t.Errorf("copies: %v, want the earlier one and one more", got)
+	}
+}
+
+// v2Store writes a store as the trady of store version 2 left it: one
+// recording with one finished clip job.
+func v2Store(t *testing.T) (context.Context, []byte) {
+	t.Helper()
+	ctx := setup(t)
+	db, _, err := store.Open(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(ctx, func(tx *sealdb.Tx) error {
+		for typ, v := range map[string]map[string]any{
+			"source": {"id": "src1", "name": "ep1", "path": "/media/ep1.mp4"},
+			"job": {"id": "j1", "kind": "clip create", "source_id": "src1", "status": "partial",
+				"message": "2 of 3 clips rendered", "started_at": "2026-12-20T10:00:00Z", "finished_at": "2026-12-20T10:05:00Z"},
+		} {
+			b, _ := json.Marshal(v)
+			if _, err := tx.Put(typ, v["id"].(string), b); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	path := store.Path(store.DBFile)
+	storetest.SetMeta(t, path, "version", "2")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx, b
+}
+
+// A version 2 store keeps its clip runs as "job" rows; version 3 calls
+// them runs, as every command does, and gives each a run ID. Nothing of
+// the old row is lost, and the old file is kept beside the store.
+func TestUpgradeFromVersion2(t *testing.T) {
+	ctx, old := v2Store(t)
+	runs, err := ListRuns(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("runs after the upgrade: %+v", runs)
+	}
+	r := runs[0]
+	if len(r.ID) != 52 || r.Kind != "clip create" || r.SourceID != "src1" || r.Status != "partial" ||
+		r.Message != "2 of 3 clips rendered" || r.FinishedAt == nil || r.StartedAt.Format(time.RFC3339) != "2026-12-20T10:00:00Z" {
+		t.Fatalf("run after the upgrade: %+v", r)
+	}
+	db, _, err := store.Open(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.View(ctx, func(tx *sealdb.Tx) error {
+		if js, err := tx.List("job"); err != nil || len(js) != 0 {
+			t.Errorf("job rows left: %d, %v", len(js), err)
+		}
+		if v, _ := tx.Meta("version"); v != strconv.Itoa(store.Version) {
+			t.Errorf("version after the upgrade %q, want %d", v, store.Version)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := os.ReadFile(store.Path(store.DBFile + ".v2.bak")); err != nil || string(kept) != string(old) {
+		t.Fatalf("the version 2 file is not kept as it was: %v", err)
 	}
 }

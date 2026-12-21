@@ -23,20 +23,24 @@ const (
 	PassphraseN = 1 << 15
 	DBFile      = "store.db"
 	KeyFile     = "store.key"
+	// LockFile is held while one trady process reads or writes store.db,
+	// so a run's worker and a command never write it at once.
+	LockFile = "store.lock"
 )
 
 // Version is the format of the records in store.db that this trady reads
 // and writes. It is kept in the store's meta as "version"; a store without
 // one was written before trady kept it, and is version 1. Version 2 keeps
-// moments, clips and jobs on their source (package inventory upgrades a
-// version 1 store when it opens it).
-const Version = 2
+// moments, clips and jobs on their source; version 3 calls the jobs runs
+// (package inventory upgrades an older store when it opens it).
+const Version = 3
 
 var (
 	ErrNoStore    = errors.New("store: no store yet")
 	ErrNewerStore = errors.New("store: made by a newer trady")
 	ErrLocked     = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
 	ErrKey        = errors.New("store: key problem")
+	ErrBusy       = errors.New("store: busy (another trady process holds it)")
 )
 
 // Path joins name under the home directory.
@@ -217,7 +221,11 @@ func newMaster() ([]byte, map[string]string, error) {
 		}, nil
 	}
 	if os.Getenv("TRADY_KEYCHAIN") != "off" {
-		if k, ok := keychainNewKey(); ok && len(k) >= keyLen {
+		k, ok, err := keychainNewKey()
+		if err != nil {
+			return nil, nil, err
+		}
+		if ok && len(k) >= keyLen {
 			return k[:keyLen], map[string]string{"key_mode": "keychain"}, nil
 		}
 	}

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/sgnd/trady/internal/lockfile"
 	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/store"
 )
 
 func setup(t *testing.T) context.Context {
@@ -66,7 +69,7 @@ func TestRemoveSourceRemovesItsRecords(t *testing.T) {
 		if _, err := AddClip(ctx, Clip{SourceID: s.ID, MomentID: m.ID}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := AddJob(ctx, Job{Kind: "clip create", SourceID: s.ID}); err != nil {
+		if err := AddRun(ctx, Run{ID: name + "-run", Kind: "clip create", SourceID: s.ID}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := SaveTranscript(ctx, s.ID, "m", nil); err != nil {
@@ -78,9 +81,9 @@ func TestRemoveSourceRemovesItsRecords(t *testing.T) {
 	}
 	ms, _ := ListMoments(ctx, "")
 	cs, _ := ListClips(ctx, "")
-	js, _ := ListJobs(ctx)
-	if len(ms) != 1 || ms[0].SourceID != ids[0] || len(cs) != 1 || cs[0].SourceID != ids[0] || len(js) != 1 || js[0].SourceID != ids[0] {
-		t.Fatalf("left moments %+v clips %+v jobs %+v", ms, cs, js)
+	rs, _ := ListRuns(ctx)
+	if len(ms) != 1 || ms[0].SourceID != ids[0] || len(cs) != 1 || cs[0].SourceID != ids[0] || len(rs) != 1 || rs[0].SourceID != ids[0] {
+		t.Fatalf("left moments %+v clips %+v runs %+v", ms, cs, rs)
 	}
 	if _, err := GetTranscript(ctx, ids[1]); !errors.Is(err, sealdb.ErrNotFound) {
 		t.Errorf("the transcript of a removed recording is left: %v", err)
@@ -93,22 +96,38 @@ func TestRemoveSourceRemovesItsRecords(t *testing.T) {
 	}
 }
 
-func TestJobs(t *testing.T) {
+// A run record is added under the ID its caller made, changed in one step
+// that reads and writes it under the store's lock, and removed.
+func TestRuns(t *testing.T) {
 	ctx := setup(t)
-	j, err := AddJob(ctx, Job{Kind: "clip create", SourceID: "s1", Status: "running"})
-	if err != nil {
+	if err := AddRun(ctx, Run{ID: "r1", Kind: "clip create", SourceID: "s1", Status: "starting"}); err != nil {
 		t.Fatal(err)
 	}
-	if j.StartedAt.IsZero() {
-		t.Fatal("StartedAt not set")
+	if err := AddRun(ctx, Run{ID: "r1", Kind: "clip create"}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("a second run with the same ID: %v, want ErrConflict", err)
 	}
-	j.Status = "done"
-	if err := SaveJob(ctx, j); err != nil {
+	r, err := UpdateRun(ctx, "r1", func(r *Run) error {
+		r.Status = "done"
+		return nil
+	})
+	if err != nil || r.Status != "done" || r.StartedAt.IsZero() {
+		t.Fatalf("update: %+v, %v", r, err)
+	}
+	if _, err := UpdateRun(ctx, "r1", func(*Run) error { return errors.New("no") }); err == nil {
+		t.Fatal("an update whose function fails: want its error")
+	}
+	got, err := GetRun(ctx, "r1")
+	if err != nil || got.Status != "done" || got.SourceID != "s1" {
+		t.Fatalf("get: %+v, %v", got, err)
+	}
+	if err := RemoveRun(ctx, "r1"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := ListJobs(ctx)
-	if err != nil || len(got) != 1 || got[0].Status != "done" || got[0].SourceID != "s1" {
-		t.Fatalf("got %+v, %v", got, err)
+	if _, err := GetRun(ctx, "r1"); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Fatalf("get after remove: %v", err)
+	}
+	if _, err := UpdateRun(ctx, "r1", func(*Run) error { return nil }); !errors.Is(err, sealdb.ErrNotFound) {
+		t.Fatalf("update after remove: %v", err)
 	}
 }
 
@@ -235,5 +254,33 @@ func TestClearOutput(t *testing.T) {
 	}
 	if ms, _ := ListMoments(ctx, "s2"); len(ms) != 2 {
 		t.Errorf("another recording lost moments: %+v", ms)
+	}
+}
+
+// One trady writes the store at a time: while another process holds the
+// store's lock, a change waits, and gives up with store.ErrBusy when the
+// wait ends. Without the lock two processes that write at once (a run's
+// worker and a command) would lose one of the two changes.
+func TestStoreLockStopsASecondWriter(t *testing.T) {
+	ctx := setup(t)
+	if _, err := ListSources(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureHome(); err != nil {
+		t.Fatal(err)
+	}
+	unlock, ok, err := lockfile.TryLock(store.Path(store.LockFile))
+	if err != nil || !ok {
+		t.Fatalf("take the store lock: %v %v", ok, err)
+	}
+	old := lockWait
+	lockWait = 100 * time.Millisecond
+	t.Cleanup(func() { lockWait = old })
+	if _, err := AddSource(ctx, "ep1", "/media/ep1.mp4", Source{}); !errors.Is(err, store.ErrBusy) {
+		t.Fatalf("add while another process holds the store: %v, want store.ErrBusy", err)
+	}
+	unlock()
+	if _, err := AddSource(ctx, "ep1", "/media/ep1.mp4", Source{}); err != nil {
+		t.Fatalf("add after the lock was let go: %v", err)
 	}
 }

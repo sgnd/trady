@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,6 +58,12 @@ func dataOf(env map[string]any) map[string]any {
 	return d
 }
 
+// resultOf is the result of a run that a command started or came back to.
+func resultOf(env map[string]any) map[string]any {
+	r, _ := dataOf(env)["result"].(map[string]any)
+	return r
+}
+
 // withRecording makes an empty trady home with one recording, ep1, of the
 // given length, as `source add` would have left it.
 func withRecording(t *testing.T, durationSec float64) (context.Context, inventory.Source) {
@@ -64,6 +71,7 @@ func withRecording(t *testing.T, durationSec float64) (context.Context, inventor
 	t.Setenv("TRADY_HOME", t.TempDir())
 	t.Setenv("TRADY_VAULT_PASS", "")
 	t.Setenv("TRADY_KEYCHAIN", "off")
+	useWorkers(t)
 	ctx := context.Background()
 	src, err := inventory.AddSource(ctx, "ep1", "/media/ep1.mp4", inventory.Source{DurationSec: durationSec})
 	if err != nil {
@@ -202,7 +210,7 @@ func TestStatusLimitShowsTheNewestRuns(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	for _, h := range []int{3, 1, 4, 2} {
-		if _, err := inventory.AddJob(ctx, inventory.Job{Kind: "clip.create", SourceID: src.ID, Status: "done",
+		if err := inventory.AddRun(ctx, inventory.Run{ID: "r" + strconv.Itoa(h), Kind: "clip create", SourceID: src.ID, Status: "done",
 			Message: "run " + strconv.Itoa(h), StartedAt: t0.Add(time.Duration(h) * time.Hour)}); err != nil {
 			t.Fatal(err)
 		}
@@ -246,6 +254,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 	t.Cleanup(func() { isAgent = oldAgent })
 	media := t.TempDir() + "/ep2.mp4"
 	writeFile(t, media, "x")
+	writeFile(t, filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin"), string(fakeModel(t)))
 
 	rows := []struct {
 		args []string
@@ -260,7 +269,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
-		{[]string{"transcript", "create", "ep2"}, "hello there"},
+		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segments"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},
@@ -269,6 +278,14 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moments"},
 		{[]string{"transcript", "remove", "ep1"}, "removed the transcript"},
 		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
+		{[]string{"style", "list"}, "highlight"},
+		{[]string{"style", "show", "highlight"}, "colours: text #FFFFFF"},
+		{[]string{"engine", "list"}, "whisper-cli"},
+		{[]string{"engine", "test"}, "works: ffmpeg version fake"},
+		{[]string{"engine", "install", "ffmpeg"}, "then check it: trady engine test ffmpeg"},
+		{[]string{"model", "list"}, "base"},
+		{[]string{"model", "test"}, "checksum matches"},
+		{[]string{"model", "install", "base"}, "trady model install base --from ggml-base.bin"},
 		{[]string{"agent", "skill", "install", "--dry-run"}, "would create"},
 	}
 	covered := map[string]bool{}
@@ -301,8 +318,12 @@ func TestEveryCommandPrintsText(t *testing.T) {
 	}
 }
 
+// writeFile writes body to path, making its folder first.
 func writeFile(t *testing.T, path, body string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -314,6 +335,7 @@ func fakeWhisper(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = -h ]; then echo 'usage: whisper-cli [options] file0'; exit 0; fi\n" +
 		"while [ $# -gt 0 ]; do [ \"$1\" = -of ] && base=$2; shift; done\n" +
 		"printf '{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' > \"$base.json\"\n"
 	writeFile(t, bin+"/whisper-cli", script)

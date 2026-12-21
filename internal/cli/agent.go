@@ -72,8 +72,12 @@ func agentSkillInstall(c call) int {
 	if err != nil {
 		return out.P.Fail(errc(codeNoFolder, "cannot find the folder to install into: %v", err))
 	}
-	// --project from the home folder is the home-wide install
-	if isAgent() && !dry && project && homeErr == nil {
+	// --project from the home folder is the home-wide install. When the home
+	// folder cannot be found, or is not there, that cannot be ruled out.
+	if isAgent() && !dry && project {
+		if homeErr != nil {
+			return out.P.Fail(out.NeedsPerson("agent skill install without a home folder to check against"))
+		}
 		same, err := sameFolder(base, home)
 		if err != nil || same {
 			return out.P.Fail(out.NeedsPerson("agent skill install in the home folder"))
@@ -88,6 +92,9 @@ func agentSkillInstall(c call) int {
 			return out.P.Fail(errc(codeWriteFailed, "%v", err).WithHint("remove the link, or install for your home folder without --project"))
 		}
 	}
+	if dry {
+		out.P.DryRun()
+	}
 	res := skillResult{Files: []skillFile{}, dryRun: dry}
 	for _, p := range paths {
 		f, err := installSkill(p, dry)
@@ -100,16 +107,13 @@ func agentSkillInstall(c call) int {
 	return 0
 }
 
-// sameFolder says whether a and b are the same folder once links are resolved.
-// A folder that does not exist is not the same as one that does; any other
-// failure is an error, so the caller can refuse.
+// sameFolder says whether a and b are the same folder once links are
+// resolved. A folder that cannot be resolved, also one that is not there,
+// is an error, so the caller can refuse.
 func sameFolder(a, b string) (bool, error) {
 	var infos [2]os.FileInfo
 	for i, p := range []string{a, b} {
 		r, err := filepath.EvalSymlinks(p)
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
 		if err != nil {
 			return false, err
 		}

@@ -76,62 +76,69 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	return out, nil
 }
 
-// Captions are what gets burned into a clip. ASS (word by word) is used when
-// it is not empty, else SRT (one line per spoken segment), else nothing.
+// Captions are the captions of one clip: ASS (word by word) when it is
+// not empty, else SRT (one line per spoken segment). With Burn they go into
+// the picture when this ffmpeg has libass, else, and without Burn, the SRT
+// is saved beside the clip.
 type Captions struct {
-	ASS string
-	SRT string
+	ASS  string
+	SRT  string
+	Burn bool
 }
 
-// Cut extracts [start,end) seconds to outPath as MP4 (re-encode for reliability)
-// and burns in the captions.
-func Cut(ctx context.Context, src string, start, end float64, outPath string, caps Captions) (bool, error) {
+// CutResult says where the captions of a clip went: burned into it, or the
+// .srt beside it (its path), or nowhere.
+type CutResult struct {
+	Burned bool
+	SRT    string
+}
+
+// SRTPath is the path of the .srt beside the clip at clipPath.
+func SRTPath(clipPath string) string {
+	return strings.TrimSuffix(clipPath, filepath.Ext(clipPath)) + ".srt"
+}
+
+// Cut extracts [start,end) seconds to outPath as MP4 (re-encode for
+// reliability) with its captions. The .srt beside the clip is written only
+// once the cut worked, so a failed cut leaves no file.
+func Cut(ctx context.Context, src string, start, end float64, outPath string, caps Captions) (CutResult, error) {
+	var res CutResult
 	ffmpeg, _ := LookPath()
 	if ffmpeg == "" {
-		return false, fmt.Errorf("ffmpeg not found in PATH")
+		return res, fmt.Errorf("ffmpeg not found in PATH")
 	}
 	if end <= start {
-		return false, fmt.Errorf("end must be after start")
+		return res, fmt.Errorf("end must be after start")
 	}
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-		return false, err
+		return res, err
 	}
 	absOut, err := filepath.Abs(outPath)
 	if err != nil {
-		return false, err
+		return res, err
 	}
 	args := []string{
 		"-y", "-ss", fmt.Sprintf("%.3f", start), "-i", src,
 		"-t", fmt.Sprintf("%.3f", end-start),
 	}
 	dir := ""
-	burned := false
-	if (caps.ASS != "" || caps.SRT != "") && !CanBurnCaptions(ctx) {
-		// No libass: cut without burned captions and keep them beside the clip.
-		if caps.SRT != "" {
-			if err := os.WriteFile(strings.TrimSuffix(absOut, filepath.Ext(absOut))+".srt", []byte(caps.SRT), 0o600); err != nil {
-				return false, err
-			}
-		}
-		caps = Captions{}
-	}
-	if caps.ASS != "" || caps.SRT != "" {
-		burned = true
+	burn := caps.Burn && (caps.ASS != "" || caps.SRT != "") && CanBurnCaptions(ctx)
+	if burn {
 		// ffmpeg filter arguments need escaping for most paths, so the
 		// captions file gets a plain name in its own folder instead.
 		dir, err = os.MkdirTemp("", "trady-captions-")
 		if err != nil {
-			return false, err
+			return res, err
 		}
 		defer os.RemoveAll(dir)
 		if caps.ASS != "" {
 			if err := os.WriteFile(filepath.Join(dir, "captions.ass"), []byte(caps.ASS), 0o600); err != nil {
-				return false, err
+				return res, err
 			}
 			args = append(args, "-vf", "ass=captions.ass")
 		} else {
 			if err := os.WriteFile(filepath.Join(dir, "captions.srt"), []byte(caps.SRT), 0o600); err != nil {
-				return false, err
+				return res, err
 			}
 			args = append(args, "-vf", "subtitles=captions.srt:force_style='FontSize=18,Outline=2,MarginV=40'")
 		}
@@ -142,9 +149,19 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 		absOut,
 	)
 	if err := run(ctx, dir, ffmpeg, args...); err != nil {
-		return false, err
+		return res, err
 	}
-	return burned, nil
+	if burn {
+		res.Burned = true
+		return res, nil
+	}
+	if caps.SRT != "" {
+		res.SRT = SRTPath(absOut)
+		if err := os.WriteFile(res.SRT, []byte(caps.SRT), 0o600); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
 }
 
 // SuggestMoments builds evenly spaced placeholder moments when AI scoring is not available.
@@ -194,29 +211,29 @@ func WithTimeout(parent context.Context) (context.Context, context.CancelFunc) {
 
 var (
 	filtersMu sync.Mutex
-	filters   *bool
+	filters   = map[string]bool{} // by the path of the ffmpeg that answered
 )
 
-// CanBurnCaptions reports whether ffmpeg has the ass and subtitles filters
-// (libass). The answer is kept for the life of the process, except one from a
-// probe that ctx cancelled: that says nothing about ffmpeg.
+// CanBurnCaptions reports whether the ffmpeg on PATH has the ass and
+// subtitles filters (libass). The answer is kept for the life of the
+// process, per ffmpeg, except one from a probe that ctx cancelled: that says
+// nothing about ffmpeg.
 func CanBurnCaptions(ctx context.Context) bool {
+	ffmpeg, _ := LookPath()
+	if ffmpeg == "" {
+		return false
+	}
 	filtersMu.Lock()
 	defer filtersMu.Unlock()
-	if filters != nil {
-		return *filters
+	if ok, known := filters[ffmpeg]; known {
+		return ok
 	}
-	ok := false
-	if ffmpeg, _ := LookPath(); ffmpeg != "" {
-		b, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters").Output() // #nosec G204 -- ffmpeg from PATH, fixed arguments
-		if ctx.Err() != nil {
-			return false
-		}
-		if err == nil {
-			ok = hasFilter(string(b), "ass") && hasFilter(string(b), "subtitles")
-		}
+	b, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-filters").Output() // #nosec G204 -- ffmpeg from PATH, fixed arguments
+	if ctx.Err() != nil {
+		return false
 	}
-	filters = &ok
+	ok := err == nil && hasFilter(string(b), "ass") && hasFilter(string(b), "subtitles")
+	filters[ffmpeg] = ok
 	return ok
 }
 

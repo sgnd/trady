@@ -65,6 +65,16 @@ func sourceAdd(c call) int {
 		taken[e.name] = true
 		add[i] = entry{e.name, abs}
 	}
+	if c.on("--dry-run") {
+		out.P.DryRun()
+		d := sourceAddData{Sources: []inventory.Source{}, dryRun: true}
+		for _, e := range add {
+			d.Sources = append(d.Sources, inventory.Source{Name: e.name, Path: e.path})
+		}
+		d.Count = len(d.Sources)
+		out.P.Print(d)
+		return 0
+	}
 	d := sourceAddData{Sources: []inventory.Source{}}
 	for _, e := range add {
 		pctx, cancel := media.WithTimeout(c.ctx)
@@ -110,10 +120,17 @@ func looksLikePath(w string) bool {
 type sourceAddData struct {
 	Count   int                `json:"count"`
 	Sources []inventory.Source `json:"sources"`
+	dryRun  bool
 }
 
 func (d sourceAddData) Text() string {
 	var b strings.Builder
+	if d.dryRun {
+		for _, s := range d.Sources {
+			fmt.Fprintf(&b, "would add %s: %s\n", out.SafeText(s.Name), out.SafeText(s.Path))
+		}
+		return strings.TrimSuffix(b.String(), "\n")
+	}
 	for _, s := range d.Sources {
 		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
 	}
@@ -250,6 +267,28 @@ func sourceRemove(c call) int {
 	s, err := findSource(c)
 	if err != nil {
 		return c.fail(err)
+	}
+	if id, err := sourceRunning(c.ctx, s); err != nil {
+		return c.fail(storeErr(err))
+	} else if id != "" {
+		return c.fail(errc(codeSourceBusy, "run %s of %q is still going", id, s.Name).
+			WithHint("wait for it, or stop it: `trady status` shows it"))
+	}
+	if c.on("--dry-run") {
+		out.P.DryRun()
+		moments, err := inventory.ListMoments(c.ctx, s.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		clips, err := inventory.ListClips(c.ctx, s.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		_, terr := inventory.GetTranscript(c.ctx, s.ID)
+		out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
+			note: fmt.Sprintf("would remove %s from trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
+				out.SafeText(s.Name), terr == nil, len(moments), len(clips))})
+		return 0
 	}
 	if err := inventory.RemoveSource(c.ctx, s.ID); err != nil {
 		return c.fail(sourceErr(s.Name, err))

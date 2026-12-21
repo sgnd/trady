@@ -31,7 +31,12 @@ changes go into one release; not every merge gets a tag.
 
 - Error codes follow komando's `<SUBJECT>_<OUTCOME>` rule, and the exit codes are komando's: 0, 1, 2, 3, 6, 7 and 8. A missing ffmpeg, ffprobe or whisper-cli is `ENGINE_MISSING` and a missing model `MODEL_MISSING`, both exit 3 (was `TOOL_MISSING`, exit 6, the code komando keeps for a safety stop). `NOT_FOUND` is `SOURCE_NOT_FOUND`, `CONFLICT` is `SOURCE_EXISTS`, `NO_TRANSCRIPT` is `TRANSCRIPT_NOT_FOUND`, and the store's `KEY` and `LOCKED` are `STORE_KEY_FAILED` and `STORE_LOCKED`, exit 1 (were exit 6).
 - `trady schema` prints every command with its type, verb, class, tier, what an AI agent may do, its flags and examples, plus the global flags, the exit codes, the error codes and the store version.
-- `store.db` keeps a format version. A store without one is version 1; this release writes version 2, where moments, clips and runs hang on their recording. Opening a version 1 store upgrades it in one write and keeps the old file as `store.db.v1.bak`. A store from a newer trady is refused with `STORE_NEWER`.
+- `store.db` keeps a format version. A store without one is version 1; this release writes version 3, where moments, clips and runs hang on their recording and each run has a run ID. Opening an older store upgrades it in one write and keeps the old file as `store.db.v1.bak` (or `.v2.bak`). A store from a newer trady is refused with `STORE_NEWER`. Keep `store.db.v1.bak` if you may go back to v0.0.1 or need the secrets v0.0.1 stored in it; delete it otherwise.
+- `transcript create` and `clip create` run in a worker process that keeps going after the command ends. The command waits `--wait` (1 minute; `0` returns at once); a run still going exits 7 with `RUN_WAIT_TIMEOUT`, the run ID first in the result and `next_from`. `--attach ID [--offset N]` reads on and returns the run's own exit code, `--attach ID --stop` stops it with its ffmpeg or whisper-cli, and `--attach ID --remove` removes an ended run. One heavy run works at a time; the next waits. Logs are in `~/.trady/runs/<ID>/` (0700, files 0600), removed once read to the end or after 7 days, never while the run goes. `status` lists the runs (it showed the clip runs before). On Windows the long run is experimental, and `schema` says so. `transcript create` returns a summary; `transcript read` prints the text.
+- `clip create` without ffmpeg starts nothing and fails with `ENGINE_MISSING`; before, it kept the moments and marked each clip `skipped`. It never writes over a file: with `--overwrite` it replaces only clips trady made, and any other file stops it with `FILE_EXISTS` (exit 8) before a clip is cut.
+- `doctor` sums up `engine list` and `model list`. The model hint is a download to the current folder and `trady model install base --from ggml-base.bin`, which checks the file. On a Mac the libass hint is Homebrew's `ffmpeg-full`, with its folder first on `PATH`.
+- One trady process reads or writes the store at a time; another waits up to 30 seconds, then stops with `STORE_BUSY` (exit 8).
+- The macOS keychain gets 20 seconds: a home folder with no keychain made `source add` hang; now it stops with `STORE_KEY_FAILED` and says what to do.
 - `-o text` prints words for every command; `source add`, `source remove` and `moment set` printed JSON before. `-o` with any value but `json`, `text` or `auto` is a usage error.
 - `agent skill install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
 - Release headings are `## vX.Y.Z` and the release title is the tag.
@@ -39,6 +44,9 @@ changes go into one release; not every merge gets a tag.
 
 ### Added
 
+- `engine list`, `engine test` and `engine install` for ffmpeg and whisper-cli, and `model list`, `model test` and `model install` for the whisper model. trady downloads nothing: `install` prints the source, size, licence and the exact command for this system, for a person to run. `model install base --from FILE` checks a downloaded file's size and SHA-256 and copies it into `~/.trady/models`; a wrong file is refused with `MODEL_CHECKSUM_MISMATCH` and nothing is copied.
+- `style list` and `style show` with the built-in caption style `highlight` (the look word captions had), and `clip create --style NAME`, `--captions burn|file|off` and `--overwrite`.
+- `--dry-run` on every command that changes something: it says what would change, sets `meta.dry_run`, and changes nothing.
 - `source show`, `transcript remove`, `moment create` (score without cutting), and `moment remove NAME ITEM` to drop one moment before `clip create`. `clip create` cuts the moments a recording has and scores new ones only when it has none.
 - `--limit N` on `list`, `source list`, `moment list`, `clip list` and `status`; a cut list sets `meta.truncated`.
 - Word-by-word captions. `transcript create` asks whisper.cpp for word times (`-ml 1 -sow`) and keeps them with the transcript. `clip create` burns them in with ffmpeg and libass as an ASS file: up to four words a line, each word fills with colour while it is spoken, sized for the video (portrait or landscape). A transcript made before this release has line times only: its clips keep the old one-line captions, and `transcript create` again gives word by word.
@@ -54,7 +62,10 @@ changes go into one release; not every merge gets a tag.
 
 ### Fixed
 
-- `clip create` without ffmpeg no longer exits 0 with no clip. It keeps the moments, marks each clip `skipped`, records the run as `failed`, and fails with `ENGINE_MISSING` (exit 3).
+- `clip create` without ffmpeg no longer exits 0 with no clip: it fails with `ENGINE_MISSING` (exit 3).
+- The `.srt` beside a clip is written only once the cut worked, and a later run that burns the captions in removes the `.srt` an earlier run left.
+- A recording name that ends in a backslash quotes right in a hint.
+- An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.
 
 ## v0.0.1 - 2026-11-18
 

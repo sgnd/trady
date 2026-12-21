@@ -318,14 +318,23 @@ func TestPickedMomentsReplaceScoring(t *testing.T) {
 	}
 }
 
-func TestCaptionNoteSaysWhichStyle(t *testing.T) {
+func TestCaptionsNoteSaysHow(t *testing.T) {
 	words := []inventory.Segment{{Text: "hi", Words: []inventory.Word{{Text: "hi", EndSec: 1}}}}
 	lines := []inventory.Segment{{Text: "hi"}}
-	if got := captionNote("from the saved transcript", words); got != "burned in word by word, from the saved transcript (1 segments)" {
-		t.Errorf("words: %q", got)
+	cases := []struct {
+		mode string
+		segs []inventory.Segment
+		want string
+	}{
+		{captionsBurn, words, "burned in word by word, from the saved transcript (1 segments)"},
+		{captionsBurn, lines, "burned in one line per segment, from the saved transcript (1 segments); run `trady transcript create` again for word by word"},
+		{captionsFile, words, "saved as an .srt beside each clip, from the saved transcript (1 segments)"},
+		{captionsOff, words, "off: --captions off"},
+		{captionsBurn, nil, "off: from the saved transcript"},
 	}
-	got := captionNote("from the saved transcript", lines)
-	if want := "burned in one line per segment, from the saved transcript (1 segments); run `trady transcript create` again for word by word"; got != want {
-		t.Errorf("lines: %q", got)
+	for _, c := range cases {
+		if got := captionsNote(c.mode, "from the saved transcript", c.segs); got != c.want {
+			t.Errorf("%s: %q, want %q", c.mode, got, c.want)
+		}
 	}
 }

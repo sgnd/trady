@@ -153,3 +153,19 @@ func TestSchemaOfSomeCommands(t *testing.T) {
 		t.Errorf("schema of a removed command: exit %d, want 2", code)
 	}
 }
+
+// The long run is marked experimental on Windows, in schema and in --help,
+// until a person has run it there.
+func TestSchemaMarksWindowsRunsExperimental(t *testing.T) {
+	for _, path := range [][]string{{"clip", "create"}, {"transcript", "create"}} {
+		_, env := trady(t, append([]string{"schema"}, path...)...)
+		cmds, _ := dataOf(env)["commands"].([]any)
+		if e, _ := cmds[0].(map[string]any)["experimental"].(string); !strings.Contains(e, "Windows") {
+			t.Errorf("schema %v: experimental %q", path, e)
+		}
+		_, stdout, _ := tradyText(t, append(path, "--help")...)
+		if !strings.Contains(stdout, "Experimental: on Windows") {
+			t.Errorf("%v --help:\n%s", path, stdout)
+		}
+	}
+}

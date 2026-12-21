@@ -220,3 +220,31 @@ func TestInstalledSkillIgnoresCurrentFolder(t *testing.T) {
 		t.Fatalf("unexpected skill: %.80q", b)
 	}
 }
+
+// An agent's --project install checks that the folder is not the home
+// folder. When the home folder cannot be found (HOME unset) or is not
+// there, that check cannot be made, so the agent gets NEEDS_PERSON and
+// nothing is written. A person may still install.
+func TestAgentProjectInstallNeedsAKnownHome(t *testing.T) {
+	for name, home := range map[string]string{"unset": "", "missing": filepath.Join(t.TempDir(), "gone")} {
+		t.Run(name, func(t *testing.T) {
+			proj := t.TempDir()
+			t.Chdir(proj)
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			code, env := runInstall(t, true, "--project")
+			if e, _ := env["error"].(map[string]any); code != out.ExitPolicy || e["code"] != "NEEDS_PERSON" {
+				t.Fatalf("agent --project with the home folder %s: exit %d, %v", name, code, env)
+			}
+			if entries, _ := os.ReadDir(proj); len(entries) != 0 {
+				t.Errorf("wrote %d entries into the project", len(entries))
+			}
+		})
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	if code, env := runInstall(t, false, "--project"); code != 0 || installActions(env) != "created,created" {
+		t.Errorf("person's --project with no home folder: exit %d, %s", code, installActions(env))
+	}
+}

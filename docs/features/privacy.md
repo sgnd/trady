@@ -7,7 +7,7 @@ stay on your machine.
 
 | Program | What it does | Network |
 |---|---|---|
-| `trady` | Keeps records in the sealed store under `~/.trady` | None: the binary has no network code |
+| `trady` | Keeps records in the sealed store under `~/.trady`; runs itself again as the worker of a long run | None: the binary has no network code |
 | `ffprobe`, `ffmpeg` | Read and cut local media files | trady gives them local paths only |
 | `whisper-cli` | Turns local audio into text with a local model file | None |
 | `/usr/bin/security` (macOS) | Keeps the store key in the keychain | None |
@@ -26,6 +26,8 @@ paid cloud sync, must be opt-in and must change that test on purpose.
 
 ## What trady does not do
 
-- It does not download tools or models. You install them
-  (see [captions.md](captions.md)).
+- It does not download tools or models. `trady engine install` and
+  `trady model install` print the command; you run it. `trady model
+  install NAME --from FILE` checks a file you downloaded against its
+  SHA-256 and copies it on this machine (see [captions.md](captions.md)).
 - It does not send usage data.

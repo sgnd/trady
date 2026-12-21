@@ -175,6 +175,9 @@ func (h commandHelp) Text() string {
 	if len(h.Engines) > 0 {
 		b.WriteString(" Needs " + strings.Join(h.Engines, " and ") + ".")
 	}
+	if h.Experimental != "" {
+		b.WriteString("\nExperimental: " + h.Experimental + ".")
+	}
 	return b.String()
 }
 

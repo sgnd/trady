@@ -3,13 +3,16 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 const securityTool = "/usr/bin/security"
@@ -19,18 +22,37 @@ func keychainService() string {
 	return "trady vault " + hex.EncodeToString(h[:6])
 }
 
-// runSecurity runs the security tool with stdin; tests replace it.
-var runSecurity = func(stdin string, args ...string) ([]byte, error) {
-	cmd := exec.Command(securityTool, args...)
+// keychainWait is how long trady waits for the keychain. With no keychain
+// for the home folder, or a locked one, security waits for a window on the
+// screen; trady does not wait with it.
+var keychainWait = 20 * time.Second
+
+// runSecurity runs the security tool with stdin until ctx ends; tests
+// replace it.
+var runSecurity = func(ctx context.Context, stdin string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, securityTool, args...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	cmd.Stderr = io.Discard
+	cmd.WaitDelay = time.Second
 	return cmd.Output()
 }
 
+// security runs the security tool for at most keychainWait. No answer in
+// that time is an error that says what to do.
+func security(stdin string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), keychainWait)
+	defer cancel()
+	out, err := runSecurity(ctx, stdin, args...)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, fmt.Errorf("%w: the macOS keychain gave no answer in %s; unlock the login keychain, or set TRADY_VAULT_PASS or TRADY_KEYCHAIN=off before the first store", ErrKey, keychainWait)
+	}
+	return out, err
+}
+
 func keychainGet() ([]byte, error) {
-	out, err := runSecurity("", "find-generic-password", "-s", keychainService(), "-a", "trady", "-w")
+	out, err := security("", "find-generic-password", "-s", keychainService(), "-a", "trady", "-w")
 	if err != nil {
 		return nil, err
 	}
@@ -42,16 +64,22 @@ func keychainGet() ([]byte, error) {
 	return b, nil
 }
 
-func keychainNewKey() ([]byte, bool) {
-	key := make([]byte, keyLen)
+// keychainNewKey keeps a new key in the keychain. ok false means there is
+// no keychain to use, and the caller keeps the key in a file; an error
+// means the keychain did not answer, and the caller stops.
+func keychainNewKey() (key []byte, ok bool, err error) {
+	key = make([]byte, keyLen)
 	if _, err := rand.Read(key); err != nil {
-		return nil, false
+		return nil, false, err
 	}
 	// `security -i` reads the command from stdin, so the key stays out of
 	// the process list.
 	line := fmt.Sprintf("add-generic-password -U -a trady -s %q -w %s\n", keychainService(), hex.EncodeToString(key))
-	if _, err := runSecurity(line, "-i"); err != nil {
-		return nil, false
+	if _, err := security(line, "-i"); err != nil {
+		if errors.Is(err, ErrKey) {
+			return nil, false, err
+		}
+		return nil, false, nil
 	}
-	return key, true
+	return key, true, nil
 }

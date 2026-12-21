@@ -12,42 +12,23 @@ import (
 	"github.com/sgnd/trady/internal/out"
 )
 
-// A run that makes no clip must not say done. With no ffmpeg on PATH the
-// moments are kept and every clip is recorded as skipped, but the command
-// fails with ENGINE_MISSING, exit 3 (komando's exit for a missing program,
-// not its safety exit 6). PATH points at an empty folder, so the result does
+// Without ffmpeg no clip can be cut, so clip create fails before it starts
+// a run: ENGINE_MISSING, exit 3 (komando's exit for a missing program, not
+// its safety exit 6), with the command that shows how to install it.
+// Nothing is recorded. PATH points at an empty folder, so the result does
 // not depend on what the machine running the test has installed.
 func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 	ctx, p := withRecording(t, 600)
 	t.Setenv("PATH", t.TempDir())
-	outDir := filepath.Join(t.TempDir(), "out")
-
-	code, env := trady(t, "clip", "create", "ep1", "--to", outDir)
-	e, _ := env["error"].(map[string]any)
-	if code != out.ExitNotFound || e["code"] != codeEngineMissing || !strings.Contains(e["hint"].(string), "trady clip create ep1") {
-		t.Fatalf("exit %d, error %v: want exit %d ENGINE_MISSING", code, e, out.ExitNotFound)
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
+	c, _, hint := errorOf(env)
+	if code != out.ExitNotFound || c != codeEngineMissing || !strings.Contains(hint, "trady engine install ffmpeg") || !strings.Contains(hint, "trady clip create ep1") {
+		t.Fatalf("exit %d, %v: want exit %d ENGINE_MISSING", code, env, out.ExitNotFound)
 	}
-
 	moments, _ := inventory.ListMoments(ctx, p.ID)
-	if len(moments) == 0 {
-		t.Error("the moments are kept, want at least one")
-	}
-	clips, _ := inventory.ListClips(ctx, p.ID)
-	if len(clips) != len(moments) {
-		t.Fatalf("%d clips for %d moments", len(clips), len(moments))
-	}
-	for _, c := range clips {
-		if c.Status != "skipped" || c.Path != "" {
-			t.Errorf("clip %+v: want skipped with no file", c)
-		}
-	}
-	if _, err := os.Stat(outDir); err == nil {
-		t.Errorf("%s exists, but no clip was cut", outDir)
-	}
-
-	jobs, _ := inventory.ListJobs(ctx)
-	if len(jobs) != 1 || jobs[0].Status != "failed" || jobs[0].SourceID != p.ID {
-		t.Errorf("jobs %+v: want one failed run of ep1", jobs)
+	runs, _ := inventory.ListRuns(ctx)
+	if len(moments) != 0 || len(runs) != 0 {
+		t.Errorf("moments %v, runs %v: want none", moments, runs)
 	}
 }
 
@@ -61,10 +42,11 @@ func fakeFFmpegWithLibass(t *testing.T) {
 	}
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = -version ]; then echo 'ffmpeg version fake'; exit 0; fi\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
 		"eval last=\\${$#}; : > \"$last\"\n"
-	for name, body := range map[string]string{"ffmpeg": script, "ffprobe": "#!/bin/sh\n"} {
+	for name, body := range map[string]string{"ffmpeg": script, "ffprobe": "#!/bin/sh\necho 'ffprobe version fake'\n"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -114,29 +96,133 @@ func TestClipCreateSilentMomentGetsNoLibassNote(t *testing.T) {
 	}
 }
 
-func TestNoLibassNote(t *testing.T) {
+func TestSRTNote(t *testing.T) {
 	const srt = "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
 	cases := []struct {
-		name   string
-		caps   media.Captions
-		burned bool
-		want   string
+		name string
+		caps media.Captions
+		res  media.CutResult
+		want string
 	}{
-		{"no caption text", media.Captions{}, false, ""},
-		{"burned in", media.Captions{ASS: "[Script Info]\n", SRT: srt}, true, ""},
-		{"text, not burned", media.Captions{ASS: "[Script Info]\n", SRT: srt}, false,
+		{"no caption text", media.Captions{Burn: true}, media.CutResult{}, ""},
+		{"burned in", media.Captions{ASS: "[Script Info]\n", SRT: srt, Burn: true}, media.CutResult{Burned: true}, ""},
+		{"text, not burned", media.Captions{ASS: "[Script Info]\n", SRT: srt, Burn: true}, media.CutResult{SRT: "/out/a.srt"},
 			"captions not burned in (this ffmpeg has no libass); saved as /out/a.srt"},
-		{"line captions, not burned", media.Captions{SRT: srt}, false,
-			"captions not burned in (this ffmpeg has no libass); saved as /out/a.srt"},
-		{"no .srt was written", media.Captions{ASS: "[Script Info]\n"}, false,
+		{"no .srt was written", media.Captions{ASS: "[Script Info]\n", Burn: true}, media.CutResult{},
 			"captions not burned in (this ffmpeg has no libass)"},
+		{"saved as asked", media.Captions{SRT: srt}, media.CutResult{SRT: "/out/a.srt"}, "captions saved; saved as /out/a.srt"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := noLibassNote(c.caps, c.burned, "/out/a.mp4"); got != c.want {
+			if got := srtNote(c.caps, c.res); got != c.want {
 				t.Errorf("note %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// clip create never writes over a file trady did not make, also with
+// --overwrite, and over one it made only with --overwrite. A refused run
+// cuts nothing.
+func TestClipCreateOverwrite(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	to := filepath.Join(t.TempDir(), "out")
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	clip := filepath.Join(to, shortID(ms[0].ID)+".mp4")
+
+	writeFile(t, clip, "a person's own file")
+	for _, args := range [][]string{{"clip", "create", "ep1", "--to", to}, {"clip", "create", "ep1", "--to", to, "--overwrite"}} {
+		code, env := trady(t, args...)
+		if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeFileExists || !strings.Contains(hint, "never replaces it") {
+			t.Fatalf("%v over a file trady did not make: exit %d, %v", args, code, env)
+		}
+	}
+	if b, _ := os.ReadFile(clip); string(b) != "a person's own file" {
+		t.Fatal("the person's file was written over")
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("a refused clip create started a run: %v", runs)
+	}
+
+	if err := os.Remove(clip); err != nil {
+		t.Fatal(err)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 {
+		t.Fatalf("first run: exit %d, %v", code, env)
+	}
+	code, env := trady(t, "clip", "create", "ep1", "--to", to)
+	if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeFileExists || !strings.Contains(hint, "--overwrite") {
+		t.Fatalf("again without --overwrite: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite"); code != 0 {
+		t.Fatalf("again with --overwrite: exit %d, %v", code, env)
+	}
+}
+
+// The .srt beside a clip comes only with a clip, and a later run that burns
+// the captions in removes the .srt an earlier run left there.
+func TestBurnedRunRemovesTheOldSRT(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend", Words: []inventory.Word{
+		{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}}}
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 5, 40)
+	to := filepath.Join(t.TempDir(), "out")
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--captions", "file")
+	if code != 0 || !strings.HasPrefix(resultOf(env)["captions"].(string), "saved as an .srt") {
+		t.Fatalf("--captions file: exit %d, %v", code, env)
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	srt := media.SRTPath(clips[0].Path)
+	if _, err := os.Stat(srt); err != nil {
+		t.Fatalf("no .srt beside the clip: %v", err)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite"); code != 0 {
+		t.Fatalf("burned run: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(srt); !os.IsNotExist(err) {
+		t.Errorf("the .srt of the earlier run is still beside the burned clip: %v", err)
+	}
+	code, env = trady(t, "clip", "create", "ep1", "--to", to, "--overwrite", "--captions", "off")
+	if code != 0 || resultOf(env)["captions"] != "off: --captions off" {
+		t.Errorf("--captions off: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(srt); !os.IsNotExist(err) {
+		t.Errorf("--captions off wrote an .srt: %v", err)
+	}
+}
+
+// --style takes a built-in style, --captions burn, file or off; anything
+// else stops before a run starts. A dry run says which files it would write
+// and starts nothing.
+func TestClipCreateChecksAndDryRun(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	code, env := trady(t, "clip", "create", "ep1", "--style", "neon")
+	if c, _, hint := errorOf(env); code != out.ExitNotFound || c != codeStyleNotFound || !strings.Contains(hint, "trady style list") {
+		t.Errorf("--style neon: exit %d, %v", code, env)
+	}
+	if code, _ := trady(t, "clip", "create", "ep1", "--captions", "loud"); code != out.ExitUsage {
+		t.Errorf("--captions loud: exit %d", code)
+	}
+	to := filepath.Join(t.TempDir(), "out")
+	code, env = trady(t, "clip", "create", "ep1", "--to", to, "--style", "highlight", "--captions", "file", "--dry-run")
+	files, _ := dataOf(env)["files"].([]any)
+	meta, _ := env["meta"].(map[string]any)
+	if code != 0 || meta["dry_run"] != true || len(files) != 2 || !strings.HasSuffix(files[1].(string), ".srt") {
+		t.Fatalf("--dry-run: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(to); !os.IsNotExist(err) {
+		t.Errorf("--dry-run wrote %s", to)
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("--dry-run started a run: %v", runs)
 	}
 }
 
@@ -168,13 +254,13 @@ func TestClipCreatePartial(t *testing.T) {
 	if got["rendered"] != 2 || got["failed"] != 1 || len(clips) != 3 {
 		t.Errorf("clip statuses %v, want 2 rendered and 1 failed", got)
 	}
-	jobs, _ := inventory.ListJobs(ctx)
-	if len(jobs) != 1 || jobs[0].Status != "partial" {
-		t.Errorf("jobs %+v: want one partial run", jobs)
+	runs, _ := inventory.ListRuns(ctx)
+	if len(runs) != 1 || runs[0].Status != "partial" {
+		t.Errorf("runs %+v: want one partial run", runs)
 	}
 	code, env = trady(t, "status")
-	runs, _ := dataOf(env)["runs"].([]any)
-	if code != 0 || len(runs) != 1 || runs[0].(map[string]any)["source"] != "ep1" || runs[0].(map[string]any)["status"] != "partial" {
+	rows, _ := dataOf(env)["runs"].([]any)
+	if code != 0 || len(rows) != 1 || rows[0].(map[string]any)["source"] != "ep1" || rows[0].(map[string]any)["status"] != "partial" {
 		t.Errorf("status: exit %d, %v", code, env)
 	}
 }
@@ -195,7 +281,7 @@ func TestClipCreateKeepsSavedMoments(t *testing.T) {
 	if code, _ := trady(t, "moment", "remove", "ep1", ms[0].ID); code != 0 {
 		t.Fatal("moment remove")
 	}
-	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 || dataOf(env)["moment_count"] != float64(len(ms)-1) {
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--overwrite"); code != 0 || resultOf(env)["moment_count"] != float64(len(ms)-1) {
 		t.Fatalf("second run: exit %d %v", code, env)
 	}
 	if cs, _ := inventory.ListClips(ctx, src.ID); len(cs) != len(ms)-1 {

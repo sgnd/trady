@@ -34,8 +34,8 @@ there stops with `FILE_NOT_FOUND`, and nothing is added.
 | `source` | Path of a local media file, plus duration and size when ffprobe is installed |
 | `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
-| `clip` | The rendered file of one moment, or why it was skipped |
-| run | One `clip create`: what it cut and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
+| `clip` | The rendered file of one moment, or why its cut failed |
+| `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
 source and every record on it; files on disk are never removed.
@@ -61,9 +61,56 @@ more than 3 moments at once stops with `CONFIRM_REQUIRED` (exit 6); it adds
 `clip create` cuts the moments the recording has, and scores new ones
 only when it has none, or when it made the transcript in the same run.
 After `trady transcript create`, run `trady moment create NAME` to score
-the new transcript. Each run replaces the clips of the last one. Clips are
-cut with ffmpeg. `clip create` exits 0 only when every clip exists.
-Without ffmpeg it keeps the moments, marks each clip `skipped` and fails
-with `ENGINE_MISSING` (exit 3); install ffmpeg and run it again. If ffmpeg
+the new transcript. Each run replaces the clip records of the last one.
+Clips are cut with ffmpeg. `clip create` exits 0 only when every clip
+exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
+(exit 3); `trady engine install ffmpeg` shows how to install it. If ffmpeg
 is there but a cut fails, it fails with `RENDER_FAILED` (exit 1). With
-whisper.cpp and a model, captions are burned in.
+whisper.cpp and a model, captions are burned in; `--style` and
+`--captions` change how ([captions.md](captions.md)).
+
+A clip never goes over a file that is there. With `--overwrite`, `clip
+create` replaces a clip (and the `.srt` beside it) that a clip record says
+trady made; any other file stops the run with `FILE_EXISTS` (exit 8)
+before a clip is cut. `clip create --dry-run` lists the files it would
+write.
+
+## Long runs
+
+Transcribing and cutting take minutes, longer than an AI agent's tool call
+waits. So `transcript create` and `clip create` start a run: a worker
+process, trady itself, that keeps going when the command ends.
+
+```bash
+trady clip create ep1 --wait 0          # start it and return at once
+trady status                            # every run, going or ended
+trady clip create ep1 --attach ID       # read its log on and wait for its end
+trady clip create ep1 --attach ID --stop     # stop it, and ffmpeg with it
+trady clip create ep1 --attach ID --remove   # remove an ended run's log and record
+```
+
+- The command follows the run's log for `--wait` (1 minute when not
+  given). A run that ends in time gives its result and its exit code. A
+  run still going ends the command with exit 7, `RUN_WAIT_TIMEOUT`: the
+  result holds the run ID first, the log so far and `next_from`, and the
+  hint names `--attach ID --offset N`, which reads on from there.
+- A run ID is 52 letters (256 random bits). The run's log is in
+  `~/.trady/runs/<ID>/` (folder 0700, file 0600). A log read to its end
+  goes; a run that ended more than 7 days ago goes when the next run
+  starts; a running run never goes. `status` keeps the record of an ended
+  run until then.
+- One transcription or cut works at a time. The next run waits, and
+  `status` shows it `queued`.
+- `--stop` takes the worker's process ID from the run's record in the
+  store, never from the log folder, and only while the worker holds its
+  run, so another process never gets the signal. On macOS and Linux it
+  asks the worker and its ffmpeg or whisper-cli to end, then ends them
+  after 10 seconds.
+- A run whose worker ended without saying how shows as `lost`; `--attach`
+  then answers `RUN_PROCESS_MISSING`.
+- A recording whose run is going cannot be removed (`SOURCE_BUSY`).
+
+On Windows the long run is experimental: the worker starts detached from
+the console, and a job object ends ffmpeg and whisper-cli with a stopped
+worker. CI runs it there; no person has yet. `trady schema` marks both
+commands so.

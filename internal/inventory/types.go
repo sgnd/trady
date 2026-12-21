@@ -1,13 +1,15 @@
 // Package inventory stores the sealed media records: sources, and the
-// transcripts, moments, clips and jobs that hang on a source.
+// transcripts, moments, clips and runs that hang on a source.
 package inventory
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/sgnd/trady/internal/lockfile"
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
 )
@@ -16,7 +18,7 @@ const (
 	TypeSource = "source"
 	TypeMoment = "moment"
 	TypeClip   = "clip"
-	TypeJob    = "job"
+	TypeRun    = "run"
 
 	TypeTranscript = "transcript"
 )
@@ -49,7 +51,7 @@ type Clip struct {
 	SourceID string `json:"source_id"`
 	MomentID string `json:"moment_id"`
 	Path     string `json:"path,omitempty"`
-	Status   string `json:"status"` // pending|rendered|failed|skipped
+	Status   string `json:"status"` // pending|rendered|failed
 	Note     string `json:"note,omitempty"`
 }
 
@@ -77,17 +79,48 @@ type Transcript struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type Job struct {
-	ID         string     `json:"id"`
-	Kind       string     `json:"kind"`
-	SourceID   string     `json:"source_id,omitempty"`
-	Status     string     `json:"status"` // running|done|partial|failed
+// Run is one long piece of work that a worker process does: making a
+// transcript or cutting clips. Its ID is the run ID (package run).
+type Run struct {
+	ID       string            `json:"id"`
+	Kind     string            `json:"kind"` // the command: "clip create" or "transcript create"
+	SourceID string            `json:"source_id,omitempty"`
+	Flags    map[string]string `json:"flags,omitempty"` // the command's flags, for the worker
+	// Status is starting (recorded, the worker not yet up), queued (waiting
+	// for another heavy run), running, then done, partial, failed or stopped.
+	Status     string     `json:"status"`
 	Message    string     `json:"message,omitempty"`
+	PID        int        `json:"pid,omitempty"` // the worker's process ID, written by the worker
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	ExitCode   *int       `json:"exit_code,omitempty"`
+	// Result is the command's data when the run ended well; Error its error
+	// envelope (code, message, hint) when it did not.
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  json.RawMessage `json:"error,omitempty"`
 }
 
+// lockWait is how long a command waits for another trady process to let
+// the store go.
+var lockWait = 30 * time.Second
+
+// withDB opens the store, brings it to this version, and runs fn, while it
+// holds the store's lock. fn never calls withDB again: the lock is not
+// taken twice.
 func withDB(ctx context.Context, create bool, fn func(*sealdb.DB) error) error {
+	if err := store.EnsureHome(); err != nil {
+		return err
+	}
+	lctx, cancel := context.WithTimeout(ctx, lockWait)
+	defer cancel()
+	unlock, err := lockfile.Lock(lctx, store.Path(store.LockFile))
+	if errors.Is(err, lockfile.ErrBusy) {
+		return fmt.Errorf("%w: waited %s", store.ErrBusy, lockWait)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	db, _, err := store.Open(ctx, create)
 	if err != nil {
 		return err
@@ -142,7 +175,9 @@ func listJSON[T any](ctx context.Context, typ string, decode func([]byte) (T, er
 	return out, err
 }
 
-func getByID[T any](ctx context.Context, id string, decode func([]byte) (T, error)) (T, error) {
+// getByID reads the record id of type typ; a record of another type is
+// not found.
+func getByID[T any](ctx context.Context, typ, id string, decode func([]byte) (T, error)) (T, error) {
 	var zero T
 	var found T
 	err := withDB(ctx, false, func(db *sealdb.DB) error {
@@ -151,7 +186,7 @@ func getByID[T any](ctx context.Context, id string, decode func([]byte) (T, erro
 			if err != nil {
 				return err
 			}
-			if r.Deleted {
+			if r.Deleted || r.Type != typ {
 				return sealdb.ErrNotFound
 			}
 			v, err := decode(r.Data)

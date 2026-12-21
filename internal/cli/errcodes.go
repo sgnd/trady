@@ -24,24 +24,37 @@ type errorCode struct {
 }
 
 const (
-	codeUsage                = "USAGE"
-	codeNeedsPerson          = "NEEDS_PERSON"
-	codeConfirmRequired      = "CONFIRM_REQUIRED"
-	codeError                = "ERROR"
-	codeSourceNotFound       = "SOURCE_NOT_FOUND"
-	codeSourceExists         = "SOURCE_EXISTS"
-	codeFileNotFound         = "FILE_NOT_FOUND"
-	codeTranscriptNotFound   = "TRANSCRIPT_NOT_FOUND"
-	codeMomentNotFound       = "MOMENT_NOT_FOUND"
-	codeEngineMissing        = "ENGINE_MISSING"
-	codeModelMissing         = "MODEL_MISSING"
-	codeRenderFailed         = "RENDER_FAILED"
-	codeStoreLocked          = "STORE_LOCKED"
-	codeStoreKeyFailed       = "STORE_KEY_FAILED"
-	codeStoreNewer           = "STORE_NEWER"
-	codeStoreMigrationFailed = "STORE_MIGRATION_FAILED"
-	codeNoFolder             = "NO_FOLDER"
-	codeWriteFailed          = "WRITE_FAILED"
+	codeUsage                 = "USAGE"
+	codeNeedsPerson           = "NEEDS_PERSON"
+	codeConfirmRequired       = "CONFIRM_REQUIRED"
+	codeError                 = "ERROR"
+	codeSourceNotFound        = "SOURCE_NOT_FOUND"
+	codeSourceExists          = "SOURCE_EXISTS"
+	codeFileNotFound          = "FILE_NOT_FOUND"
+	codeTranscriptNotFound    = "TRANSCRIPT_NOT_FOUND"
+	codeMomentNotFound        = "MOMENT_NOT_FOUND"
+	codeEngineMissing         = "ENGINE_MISSING"
+	codeModelMissing          = "MODEL_MISSING"
+	codeRenderFailed          = "RENDER_FAILED"
+	codeStoreLocked           = "STORE_LOCKED"
+	codeStoreKeyFailed        = "STORE_KEY_FAILED"
+	codeStoreNewer            = "STORE_NEWER"
+	codeStoreMigrationFailed  = "STORE_MIGRATION_FAILED"
+	codeStoreBusy             = "STORE_BUSY"
+	codeSourceBusy            = "SOURCE_BUSY"
+	codeRunNotFound           = "RUN_NOT_FOUND"
+	codeRunWaitTimeout        = "RUN_WAIT_TIMEOUT"
+	codeRunBusy               = "RUN_BUSY"
+	codeRunProcessMissing     = "RUN_PROCESS_MISSING"
+	codeRunStartFailed        = "RUN_START_FAILED"
+	codeRunStopFailed         = "RUN_STOP_FAILED"
+	codeRunStopped            = "RUN_STOPPED"
+	codeEngineFailed          = "ENGINE_FAILED"
+	codeModelChecksumMismatch = "MODEL_CHECKSUM_MISMATCH"
+	codeFileExists            = "FILE_EXISTS"
+	codeStyleNotFound         = "STYLE_NOT_FOUND"
+	codeNoFolder              = "NO_FOLDER"
+	codeWriteFailed           = "WRITE_FAILED"
 )
 
 var errorCodes = []errorCode{
@@ -50,16 +63,29 @@ var errorCodes = []errorCode{
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
-	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "see the command that installs it with `trady doctor`"},
-	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "see the command that downloads it with `trady doctor`"},
+	{codeStyleNotFound, out.ExitNotFound, "trady has no caption style with that name", "see the styles with `trady style list`"},
+	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "`trady engine install NAME` shows the command that installs it"},
+	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "`trady model install base` shows how to get it"},
+	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},
+	{codeRunProcessMissing, out.ExitNotFound, "the run is not running: it ended, or its worker ended without a result", "`--attach ID` reads how it ended; run the command again to start a new run"},
+	{codeRunWaitTimeout, out.ExitTimeout, "the run still runs after --wait", "it is still running: `--attach ID --offset N` (next_from) reads on"},
+	{codeFileExists, out.ExitConflict, "a file is where trady would write, and trady may not replace it", "give another place, or add --overwrite to replace a file trady made"},
 	{codeSourceExists, out.ExitConflict, "a recording with that name is in trady's list already", "give it another name: `trady source add NAME PATH`"},
+	{codeSourceBusy, out.ExitConflict, "a run of the recording is still going", "wait for it, or stop it: `trady status` shows it"},
+	{codeRunBusy, out.ExitConflict, "the run is still running, so it cannot be removed", "stop it first with `--attach ID --stop`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
 	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
+	{codeEngineFailed, out.ExitError, "a program trady needs is there but does not answer", "install it again: `trady engine install NAME` shows how"},
+	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model trady knows: its size or SHA-256 differs; nothing was copied", "download it again: `trady model install NAME` shows the command"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
+	{codeRunStartFailed, out.ExitError, "the worker process of the run did not start", "check this computer with `trady doctor`, then run it again"},
+	{codeRunStopFailed, out.ExitError, "the run did not stop", "see it with `trady status`"},
+	{codeRunStopped, out.ExitError, "the run was stopped with --stop before it ended", "run the command again to start a new run"},
 	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
 	{codeStoreMigrationFailed, out.ExitError, "a store an older trady wrote could not be brought to this version; nothing was changed", "check the store with `trady doctor`, then run it again"},
+	{codeStoreBusy, out.ExitConflict, "another trady process held the store for 30 seconds", "see what runs with `trady status`, then run it again"},
 	{codeNoFolder, out.ExitError, "trady cannot find the folder to install into", "set HOME, or run it from the project folder"},
 	{codeWriteFailed, out.ExitError, "a file could not be written", "check that you may write to the folder the message names"},
 	{codeError, out.ExitError, "a failure with no more specific code", out.ErrorHint},
@@ -98,6 +124,8 @@ func storeErr(err error) error {
 		return errc(codeStoreNewer, "%v", err)
 	case errors.Is(err, inventory.ErrUpgrade):
 		return errc(codeStoreMigrationFailed, "%v", err)
+	case errors.Is(err, store.ErrBusy):
+		return errc(codeStoreBusy, "%v", err)
 	}
 	return err
 }

@@ -18,28 +18,40 @@ trady is local-first (sealed `~/.trady`). Not a SaaS API client.
    moments at once stops with `CONFIRM_REQUIRED`: add `--yes` only after the human agrees.
 6. Prefer `-o json` when branching. Read `error.code` and `error.hint`.
 7. A missing ffmpeg, whisper-cli or model (`ENGINE_MISSING`, `MODEL_MISSING`, exit 3) is the human's to install: show them
-   the command `trady doctor` prints. The home-wide `trady agent skill install` is theirs to run (`--project` and `--dry-run` are yours).
+   the command `trady doctor` prints. `engine install` and `model install` are theirs to run (`NEEDS_PERSON`; `--dry-run` is yours).
+   The home-wide `trady agent skill install` is theirs to run (`--project` and `--dry-run` are yours).
+8. `transcript create` and `clip create` start a long run and wait `--wait` (1m). Exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs:
+   come back with the hint's `--attach ID --offset N`; never start it again. `trady status` lists the runs.
+9. Every command that changes something takes `--dry-run`: use it to see what would change before you change it.
 
 ## Commands
 
 - `trady list`: list the recordings in trady's list
-- `trady status`: show the clip runs and how each one ended
+- `trady status`: show the runs that go now and how the last ones ended
 - `trady version`: show the version of trady
 - `trady schema`: show every command, exit code and error code as data
-- `trady doctor`: check the store, ffmpeg, whisper-cli and the model, with the command that installs each missing one
+- `trady doctor`: check the store, the engines and the models, with the command that gets each missing one
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
 - `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
-- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
 - `trady moment create`: score the transcript and save the best moments (picks stay)
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with burned-in captions (`--to DIR`)
+- `trady clip create`: cut the moments into clips with captions (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--overwrite`); a long run
+- `trady style list`: list the caption styles
+- `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
+- `trady engine list`: list the programs trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
+- `trady engine test`: run each program once to see that it works
+- `trady engine install`: show where a program comes from and the command that installs it here; trady installs nothing (person only; an agent may add `--dry-run`)
+- `trady model list`: list the whisper models, found or missing, with the commands that get each
+- `trady model test`: check each whisper model against its SHA-256
+- `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
 - `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (an agent may add `--project` or `--dry-run`)
 
 Run `trady TYPE VERB --help` or `trady schema TYPE VERB` for the flags of each.

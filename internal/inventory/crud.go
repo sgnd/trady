@@ -25,9 +25,9 @@ func decodeClip(b []byte) (Clip, error) {
 	var c Clip
 	return c, json.Unmarshal(b, &c)
 }
-func decodeJob(b []byte) (Job, error) {
-	var j Job
-	return j, json.Unmarshal(b, &j)
+func decodeRun(b []byte) (Run, error) {
+	var r Run
+	return r, json.Unmarshal(b, &r)
 }
 
 // ErrConflict means a source with that name already exists.
@@ -71,7 +71,7 @@ func GetSource(ctx context.Context, idOrName string) (Source, error) {
 }
 
 // RemoveSource takes a recording out of trady's list with every record that
-// hangs on it: its transcript, moments, clips and jobs. Files on disk stay.
+// hangs on it: its transcript, moments, clips and runs. Files on disk stay.
 func RemoveSource(ctx context.Context, idOrName string) error {
 	s, err := GetSource(ctx, idOrName)
 	if err != nil {
@@ -83,13 +83,13 @@ func RemoveSource(ctx context.Context, idOrName string) error {
 	if _, err := ClearOutput(ctx, s.ID); err != nil {
 		return err
 	}
-	jobs, err := ListJobs(ctx)
+	runs, err := ListRuns(ctx)
 	if err != nil {
 		return err
 	}
-	for _, j := range jobs {
-		if j.SourceID == s.ID {
-			if err := deleteID(ctx, j.ID); err != nil {
+	for _, r := range runs {
+		if r.SourceID == s.ID {
+			if err := deleteID(ctx, r.ID); err != nil {
 				return err
 			}
 		}
@@ -216,7 +216,7 @@ func ClearPicks(ctx context.Context, sourceID string) (int, error) {
 
 // RemoveMoment removes one moment and the clips cut from it.
 func RemoveMoment(ctx context.Context, id string) error {
-	m, err := getByID(ctx, id, decodeMoment)
+	m, err := getByID(ctx, TypeMoment, id, decodeMoment)
 	if err != nil {
 		return err
 	}
@@ -296,24 +296,66 @@ func SaveClip(ctx context.Context, c Clip) error {
 	return err
 }
 
-func AddJob(ctx context.Context, j Job) (Job, error) {
-	id, err := sealrow.NewID()
+// AddRun records a new run under the ID its caller made.
+func AddRun(ctx context.Context, r Run) error {
+	if r.StartedAt.IsZero() {
+		r.StartedAt = time.Now().UTC()
+	}
+	b, err := json.Marshal(r)
 	if err != nil {
-		return Job{}, err
+		return err
 	}
-	j.ID = id
-	if j.StartedAt.IsZero() {
-		j.StartedAt = time.Now().UTC()
-	}
-	_, err = putJSON(ctx, TypeJob, id, j)
-	return j, err
+	return withDB(ctx, true, func(db *sealdb.DB) error {
+		return db.Update(ctx, func(tx *sealdb.Tx) error {
+			if _, err := tx.Get(r.ID); err == nil {
+				return fmt.Errorf("run %s: %w", r.ID, ErrConflict)
+			}
+			_, err := tx.Put(TypeRun, r.ID, b)
+			return err
+		})
+	})
 }
 
-func ListJobs(ctx context.Context) ([]Job, error) {
-	return listJSON(ctx, TypeJob, decodeJob)
+func GetRun(ctx context.Context, id string) (Run, error) {
+	return getByID(ctx, TypeRun, id, decodeRun)
 }
 
-func SaveJob(ctx context.Context, j Job) error {
-	_, err := putJSON(ctx, TypeJob, j.ID, j)
-	return err
+func ListRuns(ctx context.Context) ([]Run, error) {
+	return listJSON(ctx, TypeRun, decodeRun)
+}
+
+// UpdateRun reads run id, lets change change it, and writes it, in one
+// step under the store's lock: a worker and a command that change the
+// same run at once both keep their change. An error from change writes
+// nothing.
+func UpdateRun(ctx context.Context, id string, change func(*Run) error) (Run, error) {
+	var r Run
+	err := withDB(ctx, false, func(db *sealdb.DB) error {
+		return db.Update(ctx, func(tx *sealdb.Tx) error {
+			rec, err := tx.Get(id)
+			if err != nil {
+				return err
+			}
+			if rec.Deleted || rec.Type != TypeRun {
+				return sealdb.ErrNotFound
+			}
+			if r, err = decodeRun(rec.Data); err != nil {
+				return err
+			}
+			if err := change(&r); err != nil {
+				return err
+			}
+			b, err := json.Marshal(r)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Put(TypeRun, id, b)
+			return err
+		})
+	})
+	return r, err
+}
+
+func RemoveRun(ctx context.Context, id string) error {
+	return deleteID(ctx, id)
 }

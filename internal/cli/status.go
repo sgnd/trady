@@ -8,10 +8,11 @@ import (
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/run"
 )
 
-// run is one clip run as `trady status` shows it.
-type run struct {
+// runRow is one run as `trady status` shows it.
+type runRow struct {
 	ID         string     `json:"id"`
 	Kind       string     `json:"kind"`
 	Source     string     `json:"source,omitempty"`
@@ -19,11 +20,12 @@ type run struct {
 	Message    string     `json:"message,omitempty"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	ExitCode   *int       `json:"exit_code,omitempty"`
 }
 
 type statusData struct {
-	Count int   `json:"count"`
-	Runs  []run `json:"runs"`
+	Count int      `json:"count"`
+	Runs  []runRow `json:"runs"`
 }
 
 func (d statusData) Text() string {
@@ -31,17 +33,17 @@ func (d statusData) Text() string {
 		return "no runs yet: trady clip create NAME"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-12s %-20s %-8s %-17s %s\n", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
+	fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-16s %s\n", "RUN", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
 	for _, r := range d.Runs {
-		fmt.Fprintf(&b, "%-12s %-20s %-8s %-17s %s\n", r.Kind, out.SafeText(r.Source), r.Status,
+		fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-16s %s\n", r.ID, r.Kind, out.SafeText(r.Source), r.Status,
 			r.StartedAt.Local().Format("2006-01-02 15:04"), out.SafeText(r.Message))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// cmdStatus lists the clip runs by the time each started, oldest first,
-// with the name of the recording each one cut. --limit N keeps the N
-// newest.
+// cmdStatus lists the runs that go now and those that ended in the last 7
+// days, by the time each started, oldest first, with the name of the
+// recording of each. --limit N keeps the N newest. It only looks.
 func cmdStatus(c call) int {
 	if err := c.want(); err != nil {
 		return c.fail(err)
@@ -50,7 +52,7 @@ func cmdStatus(c call) int {
 	if lerr != nil {
 		return c.fail(lerr)
 	}
-	jobs, err := inventory.ListJobs(c.ctx)
+	runs, err := inventory.ListRuns(c.ctx)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
@@ -62,16 +64,20 @@ func cmdStatus(c call) int {
 	for _, s := range sources {
 		name[s.ID] = s.Name
 	}
-	slices.SortStableFunc(jobs, func(a, b inventory.Job) int { return a.StartedAt.Compare(b.StartedAt) })
-	if n > 0 && len(jobs) > n {
+	slices.SortStableFunc(runs, func(a, b inventory.Run) int { return a.StartedAt.Compare(b.StartedAt) })
+	if n > 0 && len(runs) > n {
 		out.P.Truncated(n)
-		jobs = jobs[len(jobs)-n:]
+		runs = runs[len(runs)-n:]
 	}
-	runs := []run{}
-	for _, j := range jobs {
-		runs = append(runs, run{ID: j.ID, Kind: j.Kind, Source: name[j.SourceID], Status: j.Status,
-			Message: j.Message, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt})
+	rows := []runRow{}
+	for _, r := range runs {
+		alive := false
+		if r.FinishedAt == nil {
+			alive, _ = run.Alive(r.ID)
+		}
+		rows = append(rows, runRow{ID: r.ID, Kind: r.Kind, Source: name[r.SourceID], Status: runState(r, alive),
+			Message: r.Message, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, ExitCode: r.ExitCode})
 	}
-	out.P.Print(statusData{Count: len(runs), Runs: runs})
+	out.P.Print(statusData{Count: len(rows), Runs: rows})
 	return 0
 }
