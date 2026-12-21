@@ -174,6 +174,45 @@ func TestModelInstallFrom(t *testing.T) {
 	}
 }
 
+// model install --from a folder says it is a folder and copies nothing; a
+// link to the model file is followed and the file copied.
+func TestModelInstallFromAFolderOrALink(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	asPerson(t)
+	dir := t.TempDir()
+	good, link := filepath.Join(dir, "good.bin"), filepath.Join(dir, "link.bin")
+	writeFile(t, good, string(body))
+	if err := os.Symlink(good, link); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	target := filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin")
+	for _, tc := range []struct {
+		name, from string
+		code       int
+		errCode    string
+		message    string
+	}{
+		{"a folder", dir, out.ExitNotFound, codeFileNotFound, "is a folder"},
+		{"a link to the model file", link, 0, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, env := trady(t, "model", "install", "base", "--from", tc.from)
+			c, msg, _ := errorOf(env)
+			if code != tc.code || c != tc.errCode || !strings.Contains(msg, tc.message) {
+				t.Fatalf("exit %d, %v: want exit %d %s %q", code, env, tc.code, tc.errCode, tc.message)
+			}
+			b, err := os.ReadFile(target)
+			if tc.code != 0 && !os.IsNotExist(err) {
+				t.Errorf("something was copied: %v", err)
+			}
+			if tc.code == 0 && string(b) != string(body) {
+				t.Errorf("the copy: %d bytes, %v", len(b), err)
+			}
+		})
+	}
+}
+
 // model install without --from says where the model comes from, its size,
 // checksum and licence, and the commands that get it; an agent gets
 // NEEDS_PERSON.
