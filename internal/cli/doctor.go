@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -121,6 +122,9 @@ func cmdDoctor(c call) int {
 	}
 	d := doctorData{Home: dir, OK: true, Network: networkNote, Engines: engineRows(ctx), Models: modelRows()}
 	d.Next, d.Warnings = doctorSteps(d.Engines, d.Models)
+	if w := homeWarning(dir); w != "" {
+		d.Warnings = append(d.Warnings, w)
+	}
 
 	path := store.Path(store.DBFile)
 	meta, err := sealdb.Peek(ctx, path)
@@ -161,6 +165,19 @@ func cmdDoctor(c call) int {
 	}
 	out.P.Print(d)
 	return 0
+}
+
+// homeWarning is doctor's warning for a home folder that other users of
+// this computer may open, with what to do about it on this system.
+func homeWarning(dir string) string {
+	if ok, err := home.Private(dir); err == nil && ok {
+		return ""
+	}
+	fix := "run `chmod 700 " + shellQuote(dir) + "`"
+	if runtime.GOOS == "windows" {
+		fix = "in the folder's Properties, Security, leave access for your own account only, or use a TRADY_HOME inside your user folder"
+	}
+	return "other users of this computer may open the home folder " + out.SafeText(dir) + ", and with it the store and its key: " + fix
 }
 
 // oldSecrets counts the secrets that the `secret` commands of v0.0.1 left

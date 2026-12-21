@@ -1,6 +1,10 @@
 # Local store
 
-Data directory: `~/.trady` (override with `TRADY_HOME`), mode 0700.
+Data directory: `~/.trady` (override with `TRADY_HOME`). trady makes it
+open to your own user only: mode 0700, and on Windows an access list with
+your account alone, which what trady makes in it inherits. A folder that
+is there already is left as it is. `trady doctor` warns when other users of
+the computer may open it, and says what to do.
 
 | File | Role |
 |------|------|

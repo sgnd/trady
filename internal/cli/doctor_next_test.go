@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -180,5 +182,26 @@ func TestDoctorReportsOldSecrets(t *testing.T) {
 	_, env = trady(t, "doctor")
 	if warns = fmt.Sprint(dataOf(env)["warnings"]); strings.Contains(warns, "secret") {
 		t.Errorf("a store without secrets: %s", warns)
+	}
+}
+
+// doctor warns when other users of the computer may open the home folder.
+func TestDoctorWarnsOnAHomeOthersMayOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix modes; package home tests the Windows access list")
+	}
+	d := filepath.Join(t.TempDir(), "home")
+	t.Setenv("TRADY_HOME", d)
+	t.Setenv("TRADY_VAULT_PASS", "")
+	_, env := trady(t, "doctor")
+	if warns := fmt.Sprint(dataOf(env)["warnings"]); strings.Contains(warns, "home folder") {
+		t.Errorf("a home trady made: %s", warns)
+	}
+	if err := os.Chmod(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, env = trady(t, "doctor")
+	if warns := fmt.Sprint(dataOf(env)["warnings"]); !strings.Contains(warns, "home folder") || !strings.Contains(warns, "chmod 700") {
+		t.Errorf("a home others may open: %s", warns)
 	}
 }
