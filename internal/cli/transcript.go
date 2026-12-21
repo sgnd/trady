@@ -118,6 +118,9 @@ func transcriptRemove(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if err := sourceBusy(c.ctx, src); err != nil {
+		return c.fail(err)
+	}
 	if c.on("--dry-run") {
 		if _, err := inventory.GetTranscript(c.ctx, src.ID); err != nil {
 			return c.fail(transcriptErr(src, err))

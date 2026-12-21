@@ -73,6 +73,9 @@ func momentCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if err := sourceBusy(c.ctx, src); err != nil {
+		return c.fail(err)
+	}
 	var segs []inventory.Segment
 	if t, err := inventory.GetTranscript(c.ctx, src.ID); err == nil {
 		segs = t.Segments
@@ -263,6 +266,9 @@ func momentRemove(c call) int {
 	}
 	src, err := findSource(c, more...)
 	if err != nil {
+		return c.fail(err)
+	}
+	if err := sourceBusy(c.ctx, src); err != nil {
 		return c.fail(err)
 	}
 	if picked || all {
