@@ -110,6 +110,10 @@ func runWorker(id string) int {
 	defer stop()
 
 	r, err := inventory.UpdateRun(ctx, id, func(r *inventory.Run) error {
+		// only the worker that startRun started does a run, once
+		if r.Status != "starting" {
+			return fmt.Errorf("the run is %s, not starting; this worker does nothing", r.Status)
+		}
 		r.PID, r.Status = os.Getpid(), "queued"
 		return nil
 	})
