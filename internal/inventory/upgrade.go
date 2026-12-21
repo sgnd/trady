@@ -23,7 +23,8 @@ var ErrUpgrade = errors.New("store: upgrade failed")
 // Version 1 kept moments, clips and jobs on a project, and each project on
 // a source. Version 2 keeps them on the source and has no projects: a
 // recording's moments are those of all its projects together. A moment or
-// clip whose project is gone is dropped. Before the upgrade the old file
+// clip whose project or recording is gone is dropped; a job keeps no
+// recording then. Before the upgrade the old file
 // is copied beside the store (store.db.v1.bak), so nothing is lost.
 func upgrade(ctx context.Context, db *sealdb.DB) error {
 	var v string
@@ -58,7 +59,15 @@ func version1To2(tx *sealdb.Tx) error {
 	if err != nil {
 		return err
 	}
-	sourceOf := map[string]string{}
+	sources, err := tx.List(TypeSource)
+	if err != nil {
+		return err
+	}
+	isSource := map[string]bool{}
+	for _, r := range sources {
+		isSource[r.ID] = true
+	}
+	sourceOf := map[string]string{} // only projects whose recording is still there
 	for _, r := range projects {
 		var p struct {
 			SourceID string `json:"source_id"`
@@ -66,7 +75,9 @@ func version1To2(tx *sealdb.Tx) error {
 		if err := json.Unmarshal(r.Data, &p); err != nil {
 			return fmt.Errorf("project %s: %w", r.ID, err)
 		}
-		sourceOf[r.ID] = p.SourceID
+		if isSource[p.SourceID] {
+			sourceOf[r.ID] = p.SourceID
+		}
 	}
 	for _, typ := range []string{TypeMoment, TypeClip, TypeJob} {
 		rows, err := tx.List(typ)
@@ -90,7 +101,7 @@ func version1To2(tx *sealdb.Tx) error {
 			case known:
 				b, _ := json.Marshal(src)
 				rec["source_id"] = b
-			case typ != TypeJob: // a moment or clip of a project that is gone
+			case typ != TypeJob: // a moment or clip of a project or recording that is gone
 				if err := tx.Delete(r.ID); err != nil {
 					return err
 				}

@@ -15,7 +15,7 @@ import (
 
 // v1Store writes a store as trady wrote it before store versions: moments,
 // clips and jobs hang on a project, a project on a source, and the meta has
-// no version. It returns the source ID and the file's bytes.
+// no version. One moment's project is gone, and one project's source. It returns the source ID and the file's bytes.
 func v1Store(t *testing.T) (context.Context, string, []byte) {
 	t.Helper()
 	ctx := setup(t)
@@ -35,6 +35,10 @@ func v1Store(t *testing.T) (context.Context, string, []byte) {
 		put(tx, "moment", "m1", map[string]any{"id": "m1", "project_id": "prj1", "title": "scored", "start_sec": 10, "end_sec": 40})
 		put(tx, "moment", "m2", map[string]any{"id": "m2", "project_id": "prj1", "title": "mine", "start_sec": 100, "end_sec": 130, "picked": true})
 		put(tx, "moment", "m9", map[string]any{"id": "m9", "project_id": "gone", "title": "orphan"})
+		// v0.0.1 removed a source and left its project
+		put(tx, "project", "prj2", map[string]any{"id": "prj2", "name": "ep0-cuts", "source_id": "src0", "status": "done"})
+		put(tx, "moment", "m3", map[string]any{"id": "m3", "project_id": "prj2", "title": "of a removed recording", "start_sec": 10, "end_sec": 40})
+		put(tx, "clip", "c3", map[string]any{"id": "c3", "project_id": "prj2", "moment_id": "m3", "status": "rendered", "path": "/out/m3.mp4"})
 		put(tx, "clip", "c1", map[string]any{"id": "c1", "project_id": "prj1", "moment_id": "m1", "status": "rendered", "path": "/out/m1.mp4"})
 		put(tx, "job", "j1", map[string]any{"id": "j1", "kind": "project.run", "project_id": "prj1", "status": "done"})
 		return nil
@@ -75,7 +79,10 @@ func TestUpgradeFromVersion1(t *testing.T) {
 		t.Fatalf("jobs after the upgrade: %+v", js)
 	}
 	if all, _ := ListMoments(ctx, ""); len(all) != 2 {
-		t.Errorf("a moment of a project that no longer exists is left: %+v", all)
+		t.Errorf("a moment of a project or recording that no longer exists is left: %+v", all)
+	}
+	if all, _ := ListClips(ctx, ""); len(all) != 1 {
+		t.Errorf("a clip of a recording that no longer exists is left: %+v", all)
 	}
 
 	db, _, err := store.Open(ctx, false)
