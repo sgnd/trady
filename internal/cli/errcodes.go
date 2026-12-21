@@ -26,6 +26,7 @@ type errorCode struct {
 const (
 	codeUsage                = "USAGE"
 	codeNeedsPerson          = "NEEDS_PERSON"
+	codeConfirmRequired      = "CONFIRM_REQUIRED"
 	codeError                = "ERROR"
 	codeSourceNotFound       = "SOURCE_NOT_FOUND"
 	codeSourceExists         = "SOURCE_EXISTS"
@@ -53,6 +54,7 @@ var errorCodes = []errorCode{
 	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "see the command that downloads it with `trady doctor`"},
 	{codeSourceExists, out.ExitConflict, "a recording with that name is in trady's list already", "give it another name: `trady source add NAME PATH`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
+	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
 	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},

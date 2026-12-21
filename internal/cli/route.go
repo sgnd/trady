@@ -63,6 +63,21 @@ func limited[T any](list []T, n int) []T {
 	return list
 }
 
+// maxRemoveWithoutYes is how many items an AI agent may remove at once
+// without --yes (spec section 7.2).
+const maxRemoveWithoutYes = 3
+
+// confirmMany stops an AI agent that removes more than maxRemoveWithoutYes
+// items at once without --yes, which it adds only after the person agreed.
+// A person is not asked. seeThem is the command that lists the items.
+func confirmMany(c call, n int, what, seeThem string) *out.Error {
+	if n <= maxRemoveWithoutYes || c.on("--yes") || !isAgent() {
+		return nil
+	}
+	return errc(codeConfirmRequired, "removing %d %s at once needs the person's yes", n, what).
+		WithHint("see them with `" + seeThem + "`, and ask the user; once they agree, run it again with --yes")
+}
+
 // checkName refuses a NAME that would not print safely or would read as a flag.
 func checkName(c call, name string) *out.Error {
 	if name == "" || strings.HasPrefix(name, "-") || len([]rune(name)) > 64 || strings.ContainsFunc(name, unicode.IsControl) {

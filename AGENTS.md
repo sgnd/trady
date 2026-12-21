@@ -14,7 +14,8 @@ trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 4. Flow: `source add NAME PATH` → `clip create NAME` → `clip list NAME`.
    To pick the moments yourself: `moment add NAME --start SEC --end SEC
    --title TEXT`, then `clip create NAME`; `moment remove NAME --picked` undoes it.
-5. On `NEEDS_PERSON` or other exit 6 stops, stop and ask the human.
+5. On `NEEDS_PERSON` or other exit 6 stops, stop and ask the human. Removing more than 3
+   moments at once stops with `CONFIRM_REQUIRED`: add `--yes` only after the human agrees.
 6. Prefer `-o json` when branching. Read `error.code` and `error.hint`.
 7. A missing ffmpeg, whisper-cli or model (`ENGINE_MISSING`, `MODEL_MISSING`, exit 3) is the human's to install: show them
    the command `trady doctor` prints. The home-wide `trady agent skill install` is theirs to run (`--project` and `--dry-run` are yours).

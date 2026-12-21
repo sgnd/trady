@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -61,6 +62,7 @@ func TestMomentAddRefusesBadInput(t *testing.T) {
 
 func TestMomentAddRefusesOverlapAndTooMany(t *testing.T) {
 	ctx, src := withRecording(t, 3000)
+	asAgent(t, false) // a person: removing all the picks at the end needs no --yes
 	add := func(start, end string) (int, string) {
 		code, env := trady(t, "moment", "add", "ep1", "--start", start, "--end", end)
 		c, _, _ := errorOf(env)
@@ -204,6 +206,91 @@ func TestMomentRemoveOneOrAll(t *testing.T) {
 	}
 	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
 		t.Errorf("after --all: %+v", ms)
+	}
+}
+
+// asAgent makes the rest of the test run as an AI agent (agent true) or as
+// a person.
+func asAgent(t *testing.T, agent bool) {
+	t.Helper()
+	oldAgent := isAgent
+	isAgent = func() bool { return agent }
+	t.Cleanup(func() { isAgent = oldAgent })
+}
+
+// addMoments adds n moments of src, 60 s apart, picked or scored.
+func addMoments(t *testing.T, src inventory.Source, n int, picked bool) {
+	t.Helper()
+	for i := range n {
+		start := float64(i * 60)
+		if _, err := inventory.AddMoment(context.Background(), inventory.Moment{SourceID: src.ID, Title: "m" + strconv.Itoa(i),
+			StartSec: start, EndSec: start + 30, Picked: picked}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// An agent that removes more than 3 moments at once stops with
+// CONFIRM_REQUIRED, exit 6, and nothing goes; with --yes, given after the
+// person agreed, they go. 3 or fewer need no --yes.
+func TestMomentRemoveManyNeedsYesFromAnAgent(t *testing.T) {
+	for _, flag := range []string{"--all", "--picked"} {
+		t.Run(flag, func(t *testing.T) {
+			ctx, src := withRecording(t, 600)
+			asAgent(t, true)
+			addMoments(t, src, 4, true)
+
+			code, env := trady(t, "moment", "remove", "ep1", flag)
+			c, msg, hint := errorOf(env)
+			if code != out.ExitPolicy || c != codeConfirmRequired || !strings.Contains(msg, "4 moments") ||
+				!strings.Contains(hint, "--yes") || !strings.Contains(hint, "trady moment list ep1") {
+				t.Fatalf("4 moments, no --yes: exit %d, %s %q %q", code, c, msg, hint)
+			}
+			if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+				t.Fatalf("a refused remove removed moments: %d left", len(ms))
+			}
+
+			if code, env := trady(t, "moment", "remove", "ep1", flag, "--yes"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+				t.Fatalf("with --yes: exit %d %v", code, env)
+			}
+			if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
+				t.Errorf("after --yes: %d moments left", len(ms))
+			}
+
+			addMoments(t, src, 3, true)
+			if code, env := trady(t, "moment", "remove", "ep1", flag); code != 0 || dataOf(env)["removed_count"] != 3.0 {
+				t.Errorf("3 moments: exit %d %v", code, env)
+			}
+		})
+	}
+}
+
+// --all counts every moment, picks and scored ones together; --picked
+// counts only the picks.
+func TestMomentRemoveCountsWhatGoes(t *testing.T) {
+	_, src := withRecording(t, 600)
+	asAgent(t, true)
+	addMoments(t, src, 2, true)
+	addMoments(t, src, 2, false)
+	if code, _ := trady(t, "moment", "remove", "ep1", "--picked"); code != 0 {
+		t.Errorf("--picked of 2 picks among 4 moments: exit %d", code)
+	}
+	addMoments(t, src, 2, true)
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != out.ExitPolicy {
+		t.Errorf("--all of 4 moments: exit %d %v", code, env)
+	}
+}
+
+// A person is not asked: --all removes every moment without --yes.
+func TestMomentRemoveManyByAPerson(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	asAgent(t, false)
+	addMoments(t, src, 5, false)
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 5.0 {
+		t.Fatalf("a person's --all: exit %d %v", code, env)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 0 {
+		t.Errorf("after --all: %d moments left", len(ms))
 	}
 }
 

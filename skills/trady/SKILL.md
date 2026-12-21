@@ -49,6 +49,6 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 3. Flow: `source add NAME PATH`, then `clip create NAME`. `clip create` makes a missing transcript and missing moments itself; `transcript create` and `moment create` run those steps on their own.
 4. To choose the moments yourself: read `trady transcript read NAME`, then `trady moment add NAME --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `clip create NAME`. It cuts exactly your picks. `trady moment remove NAME --picked` goes back to the scored moments.
 5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them.
-6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own.
+6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own. Removing more than 3 moments at once (`--picked` or `--all`) stops with `CONFIRM_REQUIRED` (exit 6): ask the human, and add `--yes` only after they agree.
 7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
 8. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

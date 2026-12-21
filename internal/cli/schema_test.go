@@ -112,6 +112,33 @@ func TestSchemaPrintsTheContract(t *testing.T) {
 	}
 }
 
+// The schema tells an agent before it runs that removing more than 3
+// moments at once needs --yes, and which code it gets without.
+func TestSchemaSaysARemoveOfManyNeedsYes(t *testing.T) {
+	code, env := trady(t, "schema", "moment", "remove")
+	d := dataOf(env)
+	cmds, _ := d["commands"].([]any)
+	if code != 0 || len(cmds) != 1 {
+		t.Fatalf("schema moment remove: exit %d, %v", code, env)
+	}
+	c := cmds[0].(map[string]any)
+	if agent, _ := c["agent"].(string); !strings.Contains(agent, "--yes") || !strings.Contains(agent, codeConfirmRequired) {
+		t.Errorf("agent rule %q", c["agent"])
+	}
+	flags, _ := c["flags"].([]any)
+	if !slices.ContainsFunc(flags, func(f any) bool { return f.(map[string]any)["name"] == "--yes" }) {
+		t.Errorf("flags %v: no --yes", flags)
+	}
+	_, env = trady(t, "schema")
+	errs, _ := dataOf(env)["errors"].([]any)
+	if !slices.ContainsFunc(errs, func(e any) bool {
+		m := e.(map[string]any)
+		return m["code"] == codeConfirmRequired && m["exit"] == float64(out.ExitPolicy)
+	}) {
+		t.Errorf("schema errors have no %s with exit 6", codeConfirmRequired)
+	}
+}
+
 func TestSchemaOfSomeCommands(t *testing.T) {
 	code, env := trady(t, "schema", "moment", "add")
 	cmds, _ := dataOf(env)["commands"].([]any)

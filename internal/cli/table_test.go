@@ -51,6 +51,7 @@ func TestCheckTableCatches(t *testing.T) {
 			return []*command{c}
 		}(), "which it does not have"},
 		{"listed twice", []*command{fixture("list", tierRead), fixture("list", tierRead)}, "listed twice"},
+		{"a remove of many without --yes", []*command{fixture("clip remove", tierChange, flagAll)}, "needs --yes and an agent rule naming CONFIRM_REQUIRED"},
 	}
 	for _, c := range cases {
 		got := strings.Join(checkTable(c.cmds), "\n")

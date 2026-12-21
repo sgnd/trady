@@ -30,6 +30,7 @@ var (
 	flagAll     = flag{"--all", "", "every item instead of one named item"}
 	flagProject = flag{"--project", "", "the project in the current folder instead of the home folder"}
 	flagDryRun  = flag{"--dry-run", "", "show what would change, and change nothing"}
+	flagYes     = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
 )
 
 // globalFlags work on every command.
@@ -170,9 +171,10 @@ func init() {
 		{Path: "moment list", Usage: []string{"trady moment list NAME [--limit N]"}, Short: "List the moments of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady moment list ep1"}, run: momentList},
-		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM", "trady moment remove NAME --picked", "trady moment remove NAME --all"},
-			Short: "Remove one moment, the picked moments or every moment", Tier: tierChange, Agent: agentMayRun,
-			Flags:    []flag{flagPicked, flagAll},
+		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM", "trady moment remove NAME --picked [--yes]", "trady moment remove NAME --all [--yes]"},
+			Short: "Remove one moment, the picked moments or every moment", Tier: tierChange,
+			Agent:    "may run; more than 3 at once needs `--yes` after the person agrees (`CONFIRM_REQUIRED`)",
+			Flags:    []flag{flagPicked, flagAll, flagYes},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked"}, run: momentRemove},
 
 		{Path: "clip create", Usage: []string{"trady clip create NAME [--to DIR]"}, Short: "Cut the moments of a recording into captioned clips",
@@ -195,7 +197,8 @@ var flagName = regexp.MustCompile(`^--[a-z][a-z-]*$`)
 // checkTable lists every way the table breaks the rules of the command
 // structure spec: a verb outside the closed list, a first word outside the
 // closed list, a command without a tier or with the wrong one, a flag with
-// two meanings, and help that does not match the command.
+// two meanings, a remove of many items an agent could run without --yes,
+// and help that does not match the command.
 func checkTable(cmds []*command) []string {
 	var bad []string
 	add := func(format string, a ...any) { bad = append(bad, fmt.Sprintf(format, a...)) }
@@ -230,6 +233,11 @@ func checkTable(cmds []*command) []string {
 		}
 		if c.Agent == "" {
 			add("%s: no agent rule", c.Path)
+		}
+		if _, many := c.flag("--all"); many && v == "remove" {
+			if _, yes := c.flag("--yes"); !yes || !strings.Contains(c.Agent, codeConfirmRequired) {
+				add("%s: a remove of many items needs --yes and an agent rule naming %s", c.Path, codeConfirmRequired)
+			}
 		}
 		if typ != "" && groups[typ] == "" {
 			add("%s: the group %q has no help line", c.Path, typ)

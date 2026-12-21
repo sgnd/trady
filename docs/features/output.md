@@ -37,6 +37,6 @@ trady has no server, so komando's 4 and 5 are not used.
 | 1 | failed on this computer | `RENDER_FAILED`, `STORE_LOCKED`, `STORE_NEWER`, `ERROR` |
 | 2 | a command, flag or argument is wrong | `USAGE` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING` |
-| 6 | stopped for safety: it needs a person | `NEEDS_PERSON` |
+| 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | a wait ran out | none yet |
 | 8 | the state is not what the command expected | `SOURCE_EXISTS` |

@@ -212,7 +212,8 @@ func shortID(id string) string {
 
 // momentRemove removes one moment (ITEM, as `moment list` prints it), the
 // picked moments (--picked), or every moment (--all) of a recording. The
-// clips cut from them go too; files on disk stay.
+// clips cut from them go too; files on disk stay. An AI agent removes more
+// than 3 at once only with --yes.
 func momentRemove(c call) int {
 	picked, all := c.on("--picked"), c.on("--all")
 	more := []string{}
@@ -225,6 +226,24 @@ func momentRemove(c call) int {
 	src, err := findSource(c, more...)
 	if err != nil {
 		return c.fail(err)
+	}
+	if picked || all {
+		ms, err := inventory.ListMoments(c.ctx, src.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		n := len(ms)
+		if picked {
+			n = 0
+			for _, m := range ms {
+				if m.Picked {
+					n++
+				}
+			}
+		}
+		if err := confirmMany(c, n, fmt.Sprintf("moments of %q", src.Name), "trady moment list "+shellQuote(src.Name)); err != nil {
+			return c.fail(err)
+		}
 	}
 	d := removedData{Source: src.Name}
 	switch {
