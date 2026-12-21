@@ -10,7 +10,7 @@ State is sealed under `~/.trady`. It makes no network calls.
 
 ## Start
 
-1. `trady doctor`: home, store, ffmpeg, whisper-cli and the model.
+1. `trady doctor`: home, store, the engines (ffmpeg, whisper-cli) and the whisper model.
 2. `trady list`: the recordings trady knows.
 3. `trady schema` (or `trady schema TYPE VERB`) when unsure: every command with its flags, tier and what an agent may do, every exit code and error code.
 
@@ -26,12 +26,12 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady status`: show the runs that go now and how the last ones ended
 - `trady version`: show the version of trady
 - `trady schema`: show every command, exit code and error code as data
-- `trady doctor`: check the store, ffmpeg, whisper-cli and the model, with the command that installs each missing one
+- `trady doctor`: check the store, the engines and the models, with the command that gets each missing one
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
 - `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
-- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
 - `trady moment create`: score the transcript and save the best moments (picks stay)
@@ -56,7 +56,10 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 2. Do not read or edit `~/.trady` or change `TRADY_HOME`.
 3. Flow: `source add NAME PATH`, then `clip create NAME`. `clip create` makes a missing transcript and missing moments itself; `transcript create` and `moment create` run those steps on their own.
 4. To choose the moments yourself: read `trady transcript read NAME`, then `trady moment add NAME --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `clip create NAME`. It cuts exactly your picks. `trady moment remove NAME --picked` goes back to the scored moments.
-5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them.
+5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them. `engine install` and `model install` are theirs to run; you may add `--dry-run` to see what they print.
 6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own. Removing more than 3 moments at once (`--picked` or `--all`) stops with `CONFIRM_REQUIRED` (exit 6): ask the human, and add `--yes` only after they agree.
 7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
-8. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
+8. `transcript create` and `clip create` are long runs. They wait `--wait` (1 minute) for the run; exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs, and the result has its `run` ID and `next_from`. Come back with `trady clip create NAME --attach ID --offset N` (the hint has it); do not start a second run. `trady status` lists the runs; `--attach ID --stop` stops one.
+9. Every command that changes something takes `--dry-run`, which says what would change and changes nothing. Use it before a change you are unsure of.
+10. `clip create` never writes over a file: `FILE_EXISTS` (exit 8) means a file is where a clip would go. Add `--overwrite` only to replace clips trady made, or give another `--to`.
+11. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

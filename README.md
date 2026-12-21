@@ -41,23 +41,28 @@ trady doctor
 ```
 
 Clips need `ffmpeg` (it brings `ffprobe`), and captions need `whisper-cli`
-and a model. Without ffmpeg, `clip create` keeps the moments, marks each clip
-`skipped` and fails with `ENGINE_MISSING` (exit 3), because no clip was made.
-`trady doctor` prints the exact command for each missing tool. trady never
-installs anything itself:
+and a model. A command that lacks one stops with `ENGINE_MISSING` or
+`MODEL_MISSING` (exit 3) and starts nothing. `trady doctor` prints the exact
+command for each missing one; `trady engine install NAME` and `trady model
+install NAME` say where it comes from and its licence. trady never
+downloads or installs anything itself:
 
 | System | ffmpeg | whisper-cli | Model |
 |---|---|---|---|
-| macOS | `brew install ffmpeg` | `brew install whisper-cpp` | `curl -fL --create-dirs -o ~/.trady/models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin` |
-| Linux | `sudo apt install ffmpeg` | build whisper.cpp from its repository ([steps](docs/features/captions.md)) | the same `curl` as on macOS |
-| Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | `trady doctor` prints one `curl.exe -fL --create-dirs -o "<your path>\ggml-base.bin"` line with the same URL; it runs in cmd and in PowerShell |
+| macOS | `brew install ffmpeg` | `brew install whisper-cpp` | `curl -fL -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin`, then `trady model install base --from ggml-base.bin` |
+| Linux | `sudo apt install ffmpeg` | build whisper.cpp from its repository ([steps](docs/features/captions.md)) | the same two commands as on macOS |
+| Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | the same with `curl.exe`; it runs in cmd and in PowerShell |
+
+`model install --from` checks the file against the model's SHA-256 before
+it copies it into `~/.trady/models`.
 
 Burned-in captions need an ffmpeg built with libass. Homebrew's `ffmpeg` is
 not: with it, `clip create` cuts each clip and saves its captions as an
-`.srt` beside it. The Homebrew formula `ffmpeg-full` is built with libass.
-`trady doctor` says which ffmpeg it found.
+`.srt` beside it. The Homebrew formula `ffmpeg-full` is built with libass
+and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
+`PATH`, then run `trady doctor`, which says which ffmpeg it found.
 
-Untested on Windows so far: trady is built for Windows but has not been run there.
+Untested on Windows so far: trady is built for Windows and CI runs its tests there, but no person has run it there yet. Long runs on Windows are marked experimental.
 
 More detail: [Install](docs/features/install.md).
 
@@ -72,6 +77,12 @@ trady clip list ep1
 `clip create` makes the transcript (when whisper.cpp and a model are
 installed) and the moments first, when the recording has none. Each step
 has its own command too: `transcript create`, `moment create`.
+
+Transcribing and cutting take minutes, so they run in a worker that keeps
+going after the command ends. The command waits for it one minute
+(`--wait`); a run still going exits 7 with its ID, and `trady clip create
+ep1 --attach ID` reads on. `trady status` lists every run. See
+[Clips](docs/features/clips.md#long-runs).
 
 Agents: set `TRADY_AGENT=1`, prefer `-o json`, start with `trady doctor`
 and `trady schema`.
@@ -103,8 +114,11 @@ agents that read no skills.
 ## Commands
 
 A command is `trady TYPE VERB NAME [ITEM] [flags]`, where NAME is the
-recording's name. Every command takes `-o json|text` and `--help`;
-`trady schema` prints all of them as data, with their exit and error codes.
+recording's name. Every command takes `-o json|text` and `--help`, and
+every command that changes something takes `--dry-run`; `trady schema`
+prints all of them as data, with their exit and error codes. A command
+that starts a run also takes `--wait DURATION`, `--attach ID`, `--offset
+N`, `--stop` and `--remove`.
 
 | Command | What it does |
 |---|---|
@@ -112,19 +126,19 @@ recording's name. Every command takes `-o json|text` and `--help`;
 | `trady status` | Show the runs that go now and how the last ones ended |
 | `trady version` | Show the version of trady |
 | `trady schema [COMMAND...]` | Show every command, exit code and error code as data |
-| `trady doctor` | Check the store, ffmpeg, whisper-cli and the model |
+| `trady doctor` | Check the store, the engines and the models, with what to do next |
 | `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name |
 | `trady source list` | List the recordings |
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
 | `trady source remove NAME` | Take a recording and its records out of trady's list; files stay |
-| `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp |
+| `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
 | `trady moment create NAME` | Score the transcript and save the best moments; picks stay |
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
-| `trady clip create NAME` | Cut the moments into captioned clips (`--to DIR`) |
+| `trady clip create NAME` | Cut the moments into captioned clips, as a long run (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--overwrite`) |
 | `trady clip list NAME` | List the clips of a recording |
 | `trady style list` | List the caption styles |
 | `trady style show NAME` | Show how a caption style looks: font, size, colours, place |
@@ -142,7 +156,7 @@ With a transcript, `moment create` ranks moments with simple local rules
 (cue words, questions, numbers, speech pace), not an AI judge. Without one
 it uses evenly spaced windows. Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
-by word when whisper.cpp and a model are installed: up to four words a line,
+by word when whisper.cpp and a model are installed, in the style `highlight`: up to four words a line,
 each word fills with colour while it is spoken.
 
 ## Docs
