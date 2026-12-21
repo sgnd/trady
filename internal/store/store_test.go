@@ -2,13 +2,13 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
 	"testing"
 
 	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/store/storetest"
 )
 
 func TestPassphraseMode(t *testing.T) {
@@ -84,27 +84,7 @@ func TestUnknownKeyMode(t *testing.T) {
 // trady would have left it; "" leaves the field out, as before versions.
 func setStoredVersion(t *testing.T, v string) {
 	t.Helper()
-	path := Path(DBFile)
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var file map[string]any
-	if err := json.Unmarshal(b, &file); err != nil {
-		t.Fatal(err)
-	}
-	meta, _ := file["meta"].(map[string]any)
-	if v == "" {
-		delete(meta, "version")
-	} else {
-		meta["version"] = v
-	}
-	if b, err = json.Marshal(file); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	storetest.SetMeta(t, Path(DBFile), "version", v)
 }
 
 func newKeyfileStore(t *testing.T) context.Context {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
+	"github.com/sgnd/trady/internal/store/storetest"
 )
 
 // v1Store writes a store as trady wrote it before store versions: moments,
@@ -43,19 +44,9 @@ func v1Store(t *testing.T) (context.Context, string, []byte) {
 	db.Close()
 
 	path := store.Path(store.DBFile)
+	storetest.SetMeta(t, path, "version", "")
 	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(err)
-	}
-	var file map[string]any
-	if err := json.Unmarshal(b, &file); err != nil {
-		t.Fatal(err)
-	}
-	delete(file["meta"].(map[string]any), "version")
-	if b, err = json.Marshal(file); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return ctx, "src1", b
