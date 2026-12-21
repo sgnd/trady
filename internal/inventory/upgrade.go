@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sgnd/trady/internal/run"
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
 )
@@ -20,15 +21,13 @@ import (
 // to this version. Nothing was changed: the upgrade is one write.
 var ErrUpgrade = errors.New("store: upgrade failed")
 
-// upgrade brings a store that an older trady wrote to store.Version. A
-// newer store never gets here: store.Open refuses it.
-//
-// Version 1 kept moments, clips and jobs on a project, and each project on
-// a source. Version 2 keeps them on the source and has no projects: a
-// recording's moments are those of all its projects together. A moment or
-// clip whose project or recording is gone is dropped; a job keeps no
-// recording then. Before the upgrade the old file
-// is copied beside the store (store.db.v1.bak), so nothing is lost.
+// steps[v] brings a store of version v to version v+1.
+var steps = map[int]func(*sealdb.Tx) error{1: version1To2, 2: version2To3}
+
+// upgrade brings a store that an older trady wrote to store.Version, every
+// step in one write: an upgrade that fails changes nothing. Before it the
+// old file is copied beside the store (store.db.v<N>.bak), so nothing is
+// lost. A newer store never gets here: store.Open refuses it.
 func upgrade(ctx context.Context, db *sealdb.DB) error {
 	var v string
 	if err := db.View(ctx, func(tx *sealdb.Tx) error {
@@ -45,8 +44,10 @@ func upgrade(ctx context.Context, db *sealdb.DB) error {
 		return fmt.Errorf("%w: could not keep a copy of the old store: %v", ErrUpgrade, err)
 	}
 	err = db.Update(ctx, func(tx *sealdb.Tx) error {
-		if err := version1To2(tx); err != nil {
-			return err
+		for from := have; from < store.Version; from++ {
+			if err := steps[from](tx); err != nil {
+				return err
+			}
 		}
 		return tx.SetMeta("version", strconv.Itoa(store.Version))
 	})
@@ -56,6 +57,11 @@ func upgrade(ctx context.Context, db *sealdb.DB) error {
 	return nil
 }
 
+// version1To2: version 1 kept moments, clips and jobs on a project, and
+// each project on a source. Version 2 keeps them on the source and has no
+// projects: a recording's moments are those of all its projects together.
+// A moment or clip whose project or recording is gone is dropped; a job
+// keeps no recording then.
 func version1To2(tx *sealdb.Tx) error {
 	const typeProject = "project"
 	projects, err := tx.List(typeProject)
@@ -82,7 +88,8 @@ func version1To2(tx *sealdb.Tx) error {
 			sourceOf[r.ID] = p.SourceID
 		}
 	}
-	for _, typ := range []string{TypeMoment, TypeClip, TypeJob} {
+	const typeJob = "job"
+	for _, typ := range []string{TypeMoment, TypeClip, typeJob} {
 		rows, err := tx.List(typ)
 		if err != nil {
 			return err
@@ -104,7 +111,7 @@ func version1To2(tx *sealdb.Tx) error {
 			case known:
 				b, _ := json.Marshal(src)
 				rec["source_id"] = b
-			case typ != TypeJob: // a moment or clip of a project or recording that is gone
+			case typ != typeJob: // a moment or clip of a project or recording that is gone
 				if err := tx.Delete(r.ID); err != nil {
 					return err
 				}
@@ -120,6 +127,37 @@ func version1To2(tx *sealdb.Tx) error {
 		}
 	}
 	for _, r := range projects {
+		if err := tx.Delete(r.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// version2To3: version 2 kept the clip runs as "job" rows; version 3 calls
+// them runs, as the commands do, and gives each a run ID. The fields stay.
+func version2To3(tx *sealdb.Tx) error {
+	jobs, err := tx.List("job")
+	if err != nil {
+		return err
+	}
+	for _, r := range jobs {
+		var rec map[string]json.RawMessage
+		if err := json.Unmarshal(r.Data, &rec); err != nil {
+			return fmt.Errorf("job %s: %w", r.ID, err)
+		}
+		id, err := run.NewID()
+		if err != nil {
+			return err
+		}
+		rec["id"], _ = json.Marshal(id)
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Put(TypeRun, id, b); err != nil {
+			return err
+		}
 		if err := tx.Delete(r.ID); err != nil {
 			return err
 		}

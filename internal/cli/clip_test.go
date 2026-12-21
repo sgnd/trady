@@ -45,7 +45,7 @@ func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 		t.Errorf("%s exists, but no clip was cut", outDir)
 	}
 
-	jobs, _ := inventory.ListJobs(ctx)
+	jobs, _ := inventory.ListRuns(ctx)
 	if len(jobs) != 1 || jobs[0].Status != "failed" || jobs[0].SourceID != p.ID {
 		t.Errorf("jobs %+v: want one failed run of ep1", jobs)
 	}
@@ -168,7 +168,7 @@ func TestClipCreatePartial(t *testing.T) {
 	if got["rendered"] != 2 || got["failed"] != 1 || len(clips) != 3 {
 		t.Errorf("clip statuses %v, want 2 rendered and 1 failed", got)
 	}
-	jobs, _ := inventory.ListJobs(ctx)
+	jobs, _ := inventory.ListRuns(ctx)
 	if len(jobs) != 1 || jobs[0].Status != "partial" {
 		t.Errorf("jobs %+v: want one partial run", jobs)
 	}

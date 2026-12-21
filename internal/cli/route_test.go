@@ -202,7 +202,7 @@ func TestStatusLimitShowsTheNewestRuns(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	for _, h := range []int{3, 1, 4, 2} {
-		if _, err := inventory.AddJob(ctx, inventory.Job{Kind: "clip.create", SourceID: src.ID, Status: "done",
+		if err := inventory.AddRun(ctx, inventory.Run{ID: "r" + strconv.Itoa(h), Kind: "clip create", SourceID: src.ID, Status: "done",
 			Message: "run " + strconv.Itoa(h), StartedAt: t0.Add(time.Duration(h) * time.Hour)}); err != nil {
 			t.Fatal(err)
 		}

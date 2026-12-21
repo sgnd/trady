@@ -1,5 +1,5 @@
 // Package inventory stores the sealed media records: sources, and the
-// transcripts, moments, clips and jobs that hang on a source.
+// transcripts, moments, clips and runs that hang on a source.
 package inventory
 
 import (
@@ -18,7 +18,7 @@ const (
 	TypeSource = "source"
 	TypeMoment = "moment"
 	TypeClip   = "clip"
-	TypeJob    = "job"
+	TypeRun    = "run"
 
 	TypeTranscript = "transcript"
 )
@@ -79,14 +79,25 @@ type Transcript struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type Job struct {
-	ID         string     `json:"id"`
-	Kind       string     `json:"kind"`
-	SourceID   string     `json:"source_id,omitempty"`
-	Status     string     `json:"status"` // running|done|partial|failed
+// Run is one long piece of work that a worker process does: making a
+// transcript or cutting clips. Its ID is the run ID (package run).
+type Run struct {
+	ID       string            `json:"id"`
+	Kind     string            `json:"kind"` // the command: "clip create" or "transcript create"
+	SourceID string            `json:"source_id,omitempty"`
+	Flags    map[string]string `json:"flags,omitempty"` // the command's flags, for the worker
+	// Status is starting (recorded, the worker not yet up), queued (waiting
+	// for another heavy run), running, then done, partial, failed or stopped.
+	Status     string     `json:"status"`
 	Message    string     `json:"message,omitempty"`
+	PID        int        `json:"pid,omitempty"` // the worker's process ID, written by the worker
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	ExitCode   *int       `json:"exit_code,omitempty"`
+	// Result is the command's data when the run ended well; Error its error
+	// envelope (code, message, hint) when it did not.
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  json.RawMessage `json:"error,omitempty"`
 }
 
 // lockWait is how long a command waits for another trady process to let
@@ -164,7 +175,9 @@ func listJSON[T any](ctx context.Context, typ string, decode func([]byte) (T, er
 	return out, err
 }
 
-func getByID[T any](ctx context.Context, id string, decode func([]byte) (T, error)) (T, error) {
+// getByID reads the record id of type typ; a record of another type is
+// not found.
+func getByID[T any](ctx context.Context, typ, id string, decode func([]byte) (T, error)) (T, error) {
 	var zero T
 	var found T
 	err := withDB(ctx, false, func(db *sealdb.DB) error {
@@ -173,7 +186,7 @@ func getByID[T any](ctx context.Context, id string, decode func([]byte) (T, erro
 			if err != nil {
 				return err
 			}
-			if r.Deleted {
+			if r.Deleted || r.Type != typ {
 				return sealdb.ErrNotFound
 			}
 			v, err := decode(r.Data)

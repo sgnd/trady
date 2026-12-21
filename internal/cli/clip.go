@@ -10,6 +10,7 @@ import (
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/run"
 	"github.com/sgnd/trady/internal/store"
 )
 
@@ -27,8 +28,12 @@ func clipCreate(c call) int {
 	if outDir == "" {
 		outDir = filepath.Join(store.Path(""), "exports", src.ID)
 	}
-	job, err := inventory.AddJob(c.ctx, inventory.Job{Kind: "clip create", SourceID: src.ID, Status: "running", Message: "choosing moments"})
+	id, err := run.NewID()
 	if err != nil {
+		return c.fail(err)
+	}
+	job := inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running", Message: "choosing moments", StartedAt: time.Now().UTC()}
+	if err := inventory.AddRun(c.ctx, job); err != nil {
 		return c.fail(storeErr(err))
 	}
 	segs, captionNote, newTranscript := captionsFor(c.ctx, src, &job)
@@ -41,7 +46,7 @@ func clipCreate(c call) int {
 		return failJob(c, job, err)
 	}
 	job.Message = "cutting clips"
-	_ = inventory.SaveJob(c.ctx, job)
+	saveRun(c.ctx, job)
 
 	ffmpeg, _ := media.LookPath()
 	rendered := 0
@@ -88,7 +93,7 @@ func clipCreate(c call) int {
 	default:
 		job.Status = "partial"
 	}
-	_ = inventory.SaveJob(c.ctx, job)
+	saveRun(c.ctx, job)
 	if rendered < len(moments) {
 		if ffmpeg == "" { // the moments are kept; only the clips are missing
 			return c.fail(errc(codeEngineMissing, "%s: ffmpeg was not found, so no clip was cut", job.Message).
@@ -104,7 +109,7 @@ func clipCreate(c call) int {
 
 type clipCreateData struct {
 	Source      string        `json:"source"`
-	Run         inventory.Job `json:"run"`
+	Run         inventory.Run `json:"run"`
 	MomentCount int           `json:"moment_count"`
 	Rendered    int           `json:"rendered"`
 	OutDir      string        `json:"out_dir"`
@@ -134,7 +139,7 @@ func noLibassNote(caps media.Captions, burned bool, clipPath string) string {
 // captionsFor returns the source's transcript, making it first when
 // whisper.cpp and a model are on this machine. The note says what happened,
 // and made says the transcript is new.
-func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Job) (segs []inventory.Segment, note string, made bool) {
+func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Run) (segs []inventory.Segment, note string, made bool) {
 	if t, err := inventory.GetTranscript(ctx, src.ID); err == nil {
 		return t.Segments, captionNote("from the saved transcript", t.Segments), false
 	}
@@ -142,7 +147,7 @@ func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Job) 
 		return nil, "off: install whisper-cli and a model to burn in captions (see `trady doctor`)", false
 	}
 	job.Message = "transcribing"
-	_ = inventory.SaveJob(ctx, *job)
+	saveRun(ctx, *job)
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	segs, model, err := media.Transcribe(tctx, src.Path)
@@ -155,12 +160,21 @@ func captionsFor(ctx context.Context, src inventory.Source, job *inventory.Job) 
 	return segs, captionNote("from a new transcript", segs), true
 }
 
-func failJob(c call, job inventory.Job, err error) int {
+// saveRun writes the state of a run; a failure to write it does not stop
+// the run.
+func saveRun(ctx context.Context, r inventory.Run) {
+	_, _ = inventory.UpdateRun(ctx, r.ID, func(old *inventory.Run) error {
+		*old = r
+		return nil
+	})
+}
+
+func failJob(c call, job inventory.Run, err error) int {
 	now := time.Now().UTC()
 	job.Status = "failed"
 	job.FinishedAt = &now
 	job.Message = err.Error()
-	_ = inventory.SaveJob(c.ctx, job)
+	saveRun(c.ctx, job)
 	return c.fail(storeErr(err))
 }
 

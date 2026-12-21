@@ -10,8 +10,8 @@ import (
 	"github.com/sgnd/trady/internal/out"
 )
 
-// run is one clip run as `trady status` shows it.
-type run struct {
+// runRow is one clip run as `trady status` shows it.
+type runRow struct {
 	ID         string     `json:"id"`
 	Kind       string     `json:"kind"`
 	Source     string     `json:"source,omitempty"`
@@ -23,7 +23,7 @@ type run struct {
 
 type statusData struct {
 	Count int   `json:"count"`
-	Runs  []run `json:"runs"`
+	Runs  []runRow `json:"runs"`
 }
 
 func (d statusData) Text() string {
@@ -50,7 +50,7 @@ func cmdStatus(c call) int {
 	if lerr != nil {
 		return c.fail(lerr)
 	}
-	jobs, err := inventory.ListJobs(c.ctx)
+	jobs, err := inventory.ListRuns(c.ctx)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
@@ -62,14 +62,14 @@ func cmdStatus(c call) int {
 	for _, s := range sources {
 		name[s.ID] = s.Name
 	}
-	slices.SortStableFunc(jobs, func(a, b inventory.Job) int { return a.StartedAt.Compare(b.StartedAt) })
+	slices.SortStableFunc(jobs, func(a, b inventory.Run) int { return a.StartedAt.Compare(b.StartedAt) })
 	if n > 0 && len(jobs) > n {
 		out.P.Truncated(n)
 		jobs = jobs[len(jobs)-n:]
 	}
-	runs := []run{}
+	runs := []runRow{}
 	for _, j := range jobs {
-		runs = append(runs, run{ID: j.ID, Kind: j.Kind, Source: name[j.SourceID], Status: j.Status,
+		runs = append(runs, runRow{ID: j.ID, Kind: j.Kind, Source: name[j.SourceID], Status: j.Status,
 			Message: j.Message, StartedAt: j.StartedAt, FinishedAt: j.FinishedAt})
 	}
 	out.P.Print(statusData{Count: len(runs), Runs: runs})
