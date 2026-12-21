@@ -77,6 +77,11 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 // A started worker is alive while it holds its run, its run cannot be
 // removed then, and Stop ends it together with the program it started.
 // Then the run is not alive, and Remove takes its folder.
+//
+// The test reaps the worker itself, and only after its last Stop: until
+// then the worker's process ID, and so its process group, cannot pass to
+// another process, so no signal of this test reaches a process that is not
+// its own. A Stop of a process that is gone is not tried for that reason.
 func TestStartAliveStop(t *testing.T) {
 	id := newRun(t)
 	childLock := filepath.Join(t.TempDir(), "child.lock")
@@ -86,11 +91,12 @@ func TestStartAliveStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan struct{})
-	go func() { _, _ = p.Wait(); close(done) }()
+	reaped := false
 	t.Cleanup(func() {
-		_ = Stop(p.Pid, true)
-		<-done
+		if !reaped {
+			_ = Stop(p.Pid, true)
+			_, _ = p.Wait()
+		}
 	})
 
 	waitFor(t, "the worker and its child say they are up", func() bool {
@@ -107,6 +113,10 @@ func TestStartAliveStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the worker ends", func() bool { alive, _ := Alive(id); return !alive })
+	if _, err := p.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	reaped = true
 	waitFor(t, "the child ends with its worker", func() bool {
 		unlock, ok, _ := lockfile.TryLock(childLock)
 		if ok {
@@ -116,9 +126,6 @@ func TestStartAliveStop(t *testing.T) {
 	})
 	if err := Remove(id); err != nil {
 		t.Fatalf("Remove after the stop: %v", err)
-	}
-	if err := Stop(p.Pid, false); err != nil {
-		t.Errorf("Stop of a process that is gone: %v", err)
 	}
 }
 

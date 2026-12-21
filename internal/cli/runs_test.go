@@ -365,14 +365,43 @@ func TestOldRunsAreSwept(t *testing.T) {
 	}
 }
 
-// A recording whose run still goes cannot be removed: its worker writes to
-// its records.
-func TestSourceRemoveWaitsForItsRun(t *testing.T) {
-	_, src := withRecording(t, 600)
+// While a run of a recording goes, its worker reads and writes the
+// recording's records, so no command removes or replaces them: the
+// recording, its transcript or its moments, nor adds a moment. Each stops
+// with SOURCE_BUSY, a dry run too, and the records stay.
+func TestRecordsWaitForTheirRun(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 10, 40)
+	ms, _ := inventory.ListMoments(ctx, src.ID)
 	holdRuns(t)
 	startHeld(t, src)
-	code, env := trady(t, "source", "remove", "ep1")
-	if c, _, _ := errorOf(env); code != out.ExitConflict || c != codeSourceBusy {
-		t.Errorf("source remove during a run: exit %d, %v", code, env)
+	for _, args := range [][]string{
+		{"source", "remove", "ep1"},
+		{"source", "remove", "ep1", "--dry-run"},
+		{"transcript", "remove", "ep1"},
+		{"moment", "remove", "ep1", shortID(ms[0].ID)},
+		{"moment", "remove", "ep1", "--picked"},
+		{"moment", "remove", "ep1", "--all"},
+		{"moment", "create", "ep1"},
+		{"moment", "create", "ep1", "--dry-run"},
+		{"moment", "add", "ep1", "--start", "100", "--end", "130"},
+		{"moment", "add", "ep1", "--start", "100", "--end", "130", "--dry-run"},
+	} {
+		code, env := trady(t, args...)
+		if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeSourceBusy || !strings.Contains(hint, "trady status") {
+			t.Errorf("%v during a run: exit %d, %v", args, code, env)
+		}
+	}
+	if _, err := inventory.GetSource(ctx, src.ID); err != nil {
+		t.Errorf("the recording is gone: %v", err)
+	}
+	if _, err := inventory.GetTranscript(ctx, src.ID); err != nil {
+		t.Errorf("the transcript is gone: %v", err)
+	}
+	if got, _ := inventory.ListMoments(ctx, src.ID); len(got) != 1 || got[0].ID != ms[0].ID {
+		t.Errorf("moments %+v, want the one pick", got)
 	}
 }

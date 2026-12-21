@@ -23,7 +23,9 @@ the CLI uploads nothing. You and your AI agent use the same command.
 
 ## Works today
 
-As of v0.0.1. The commands will be renamed in v0.1.0 (see below).
+As of v0.0.1, the release you can download. v1.0.0 renames these
+commands; that command tree is built and waits for its release (see
+below).
 
 | Area | What you can do |
 |---|---|
@@ -39,11 +41,14 @@ As of v0.0.1. The commands will be renamed in v0.1.0 (see below).
 
 ## Comes next
 
+The three v1.0.0 rows are built and wait for the release; the
+[changelog](../CHANGELOG.md) lists every change.
+
 | Step | What it adds |
 |---|---|
-| v0.1.0: one command structure | The same grammar as komando: `trady TYPE VERB NAME` for `source`, `transcript`, `moment` and `clip`, and `trady NOUN VERB` for trady's own things. `trady clip create talk.mp4` goes from a recording to captioned clips in one command. Long renders run in the background; `status` lists them and `--attach` follows one. No `project`, `job` or `secret` any more. |
-| v0.1.0: better captions | Captions word by word, in a style, from the word times whisper.cpp gives. An agent can pick the moments itself (`moment add`). |
-| v0.1.0: setup help | `engine` and `model` list the outside programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. It also prints the command to download a missing model, and checks the model file against its checksum. |
+| v1.0.0: one command structure | The same grammar as komando: `trady TYPE VERB NAME` for `source`, `transcript`, `moment` and `clip`, and `trady NOUN [KIND] VERB` for trady's own things. After `trady source add talk.mp4`, `trady clip create talk` goes from the recording to captioned clips. Long renders run in the background; `status` lists them and `--attach` follows one. No `project`, `job` or `secret` any more. |
+| v1.0.0: better captions | Captions word by word, in a style, from the word times whisper.cpp gives. An agent can pick the moments itself (`moment add`). |
+| v1.0.0: setup help | `engine` and `model` list the outside programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. `model install` prints the command to download a missing model, and checks the model file against its checksum. |
 | Motion graphics | `animation create` renders a short animation from a template on your machine, with ffmpeg: a title card, a quote whose words appear as they were spoken, a name bar for the bottom of a video, an audiogram for audio-only recordings, a list that appears point by point, a counter. Formats mp4, webm, mov, gif, or one png frame to check the look. |
 | Clips ready to post | Your own caption styles, square and vertical clips with a centre crop, and a file with a title and hashtags for each clip. Posting clips to social networks is the job of [kongkow](https://github.com/sgnd/kongkow), a separate command line. |
 | Agents over MCP | A local MCP server over the same commands. |

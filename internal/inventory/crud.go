@@ -296,6 +296,11 @@ func SaveClip(ctx context.Context, c Clip) error {
 	return err
 }
 
+// RemoveClip removes one clip record; its file stays.
+func RemoveClip(ctx context.Context, id string) error {
+	return deleteID(ctx, id)
+}
+
 // AddRun records a new run under the ID its caller made.
 func AddRun(ctx context.Context, r Run) error {
 	if r.StartedAt.IsZero() {

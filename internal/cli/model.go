@@ -338,8 +338,12 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 		return errc(codeModelChecksumMismatch, "%s is not model %s: %s; nothing was copied", out.SafeText(abs), m.Name, what).
 			WithHint("download it again: `trady model install " + m.Name + "` shows the command")
 	}
-	fi, err := os.Stat(abs)
-	if err != nil || !fi.Mode().IsRegular() {
+	fi, err := os.Stat(abs) // a link to the file is followed
+	switch {
+	case err == nil && fi.IsDir():
+		return d, errc(codeFileNotFound, "%s is a folder, not the model file", out.SafeText(abs)).
+			WithHint("give the path of the model file you downloaded")
+	case err != nil || !fi.Mode().IsRegular():
 		return d, errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).
 			WithHint("give the path of the model file you downloaded")
 	}

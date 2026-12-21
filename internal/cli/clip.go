@@ -193,6 +193,12 @@ func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) 
 	if err != nil {
 		return nil, err
 	}
+	return madeBy(clips), nil
+}
+
+// madeBy are the files that clips name: each clip and the .srt beside it.
+// A clip names its file from the moment trady starts to write it.
+func madeBy(clips []inventory.Clip) map[string]bool {
 	made := map[string]bool{}
 	for _, cl := range clips {
 		if cl.Path != "" {
@@ -200,7 +206,7 @@ func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) 
 			made[media.SRTPath(cl.Path)] = true
 		}
 	}
-	return made, nil
+	return made
 }
 
 // checkTargets refuses to write over a file that is there: only with
@@ -224,8 +230,12 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 }
 
 // clipWork cuts the clips of a run of `clip create`. A new run replaces
-// the clip records of the last one. 0 of N clips cut is a failure, and k
-// of N is partial: both end with RENDER_FAILED.
+// the clip records of the last one: each as it starts to write over that
+// clip's file, and the rest once it has gone through every moment. A run
+// that is stopped keeps the records of the files it did not reach, and
+// each record names its file before the cut starts, so a later --overwrite
+// knows every file trady made. 0 of N clips cut is a failure, and k of N
+// is partial: both end with RENDER_FAILED.
 func clipWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
 	ffmpeg, _ := media.LookPath()
 	if ffmpeg == "" {
@@ -243,16 +253,17 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	if err != nil {
 		return failed(storeErr(err))
 	}
-	made, err := madeByTrady(ctx, src.ID)
+	last, err := inventory.ListClips(ctx, src.ID)
 	if err != nil {
 		return failed(storeErr(err))
 	}
+	made := madeBy(last)
 	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode)), made, flags["--overwrite"] == "true", src.Name); e != nil {
 		return failed(e)
 	}
-	if err := inventory.ClearClips(ctx, src.ID); err != nil {
-		return failed(storeErr(err))
-	}
+	// the records go to the store also after a stop: they name the files
+	// this run wrote
+	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
 	rendered := 0
 	for i, m := range moments {
@@ -260,8 +271,14 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			break
 		}
 		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
-		cl := inventory.Clip{SourceID: src.ID, MomentID: m.ID, Status: "pending"}
 		path := clipPath(outDir, m.ID)
+		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, Status: "pending"})
+		if err != nil {
+			return failed(storeErr(err))
+		}
+		if last, err = dropClips(db, last, func(old inventory.Clip) bool { return old.Path == path }); err != nil {
+			return failed(storeErr(err))
+		}
 		var caps media.Captions
 		if mode != captionsOff {
 			caps = media.Captions{
@@ -279,7 +296,6 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			log.line("clip %d failed: %s", i+1, out.SafeText(cl.Note))
 		} else {
 			cl.Status = "rendered"
-			cl.Path = path
 			rendered++
 			log.line("clip %d: %s", i+1, out.SafeText(path))
 			if res.Burned && made[media.SRTPath(path)] { // an .srt an earlier run left
@@ -292,7 +308,12 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 				}
 			}
 		}
-		if _, err := inventory.AddClip(ctx, cl); err != nil {
+		if err := inventory.SaveClip(db, cl); err != nil {
+			return failed(storeErr(err))
+		}
+	}
+	if ctx.Err() == nil {
+		if _, err := dropClips(db, last, func(inventory.Clip) bool { return true }); err != nil {
 			return failed(storeErr(err))
 		}
 	}
@@ -308,6 +329,22 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	return workResult{status: "partial", data: d, err: errc(codeRenderFailed, "%s", msg).
 		WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
+}
+
+// dropClips removes the records in clips that match, and returns the
+// others. A record that is gone already is no error.
+func dropClips(ctx context.Context, clips []inventory.Clip, match func(inventory.Clip) bool) ([]inventory.Clip, error) {
+	var kept []inventory.Clip
+	for _, cl := range clips {
+		if !match(cl) {
+			kept = append(kept, cl)
+			continue
+		}
+		if err := inventory.RemoveClip(ctx, cl.ID); err != nil && !isNotFound(err) {
+			return clips, err
+		}
+	}
+	return kept, nil
 }
 
 type clipCreateData struct {
@@ -425,7 +462,7 @@ func (d clipListData) Text() string {
 	fmt.Fprintf(&b, "%-10s %-8s %s\n", "STATUS", "MOMENT", "PATH OR NOTE")
 	for _, cl := range d.Clips {
 		extra := cl.Path
-		if extra == "" {
+		if extra == "" || cl.Status == "failed" {
 			extra = cl.Note
 		}
 		fmt.Fprintf(&b, "%-10s %-8s %s\n", cl.Status, shortID(cl.MomentID), out.SafeText(extra))

@@ -466,6 +466,21 @@ func sweepRuns(ctx context.Context) {
 	}
 }
 
+// sourceBusy is SOURCE_BUSY while a run of src goes, and nil when none
+// does. A command that removes or replaces records of src checks it
+// first: the run's worker reads and writes them.
+func sourceBusy(ctx context.Context, src inventory.Source) error {
+	id, err := sourceRunning(ctx, src)
+	if err != nil {
+		return storeErr(err)
+	}
+	if id == "" {
+		return nil
+	}
+	return errc(codeSourceBusy, "run %s of %q is still going", id, src.Name).
+		WithHint("wait for it, or stop it: `trady status` shows it")
+}
+
 // sourceRunning names a run of src that is going now, or "".
 func sourceRunning(ctx context.Context, src inventory.Source) (string, error) {
 	runs, err := inventory.ListRuns(ctx)

@@ -268,11 +268,8 @@ func sourceRemove(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	if id, err := sourceRunning(c.ctx, s); err != nil {
-		return c.fail(storeErr(err))
-	} else if id != "" {
-		return c.fail(errc(codeSourceBusy, "run %s of %q is still going", id, s.Name).
-			WithHint("wait for it, or stop it: `trady status` shows it"))
+	if err := sourceBusy(c.ctx, s); err != nil {
+		return c.fail(err)
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()
