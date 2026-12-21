@@ -38,6 +38,7 @@ const (
 	codeRenderFailed           = "RENDER_FAILED"
 	codeStoreLocked            = "STORE_LOCKED"
 	codeStoreKeyFailed         = "STORE_KEY_FAILED"
+	codeStoreKeyExists         = "STORE_KEY_EXISTS"
 	codeStorePassphraseInvalid = "STORE_PASSPHRASE_INVALID"
 	codeStoreNewer             = "STORE_NEWER"
 	codeStoreMigrationFailed   = "STORE_MIGRATION_FAILED"
@@ -85,6 +86,7 @@ var errorCodes = []errorCode{
 	{codeRunStopped, out.ExitError, "the run was stopped with --stop before it ended", "run the command again to start a new run"},
 	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
 	{codeStorePassphraseInvalid, out.ExitUsage, "a new store takes as its passphrase only 256 random bits as a generator writes them (64 hex, 43 base64url or 52 base32 characters), never one a person makes up", "make one with `openssl rand -hex 32`, keep it in a password manager, and export it as TRADY_VAULT_PASS; or unset TRADY_VAULT_PASS, and trady keeps a random key in the keychain or in store.key"},
+	{codeStoreKeyExists, out.ExitConflict, "the macOS keychain holds a store key for this home, but the home has no store, and a new store would replace that key", "put back the store.db that key opens; to start a new store instead, remove that keychain item yourself (the stores it opens then never open again), or set TRADY_KEYCHAIN=off; see docs/features/store.md"},
 	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
 	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
 	{codeStoreDamaged, out.ExitError, "store.db was changed outside trady, or is damaged, so trady does not read it; nothing was changed", "put back a copy of store.db you trust (store.db.v<N>.bak, or your own backup); see docs/features/store.md"},
@@ -122,6 +124,8 @@ func storeErr(err error) error {
 		return nil
 	case errors.Is(err, store.ErrLocked):
 		return errc(codeStoreLocked, "%v", err)
+	case errors.Is(err, store.ErrKeyExists):
+		return errc(codeStoreKeyExists, "%v", err)
 	case errors.Is(err, store.ErrPassphraseForm):
 		return errc(codeStorePassphraseInvalid, "%v", err)
 	case errors.Is(err, store.ErrKey), errors.Is(err, sealdb.ErrWrongKey):

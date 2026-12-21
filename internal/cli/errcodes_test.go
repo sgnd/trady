@@ -68,6 +68,7 @@ func TestStoreErrorsGetTheirCodes(t *testing.T) {
 		sealdb.ErrNewerFormat:                                          codeStoreNewer,
 		inventory.ErrUpgrade:                                           codeStoreMigrationFailed,
 		fmt.Errorf("x: %w", store.ErrBusy):                             codeStoreBusy,
+		fmt.Errorf("%w (x)", store.ErrKeyExists):                       codeStoreKeyExists,
 		store.ErrPassphraseForm:                                        codeStorePassphraseInvalid,
 		fmt.Errorf("x: %w", sealdb.ErrTampered):                        codeStoreDamaged,
 		fmt.Errorf("%w: %w", inventory.ErrUpgrade, sealdb.ErrTampered): codeStoreDamaged,

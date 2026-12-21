@@ -50,6 +50,10 @@ var (
 	ErrBusy       = errors.New("store: busy (another trady process holds it)")
 	// ErrPassphraseForm: a new store takes only a passphrase a generator
 	// made, never one a person made up (GeneratedForm).
+	// ErrKeyExists: the keychain holds a store key for this home but the
+	// home has no store; a new store would make the stores that key opens
+	// unreadable, so trady does not make one.
+	ErrKeyExists      = errors.New("store: the macOS keychain holds a store key for this home, but the home has no store.db")
 	ErrPassphraseForm = errors.New("store: TRADY_VAULT_PASS is not a 256-bit value as a generator writes it (64 hex, 43 base64url or 52 base32 characters)")
 )
 

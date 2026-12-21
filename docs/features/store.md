@@ -24,6 +24,19 @@ trady picks the first that applies when it creates the store:
 
 `trady doctor` prints `key_mode`.
 
+### The keychain key
+
+trady never replaces a keychain item. When the keychain already holds a
+store key for this home but the home has no `store.db` (the file was
+moved, or is not back from a backup yet), trady makes no new store and
+stops with `STORE_KEY_EXISTS`: a new key would mean the old store and its
+`.bak` copies never open again. Put the `store.db` back, or, to start a
+new store on purpose, remove the item first; the message names it:
+
+```sh
+security delete-generic-password -s "trady vault ..." -a trady
+```
+
 ### The passphrase
 
 A new store takes as its passphrase only a value a generator made: 64 hex
