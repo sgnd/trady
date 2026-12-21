@@ -148,7 +148,7 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 }
 
 // SuggestMoments builds evenly spaced placeholder moments when AI scoring is not available.
-func SuggestMoments(projectID string, durationSec float64) []inventory.Moment {
+func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 	if durationSec <= 0 {
 		durationSec = 60
 	}
@@ -176,12 +176,12 @@ func SuggestMoments(projectID string, durationSec float64) []inventory.Moment {
 			score = 50
 		}
 		out = append(out, inventory.Moment{
-			ProjectID: projectID,
-			Title:     fmt.Sprintf("Moment %d", i+1),
-			Category:  cats[i%len(cats)],
-			Score:     score,
-			StartSec:  start,
-			EndSec:    end,
+			SourceID: sourceID,
+			Title:    fmt.Sprintf("Moment %d", i+1),
+			Category: cats[i%len(cats)],
+			Score:    score,
+			StartSec: start,
+			EndSec:   end,
 		})
 	}
 	return out

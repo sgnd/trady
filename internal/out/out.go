@@ -13,14 +13,32 @@ import (
 	"golang.org/x/term"
 )
 
+// Exit codes are part of the contract, with komando's meanings, so an
+// agent that knows one knows the other. Exits 4 and 5 are komando's for a
+// server that cannot be reached or that failed; trady has no server.
 const (
 	ExitOK       = 0
 	ExitError    = 1
 	ExitUsage    = 2
 	ExitNotFound = 3
 	ExitPolicy   = 6
+	ExitTimeout  = 7
 	ExitConflict = 8
 )
+
+// ExitCodes is the exit table `trady schema` prints.
+var ExitCodes = []struct {
+	Exit    int    `json:"exit"`
+	Meaning string `json:"meaning"`
+}{
+	{ExitOK, "done"},
+	{ExitError, "failed on this computer; error.code says what failed"},
+	{ExitUsage, "a command, flag or argument is wrong"},
+	{ExitNotFound, "a recording, file, item or program it needs is not there"},
+	{ExitPolicy, "stopped for safety: it needs a person, or a person's yes"},
+	{ExitTimeout, "a wait ran out"},
+	{ExitConflict, "the state is not what the command expected (a name is taken)"},
+}
 
 const Contract = 1
 
@@ -41,8 +59,15 @@ func Errf(exit int, code, hint, format string, a ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, a...), Hint: hint, Exit: exit}
 }
 
+// The hints of the codes this package makes itself.
+const (
+	UsageHint       = "see how to use it with `trady --help`, or every command with `trady schema`"
+	NeedsPersonHint = "ask a person to run this in their own terminal"
+	ErrorHint       = "read the message; `trady doctor` checks this computer"
+)
+
 func Usage(format string, a ...any) *Error {
-	return Errf(ExitUsage, "USAGE", "run with --help or `trady schema` for the command reference", format, a...)
+	return Errf(ExitUsage, "USAGE", UsageHint, format, a...)
 }
 
 type Envelope struct {
@@ -58,6 +83,7 @@ type Meta struct {
 	Version    string `json:"version"`
 	DurationMS int64  `json:"duration_ms"`
 	DryRun     bool   `json:"dry_run,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
 }
 
 type Texter interface{ Text() string }
@@ -70,6 +96,7 @@ type Printer struct {
 	Version string
 	start   time.Time
 	cmd     string
+	limit   int // the --limit a list stopped at; 0 when it showed all
 }
 
 var P = &Printer{Out: os.Stdout, Err: os.Stderr, Format: "auto", start: time.Now()}
@@ -79,6 +106,14 @@ func (p *Printer) Reset(command string) {
 	defer p.mu.Unlock()
 	p.cmd = command
 	p.start = time.Now()
+	p.limit = 0
+}
+
+// Truncated says the list printed next stopped at --limit n.
+func (p *Printer) Truncated(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.limit = n
 }
 
 func (p *Printer) useJSON() bool {
@@ -97,6 +132,7 @@ func (p *Printer) meta() Meta {
 		Contract:   Contract,
 		Version:    p.Version,
 		DurationMS: time.Since(p.start).Milliseconds(),
+		Truncated:  p.limit > 0,
 	}
 }
 
@@ -108,6 +144,9 @@ func (p *Printer) Print(data any) {
 		enc.SetEscapeHTML(false)
 		_ = enc.Encode(Envelope{OK: true, Command: p.cmd, Data: data, Meta: p.meta()})
 		return
+	}
+	if p.limit > 0 {
+		fmt.Fprintf(p.Err, "Note: showing the first %d; --limit 0 shows all\n", p.limit)
 	}
 	switch t := data.(type) {
 	case Texter:
@@ -126,7 +165,7 @@ func (p *Printer) Fail(err error) int {
 	defer p.mu.Unlock()
 	e, ok := err.(*Error)
 	if !ok {
-		e = Errf(ExitError, "ERROR", "read the message; `trady doctor` checks this computer", "%v", err)
+		e = Errf(ExitError, "ERROR", ErrorHint, "%v", err)
 	}
 	if e.Exit == 0 {
 		e.Exit = ExitError
@@ -154,27 +193,48 @@ func IsAgent() bool {
 
 // NeedsPerson stops an agent that needs a human at a TTY.
 func NeedsPerson(what string) *Error {
-	return Errf(ExitPolicy, "NEEDS_PERSON", "ask a person to run this in their own terminal",
-		"%s needs a person at a terminal", what)
+	return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal", what)
 }
 
-func ParseOutputFlag(args []string) (rest []string, format string) {
+// ParseOutputFlag takes -o/--output FORMAT out of args. FORMAT is json,
+// text or auto (JSON when stdout is not a terminal, or TRADY_OUTPUT=json).
+// Words after "--" are left alone.
+func ParseOutputFlag(args []string) (rest []string, format string, err *Error) {
 	format = "auto"
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		val, has := "", true
 		switch {
+		case a == "--":
+			return append(rest, args[i:]...), format, checkFormat(format)
 		case a == "-o" || a == "--output":
-			if i+1 < len(args) {
-				format = args[i+1]
-				i++
+			if i+1 >= len(args) {
+				return nil, "", Usage("%s needs a format: json, text or auto", a)
 			}
+			i++
+			val = args[i]
 		case strings.HasPrefix(a, "-o="):
-			format = strings.TrimPrefix(a, "-o=")
+			val = strings.TrimPrefix(a, "-o=")
 		case strings.HasPrefix(a, "--output="):
-			format = strings.TrimPrefix(a, "--output=")
+			val = strings.TrimPrefix(a, "--output=")
 		default:
+			has = false
 			rest = append(rest, a)
 		}
+		if has {
+			format = val
+			if err := checkFormat(format); err != nil {
+				return nil, "", err
+			}
+		}
 	}
-	return rest, format
+	return rest, format, nil
+}
+
+func checkFormat(f string) *Error {
+	switch f {
+	case "json", "text", "auto":
+		return nil
+	}
+	return Usage("unknown output format %q: use json, text or auto", f)
 }

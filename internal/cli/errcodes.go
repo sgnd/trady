@@ -1,0 +1,163 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/sealdb"
+	"github.com/sgnd/trady/internal/store"
+)
+
+// errorCode is one row of the catalogue `trady schema` prints: a code trady
+// gives, its exit code, what it means and the usual next step. A code is
+// <SUBJECT>_<OUTCOME>, and the outcome decides the exit code as in komando
+// (checkCodes). A code is never renamed once released.
+type errorCode struct {
+	Code    string `json:"code"`
+	Exit    int    `json:"exit"`
+	Meaning string `json:"meaning"`
+	Hint    string `json:"hint"`
+}
+
+const (
+	codeUsage                = "USAGE"
+	codeNeedsPerson          = "NEEDS_PERSON"
+	codeConfirmRequired      = "CONFIRM_REQUIRED"
+	codeError                = "ERROR"
+	codeSourceNotFound       = "SOURCE_NOT_FOUND"
+	codeSourceExists         = "SOURCE_EXISTS"
+	codeFileNotFound         = "FILE_NOT_FOUND"
+	codeTranscriptNotFound   = "TRANSCRIPT_NOT_FOUND"
+	codeMomentNotFound       = "MOMENT_NOT_FOUND"
+	codeEngineMissing        = "ENGINE_MISSING"
+	codeModelMissing         = "MODEL_MISSING"
+	codeRenderFailed         = "RENDER_FAILED"
+	codeStoreLocked          = "STORE_LOCKED"
+	codeStoreKeyFailed       = "STORE_KEY_FAILED"
+	codeStoreNewer           = "STORE_NEWER"
+	codeStoreMigrationFailed = "STORE_MIGRATION_FAILED"
+	codeNoFolder             = "NO_FOLDER"
+	codeWriteFailed          = "WRITE_FAILED"
+)
+
+var errorCodes = []errorCode{
+	{codeUsage, out.ExitUsage, "a command, flag or argument is wrong", out.UsageHint},
+	{codeSourceNotFound, out.ExitNotFound, "no recording in trady's list has that name", "see the names with `trady source list`"},
+	{codeFileNotFound, out.ExitNotFound, "the path is not a file trady can read", "give the path of a video or audio file"},
+	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
+	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
+	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "see the command that installs it with `trady doctor`"},
+	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "see the command that downloads it with `trady doctor`"},
+	{codeSourceExists, out.ExitConflict, "a recording with that name is in trady's list already", "give it another name: `trady source add NAME PATH`"},
+	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
+	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
+	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
+	{codeStoreLocked, out.ExitError, "the store's key is a passphrase, and TRADY_VAULT_PASS is not set", "the person who set the passphrase exports TRADY_VAULT_PASS in the shell that runs trady (an AI agent asks the user; it never sees the passphrase)"},
+	{codeStoreKeyFailed, out.ExitError, "the store's key is missing, too short, or does not open the store", "check the store and its key with `trady doctor`"},
+	{codeStoreNewer, out.ExitError, "a newer trady wrote the store", "install the newest trady, then run it again: `trady version` shows this one"},
+	{codeStoreMigrationFailed, out.ExitError, "a store an older trady wrote could not be brought to this version; nothing was changed", "check the store with `trady doctor`, then run it again"},
+	{codeNoFolder, out.ExitError, "trady cannot find the folder to install into", "set HOME, or run it from the project folder"},
+	{codeWriteFailed, out.ExitError, "a file could not be written", "check that you may write to the folder the message names"},
+	{codeError, out.ExitError, "a failure with no more specific code", out.ErrorHint},
+}
+
+var catalog = func() map[string]errorCode {
+	m := map[string]errorCode{}
+	for _, e := range errorCodes {
+		m[e.Code] = e
+	}
+	return m
+}()
+
+// errc is an error with a code from the catalogue, its exit code and its
+// usual hint; WithHint gives a more exact hint. A code missing from the
+// catalogue is a bug in trady, so it panics.
+func errc(code, format string, a ...any) *out.Error {
+	row, ok := catalog[code]
+	if !ok {
+		panic("trady: error code " + code + " is not in errcodes.go")
+	}
+	return out.Errf(row.Exit, code, row.Hint, format, a...)
+}
+
+// storeErr gives the failures of the store their codes. Any other error
+// is left as it is, and prints as ERROR.
+func storeErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, store.ErrLocked):
+		return errc(codeStoreLocked, "%v", err)
+	case errors.Is(err, store.ErrKey), errors.Is(err, sealdb.ErrWrongKey):
+		return errc(codeStoreKeyFailed, "%v", err)
+	case errors.Is(err, store.ErrNewerStore), errors.Is(err, sealdb.ErrNewerFormat):
+		return errc(codeStoreNewer, "%v", err)
+	case errors.Is(err, inventory.ErrUpgrade):
+		return errc(codeStoreMigrationFailed, "%v", err)
+	}
+	return err
+}
+
+func isNotFound(err error) bool { return errors.Is(err, sealdb.ErrNotFound) }
+
+// sourceErr is the error of looking up the recording NAME.
+func sourceErr(name string, err error) error {
+	if isNotFound(err) {
+		return errc(codeSourceNotFound, "no recording named %q", name)
+	}
+	return storeErr(err)
+}
+
+// outcomeExit is komando's exit code for each outcome word (S-8.2). An
+// outcome not listed is a failure on this computer, exit 1: trady has no
+// server, so FAILED is exit 1 here, not komando's 5 (spec exception E6).
+var outcomeExit = map[string]int{
+	"NOT_FOUND": out.ExitNotFound, "MISSING": out.ExitNotFound,
+	"EXISTS": out.ExitConflict, "IN_USE": out.ExitConflict, "CONFLICT": out.ExitConflict,
+	"BUSY": out.ExitConflict, "CHANGED": out.ExitConflict,
+	"INVALID": out.ExitUsage, "UNSUPPORTED": out.ExitUsage,
+	"REQUIRED": out.ExitPolicy,
+	"TIMEOUT":  out.ExitTimeout,
+}
+
+// codeExits are komando's codes that are not <SUBJECT>_<OUTCOME>.
+var codeExits = map[string]int{codeUsage: out.ExitUsage, codeNeedsPerson: out.ExitPolicy}
+
+var codeShape = regexp.MustCompile(`^[A-Z]+(_[A-Z]+)*$`)
+
+// checkCodes lists every way the catalogue breaks komando's rules for
+// error codes: the shape of a code, one row per code, and the exit code
+// its outcome word gives.
+func checkCodes(rows []errorCode) []string {
+	var bad []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if !codeShape.MatchString(r.Code) {
+			bad = append(bad, fmt.Sprintf("%s: a code is upper-case words joined by _", r.Code))
+		}
+		if seen[r.Code] {
+			bad = append(bad, r.Code+": listed twice")
+		}
+		seen[r.Code] = true
+		if r.Meaning == "" || r.Hint == "" {
+			bad = append(bad, r.Code+": no meaning or no hint")
+		}
+		want, ok := codeExits[r.Code]
+		if !ok {
+			want = out.ExitError
+			for outcome, exit := range outcomeExit {
+				if strings.HasSuffix(r.Code, "_"+outcome) {
+					want = exit
+				}
+			}
+		}
+		if r.Exit != want {
+			bad = append(bad, fmt.Sprintf("%s: exit %d, but its outcome gives exit %d", r.Code, r.Exit, want))
+		}
+	}
+	return bad
+}

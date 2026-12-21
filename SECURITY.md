@@ -1,8 +1,8 @@
 # Security
 
-trady holds local project state and secrets (sealed store under `~/.trady`,
-vault for API keys and similar). A security bug can expose that data to an
-AI agent or another user of the same machine.
+trady holds local records of your recordings, transcripts, moments and
+clips (a sealed store under `~/.trady`). A security bug can expose that data
+to an AI agent or another user of the same machine.
 
 ## Report a problem
 
@@ -17,8 +17,8 @@ changed.
 
 ## What counts
 
-- Reading a vault secret without a human approving it (JSON output, errors, logs).
-- An AI agent seeing secret values that should stay hidden / `secret:NAME`.
+- Reading the store's records or key without the key's owner (JSON output, errors, logs).
+- An AI agent running a command that should stop with `NEEDS_PERSON`.
 - Tampering with `~/.trady` that goes unnoticed.
 - Changing `TRADY_HOME` for an agent without a person's yes.
 

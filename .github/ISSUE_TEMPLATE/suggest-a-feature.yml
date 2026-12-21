@@ -20,7 +20,7 @@ body:
     id: idea
     attributes:
       label: How could trady help?
-      description: Optional. A command you imagine, like `trady project run ep1 --scorer loudness`.
+      description: Optional. A command you imagine, like `trady moment create ep1 --scorer loudness`.
   - type: checkboxes
     id: rules
     attributes:

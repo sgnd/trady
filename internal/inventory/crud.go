@@ -17,10 +17,6 @@ func decodeSource(b []byte) (Source, error) {
 	var s Source
 	return s, json.Unmarshal(b, &s)
 }
-func decodeProject(b []byte) (Project, error) {
-	var p Project
-	return p, json.Unmarshal(b, &p)
-}
 func decodeMoment(b []byte) (Moment, error) {
 	var m Moment
 	return m, json.Unmarshal(b, &m)
@@ -34,7 +30,7 @@ func decodeJob(b []byte) (Job, error) {
 	return j, json.Unmarshal(b, &j)
 }
 
-// ErrConflict means a source or project with that name already exists.
+// ErrConflict means a source with that name already exists.
 var ErrConflict = errors.New("already exists")
 
 func AddSource(ctx context.Context, name, path string, probe Source) (Source, error) {
@@ -74,14 +70,28 @@ func GetSource(ctx context.Context, idOrName string) (Source, error) {
 	return Source{}, sealdb.ErrNotFound
 }
 
+// RemoveSource takes a recording out of trady's list with every record that
+// hangs on it: its transcript, moments, clips and jobs. Files on disk stay.
 func RemoveSource(ctx context.Context, idOrName string) error {
 	s, err := GetSource(ctx, idOrName)
 	if err != nil {
 		return err
 	}
-	if t, err := GetTranscript(ctx, s.ID); err == nil {
-		if err := deleteID(ctx, t.ID); err != nil {
-			return err
+	if err := RemoveTranscript(ctx, s.ID); err != nil && !errors.Is(err, sealdb.ErrNotFound) {
+		return err
+	}
+	if _, err := ClearOutput(ctx, s.ID); err != nil {
+		return err
+	}
+	jobs, err := ListJobs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.SourceID == s.ID {
+			if err := deleteID(ctx, j.ID); err != nil {
+				return err
+			}
 		}
 	}
 	return deleteID(ctx, s.ID)
@@ -120,88 +130,43 @@ func GetTranscript(ctx context.Context, sourceID string) (Transcript, error) {
 	return Transcript{}, sealdb.ErrNotFound
 }
 
-func CreateProject(ctx context.Context, name, sourceIDOrName string) (Project, error) {
-	src, err := GetSource(ctx, sourceIDOrName)
-	if err != nil {
-		return Project{}, fmt.Errorf("source: %w", err)
-	}
-	if name == "" {
-		name = src.Name + "-project"
-	}
-	if _, err := GetProject(ctx, name); err == nil {
-		return Project{}, fmt.Errorf("project %q: %w", name, ErrConflict)
-	}
-	id, err := sealrow.NewID()
-	if err != nil {
-		return Project{}, err
-	}
-	now := time.Now().UTC()
-	p := Project{ID: id, Name: name, SourceID: src.ID, Status: "pending", CreatedAt: now, UpdatedAt: now}
-	_, err = putJSON(ctx, TypeProject, id, p)
-	return p, err
-}
-
-func ListProjects(ctx context.Context) ([]Project, error) {
-	return listJSON(ctx, TypeProject, decodeProject)
-}
-
-func GetProject(ctx context.Context, idOrName string) (Project, error) {
-	all, err := ListProjects(ctx)
-	if err != nil {
-		return Project{}, err
-	}
-	for _, p := range all {
-		if p.ID == idOrName || p.Name == idOrName {
-			return p, nil
-		}
-	}
-	return Project{}, sealdb.ErrNotFound
-}
-
-func SaveProject(ctx context.Context, p Project) error {
-	p.UpdatedAt = time.Now().UTC()
-	_, err := putJSON(ctx, TypeProject, p.ID, p)
-	return err
-}
-
-func RemoveProject(ctx context.Context, idOrName string) error {
-	p, err := GetProject(ctx, idOrName)
+// RemoveTranscript removes the transcript of a source.
+func RemoveTranscript(ctx context.Context, sourceID string) error {
+	t, err := GetTranscript(ctx, sourceID)
 	if err != nil {
 		return err
 	}
-	if err := ClearProjectOutput(ctx, p.ID); err != nil {
-		return err
-	}
-	return deleteID(ctx, p.ID)
+	return deleteID(ctx, t.ID)
 }
 
-// ClearProjectOutput removes a project's moments and clips.
-func ClearProjectOutput(ctx context.Context, projectID string) error {
-	moments, err := ListMoments(ctx, projectID)
+// ClearOutput removes every moment and clip of a source and says how many
+// moments went.
+func ClearOutput(ctx context.Context, sourceID string) (int, error) {
+	moments, err := ListMoments(ctx, sourceID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, m := range moments {
 		if err := deleteID(ctx, m.ID); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	clips, err := ListClips(ctx, projectID)
+	clips, err := ListClips(ctx, sourceID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, c := range clips {
 		if err := deleteID(ctx, c.ID); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(moments), nil
 }
 
-// ClearSuggested removes the scored moments and every clip of a project and
-// keeps the moments a person or an agent picked with `moment set`.
-func ClearSuggested(ctx context.Context, projectID string) error {
-	moments, err := ListMoments(ctx, projectID)
+// ClearSuggested removes the scored moments and every clip of a source and
+// keeps the moments a person or an agent picked with `moment add`.
+func ClearSuggested(ctx context.Context, sourceID string) error {
+	moments, err := ListMoments(ctx, sourceID)
 	if err != nil {
 		return err
 	}
@@ -213,7 +178,12 @@ func ClearSuggested(ctx context.Context, projectID string) error {
 			return err
 		}
 	}
-	clips, err := ListClips(ctx, projectID)
+	return ClearClips(ctx, sourceID)
+}
+
+// ClearClips removes every clip record of a source; the files stay.
+func ClearClips(ctx context.Context, sourceID string) error {
+	clips, err := ListClips(ctx, sourceID)
 	if err != nil {
 		return err
 	}
@@ -225,28 +195,44 @@ func ClearSuggested(ctx context.Context, projectID string) error {
 	return nil
 }
 
-// ClearPicks removes the picked moments of a project, so the next run scores
-// the transcript again. Their clips go with them.
-func ClearPicks(ctx context.Context, projectID string) error {
-	moments, err := ListMoments(ctx, projectID)
+// ClearPicks removes the picked moments of a source, so the next run scores
+// the transcript again, and says how many went. Their clips go with them.
+func ClearPicks(ctx context.Context, sourceID string) (int, error) {
+	moments, err := ListMoments(ctx, sourceID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	picked := map[string]bool{}
 	for _, m := range moments {
 		if m.Picked {
 			picked[m.ID] = true
 			if err := deleteID(ctx, m.ID); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	clips, err := ListClips(ctx, projectID)
+	return len(picked), removeClipsOf(ctx, sourceID, picked)
+}
+
+// RemoveMoment removes one moment and the clips cut from it.
+func RemoveMoment(ctx context.Context, id string) error {
+	m, err := getByID(ctx, id, decodeMoment)
+	if err != nil {
+		return err
+	}
+	if err := deleteID(ctx, m.ID); err != nil {
+		return err
+	}
+	return removeClipsOf(ctx, m.SourceID, map[string]bool{m.ID: true})
+}
+
+func removeClipsOf(ctx context.Context, sourceID string, moments map[string]bool) error {
+	clips, err := ListClips(ctx, sourceID)
 	if err != nil {
 		return err
 	}
 	for _, c := range clips {
-		if picked[c.MomentID] {
+		if moments[c.MomentID] {
 			if err := deleteID(ctx, c.ID); err != nil {
 				return err
 			}
@@ -265,14 +251,15 @@ func AddMoment(ctx context.Context, m Moment) (Moment, error) {
 	return m, err
 }
 
-func ListMoments(ctx context.Context, projectID string) ([]Moment, error) {
+// ListMoments lists the moments of a source, or every moment for "".
+func ListMoments(ctx context.Context, sourceID string) ([]Moment, error) {
 	all, err := listJSON(ctx, TypeMoment, decodeMoment)
 	if err != nil {
 		return nil, err
 	}
 	out := []Moment{}
 	for _, m := range all {
-		if projectID == "" || m.ProjectID == projectID {
+		if sourceID == "" || m.SourceID == sourceID {
 			out = append(out, m)
 		}
 	}
@@ -289,14 +276,15 @@ func AddClip(ctx context.Context, c Clip) (Clip, error) {
 	return c, err
 }
 
-func ListClips(ctx context.Context, projectID string) ([]Clip, error) {
+// ListClips lists the clips of a source, or every clip for "".
+func ListClips(ctx context.Context, sourceID string) ([]Clip, error) {
 	all, err := listJSON(ctx, TypeClip, decodeClip)
 	if err != nil {
 		return nil, err
 	}
 	out := []Clip{}
 	for _, c := range all {
-		if projectID == "" || c.ProjectID == projectID {
+		if sourceID == "" || c.SourceID == sourceID {
 			out = append(out, c)
 		}
 	}
@@ -323,10 +311,6 @@ func AddJob(ctx context.Context, j Job) (Job, error) {
 
 func ListJobs(ctx context.Context) ([]Job, error) {
 	return listJSON(ctx, TypeJob, decodeJob)
-}
-
-func GetJob(ctx context.Context, id string) (Job, error) {
-	return getByID(ctx, id, decodeJob)
 }
 
 func SaveJob(ctx context.Context, j Job) error {

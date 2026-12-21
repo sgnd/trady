@@ -42,12 +42,10 @@ type runner struct {
 	pass string
 }
 
-const testSecret = "tok-0123456789-abcdef"
-
 func (r runner) run(args ...string) (envelope, int) {
 	r.t.Helper()
 	cmd := exec.Command(r.bin, append(args, "-o", "json")...)
-	cmd.Env = append(os.Environ(), "TRADY_HOME="+r.home, "TRADY_VAULT_PASS="+r.pass, "TRADY_AGENT=1", "TRADY_NO_DIALOG=1", "TRADY_TEST_TOKEN="+testSecret, "TRADY_TEST_EMPTY=")
+	cmd.Env = append(os.Environ(), "TRADY_HOME="+r.home, "TRADY_VAULT_PASS="+r.pass, "TRADY_AGENT=1")
 	b, err := cmd.Output()
 	code := 0
 	var ee *exec.ExitError
@@ -55,9 +53,6 @@ func (r runner) run(args ...string) (envelope, int) {
 		code = ee.ExitCode()
 	} else if err != nil {
 		r.t.Fatalf("%v: %v", args, err)
-	}
-	if bytes.Contains(b, []byte(testSecret)) {
-		r.t.Fatalf("%v: output holds the secret value", args)
 	}
 	var e envelope
 	if err := json.Unmarshal(b, &e); err != nil {
@@ -107,6 +102,7 @@ func TestEndToEnd(t *testing.T) {
 
 	r.ok("version")
 	r.ok("doctor")
+	r.ok("schema")
 
 	// empty lists are [] in JSON, never null
 	e := r.ok("source", "list")
@@ -117,67 +113,67 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("source list: want [], got %s", e.Data)
 	}
 
-	r.ok("source", "add", media, "--name", "ep1")
-	r.fail("CONFLICT", 8, "source", "add", media, "--name", "ep1")
-	r.fail("FILE_NOT_FOUND", 3, "source", "add", filepath.Join(home, "missing.mp4"))
+	r.ok("source", "add", "ep1", media)
+	r.fail("SOURCE_EXISTS", 8, "source", "add", "ep1", media)
+	r.fail("FILE_NOT_FOUND", 3, "source", "add", "ep9", filepath.Join(home, "missing.mp4"))
+	r.ok("source", "show", "ep1")
 
-	r.ok("project", "create", "ep1", "--name", "cuts")
-	r.fail("CONFLICT", 8, "project", "create", "ep1", "--name", "cuts")
-	r.fail("NOT_FOUND", 3, "project", "create", "nope", "--name", "x")
-
-	// the file is not a video, so no clip renders: the job fails and says so.
-	// With ffmpeg the cut fails (RENDER_FAILED); without it nothing is tried
-	// (TOOL_MISSING). Either way the run exits non-zero.
+	// the file is not a video, so no clip renders: the run fails and says so.
+	// With ffmpeg the cut fails (RENDER_FAILED, exit 1); without it nothing
+	// is tried (ENGINE_MISSING, exit 3). Either way the run exits non-zero.
 	noClipCode, noClipExit := "RENDER_FAILED", 1
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		noClipCode, noClipExit = "TOOL_MISSING", 6
+		noClipCode, noClipExit = "ENGINE_MISSING", 3
 	}
-	r.fail(noClipCode, noClipExit, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
-	if e := r.ok("job", "list"); !bytes.Contains(e.Data, []byte(`"status":"failed"`)) || !bytes.Contains(e.Data, []byte("0 of ")) {
-		t.Fatalf("job list after a run with no clip: %s", e.Data)
+	r.fail(noClipCode, noClipExit, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
+	if e := r.ok("status"); !bytes.Contains(e.Data, []byte(`"status":"failed"`)) || !bytes.Contains(e.Data, []byte("0 of ")) {
+		t.Fatalf("status after a run with no clip: %s", e.Data)
 	}
-	if n := count(t, r.ok("moment", "list", "cuts")); n == 0 {
+	if n := count(t, r.ok("moment", "list", "ep1")); n == 0 {
 		t.Fatal("moment list: want at least one moment")
 	}
-	if n := count(t, r.ok("clip", "list", "cuts")); n == 0 {
+	if n := count(t, r.ok("clip", "list", "ep1")); n == 0 {
 		t.Fatal("clip list: want at least one clip")
 	}
 	r.ok("list")
-	r.ok("job", "list")
 
-	// running again replaces the moments instead of adding more
-	before := count(t, r.ok("moment", "list", "cuts"))
-	r.fail(noClipCode, noClipExit, "project", "run", "cuts", "--out", filepath.Join(home, "out"))
-	if after := count(t, r.ok("moment", "list", "cuts")); after != before {
+	// running again cuts the same moments instead of adding more
+	before := count(t, r.ok("moment", "list", "ep1"))
+	r.fail(noClipCode, noClipExit, "clip", "create", "ep1", "--to", filepath.Join(home, "out"))
+	if after := count(t, r.ok("moment", "list", "ep1")); after != before {
 		t.Fatalf("second run: %d moments, want %d", after, before)
 	}
+	r.ok("moment", "add", "ep1", "--start", "1", "--end", "10")
+	r.ok("moment", "remove", "ep1", "--picked")
 
-	// removing a project removes its moments and clips
-	r.ok("project", "rm", "cuts")
-	r.fail("NOT_FOUND", 3, "moment", "list", "cuts")
-	r.ok("project", "create", "ep1", "--name", "cuts")
-	if n := count(t, r.ok("moment", "list", "cuts")); n != 0 {
-		t.Fatalf("moment list after rm and re-create: want 0, got %d", n)
+	// removing a recording removes its moments and clips
+	r.ok("source", "remove", "ep1")
+	r.fail("SOURCE_NOT_FOUND", 3, "moment", "list", "ep1")
+	r.ok("source", "add", "ep1", media)
+	if n := count(t, r.ok("moment", "list", "ep1")); n != 0 {
+		t.Fatalf("moment list after remove and add: want 0, got %d", n)
 	}
 
-	r.ok("source", "rm", "ep1")
-	r.fail("NOT_FOUND", 3, "source", "rm", "ep1")
-	r.fail("USAGE", 2, "nosuchcommand")
-	r.fail("USAGE", 2, "clip", "export", "cuts")
+	r.ok("source", "remove", "ep1")
+	r.fail("SOURCE_NOT_FOUND", 3, "source", "remove", "ep1")
+
+	// removed commands are unknown, with no alias
+	for _, old := range [][]string{{"project", "list"}, {"job", "list"}, {"secret", "list"}, {"guide"}, {"help"}, {"nosuchcommand"}, {"source", "rm", "ep1"}} {
+		r.fail("USAGE", 2, old...)
+	}
 
 	// argument checks
 	r.fail("USAGE", 2, "source", "list", "extra")
 	r.fail("USAGE", 2, "source", "add")
-	r.fail("USAGE", 2, "source", "add", media, "another")
-	r.fail("USAGE", 2, "source", "add", media, "--name")
+	r.fail("USAGE", 2, "source", "add", media, "--name", "x")
 	r.fail("USAGE", 2, "source", "add", media, "--bogus")
-	r.fail("USAGE", 2, "project", "get", "a", "b")
+	r.fail("USAGE", 2, "source", "show", "a", "b")
 	r.fail("USAGE", 2, "version", "extra")
 	r.fail("USAGE", 2, "doctor", "--bogus")
 	r.fail("USAGE", 2, "list", "extra")
-	r.fail("SECRET_IN_ARGS", 2, "secret", "set", "TOKEN", "the-value")
-	r.ok("source", "add", media, "--name=ep2")
-	r.fail("NO_TRANSCRIPT", 3, "source", "transcript", "ep2")
+	r.fail("USAGE", 2, "list", "-o", "yaml")
+	r.ok("source", "add", media)
+	r.fail("TRANSCRIPT_NOT_FOUND", 3, "transcript", "read", "ep")
 }
 
 func TestShortPassphrase(t *testing.T) {
@@ -190,39 +186,5 @@ func TestShortPassphrase(t *testing.T) {
 	if err := os.WriteFile(media, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.fail("KEY", 6, "source", "add", media)
-}
-
-func TestSecrets(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the binary")
-	}
-	r := runner{t: t, bin: buildBinary(t), home: t.TempDir(), pass: "a-test-passphrase-long-enough"}
-
-	e := r.ok("secret", "list")
-	var l struct {
-		Secrets []any `json:"secrets"`
-	}
-	if err := json.Unmarshal(e.Data, &l); err != nil || l.Secrets == nil {
-		t.Fatalf("secret list: want [], got %s", e.Data)
-	}
-
-	r.ok("secret", "set", "api", "--from-env", "TRADY_TEST_TOKEN")
-	r.ok("secret", "set", "api", "--from-env", "TRADY_TEST_TOKEN") // overwrite
-	if n := count(t, r.ok("secret", "list")); n != 1 {
-		t.Fatalf("secret list: want 1, got %d", n)
-	}
-	r.ok("secret", "show", "api")
-
-	// an agent can never print or type a value
-	r.fail("NEEDS_PERSON", 6, "secret", "show", "api", "--reveal")
-	r.fail("NEEDS_PERSON", 6, "secret", "set", "other")
-	r.fail("SECRET_IN_ARGS", 2, "secret", "set", "other", testSecret)
-
-	r.fail("USAGE", 2, "secret", "set", "other", "--from-env", "TRADY_TEST_EMPTY")
-	r.fail("USAGE", 2, "secret", "set", "bad name", "--from-env", "TRADY_TEST_TOKEN")
-	r.fail("SECRET_NOT_FOUND", 3, "secret", "show", "nope")
-
-	r.ok("secret", "rm", "api")
-	r.fail("SECRET_NOT_FOUND", 3, "secret", "rm", "api")
+	r.fail("STORE_KEY_FAILED", 1, "source", "add", media)
 }

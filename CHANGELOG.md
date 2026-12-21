@@ -10,23 +10,51 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Changed
+
+- The command tree follows komando's: `trady TYPE VERB NAME [ITEM] [flags]` for `source`, `transcript`, `moment` and `clip`, and `trady NOUN [KIND] VERB` for trady's own things. One table in the code is the source of the router, `--help` at every level and `trady schema`. Old names answer "unknown command"; there are no aliases:
+
+  | Was | Now |
+  |---|---|
+  | `source add PATH --name NAME` | `source add NAME PATH`, or `source add PATH...` |
+  | `source transcribe NAME` | `transcript create NAME` |
+  | `source transcript NAME` | `transcript read NAME` |
+  | `source rm NAME` | `source remove NAME` (also its transcript, moments, clips and runs; files stay) |
+  | `project create`, `list`, `get`, `status` | gone: moments and clips hang on the recording; `source show NAME`, `status` |
+  | `project run NAME --out DIR` | `clip create NAME --to DIR` |
+  | `project rm` | `moment remove NAME --all` |
+  | `moment set NAME --start --end --title` | `moment add NAME --start SEC --end SEC --title TEXT` |
+  | `moment set NAME --clear` | `moment remove NAME --picked` |
+  | `job list`, `job get` | `status` |
+  | `guide install` | `agent skill install` |
+  | `guide`, `help` | `--help` or `-h` on any command, the skill, `trady schema` |
+
+- Error codes follow komando's `<SUBJECT>_<OUTCOME>` rule, and the exit codes are komando's: 0, 1, 2, 3, 6, 7 and 8. A missing ffmpeg, ffprobe or whisper-cli is `ENGINE_MISSING` and a missing model `MODEL_MISSING`, both exit 3 (was `TOOL_MISSING`, exit 6, the code komando keeps for a safety stop). `NOT_FOUND` is `SOURCE_NOT_FOUND`, `CONFLICT` is `SOURCE_EXISTS`, `NO_TRANSCRIPT` is `TRANSCRIPT_NOT_FOUND`, and the store's `KEY` and `LOCKED` are `STORE_KEY_FAILED` and `STORE_LOCKED`, exit 1 (were exit 6).
+- `trady schema` prints every command with its type, verb, class, tier, what an AI agent may do, its flags and examples, plus the global flags, the exit codes, the error codes and the store version.
+- `store.db` keeps a format version. A store without one is version 1; this release writes version 2, where moments, clips and runs hang on their recording. Opening a version 1 store upgrades it in one write and keeps the old file as `store.db.v1.bak`. A store from a newer trady is refused with `STORE_NEWER`.
+- `-o text` prints words for every command; `source add`, `source remove` and `moment set` printed JSON before. `-o` with any value but `json`, `text` or `auto` is a usage error.
+- `agent skill install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
+- Release headings are `## vX.Y.Z` and the release title is the tag.
+- The README quick start uses `trady`, with caption setup for each system.
+
 ### Added
 
-- Word-by-word captions. `source transcribe` now asks whisper.cpp for word times (`-ml 1 -sow`) and keeps them with the transcript. `project run` burns them in with ffmpeg and libass as an ASS file: up to four words a line, each word fills with colour while it is spoken, sized for the video (portrait or landscape). A transcript made before this release has line times only: its clips keep the old one-line captions, and `source transcribe` again gives word by word.
+- `source show`, `transcript remove`, `moment create` (score without cutting), and `moment remove NAME ITEM` to drop one moment before `clip create`. `clip create` cuts the moments a recording has and scores new ones only when it has none.
+- `--limit N` on `list`, `source list`, `moment list`, `clip list` and `status`; a cut list sets `meta.truncated`.
+- Word-by-word captions. `transcript create` asks whisper.cpp for word times (`-ml 1 -sow`) and keeps them with the transcript. `clip create` burns them in with ffmpeg and libass as an ASS file: up to four words a line, each word fills with colour while it is spoken, sized for the video (portrait or landscape). A transcript made before this release has line times only: its clips keep the old one-line captions, and `transcript create` again gives word by word.
 - `doctor` prints the exact next command for each missing tool (ffmpeg, whisper-cli, the model) for macOS, Linux and Windows. It prints them and runs nothing.
-- `moment set PROJECT --start SEC --end SEC [--title TEXT]` records the moments a person or an agent picked (5 to 180 seconds, at most 8, no two overlapping), and `moment set PROJECT --clear` removes the picks. `project run` cuts exactly the picks when there are any, and keeps them across runs.
-- `guide install` now teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` (from a project folder, not from the home folder) or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
+- `moment add NAME --start SEC --end SEC [--title TEXT]` records the moments a person or an agent picked (5 to 180 seconds, at most 8, no two overlapping), and `moment remove NAME --picked` removes the picks. `clip create` cuts exactly the picks when there are any, and keeps them across runs.
+- `agent skill install` teaches Claude Code (`~/.claude/skills`), Codex, Cursor and Gemini CLI (`~/.agents/skills`), with `--project`, `--dry-run` and a `.bak` of a changed file. It writes the skill that is built into the binary. The home-wide install is a person's to run; an agent may add `--project` (from a project folder, not from the home folder) or `--dry-run`, and gets `NEEDS_PERSON` otherwise.
+- `moment remove --picked` and `--all` of more than 3 moments by an AI agent stop with `CONFIRM_REQUIRED` (exit 6). The agent asks the person, then runs it again with `--yes`. A person is not asked.
 - `skills/trady/SKILL.md`, `AGENTS.md` and the README list exactly the commands the binary has; a test fails when they drift.
+
+### Removed
+
+- `secret set`, `list`, `show` and `rm`, and the vault behind them: no command needs a secret. The store of records stays sealed. Secrets stored by v0.0.1 are not deleted: they stay in `store.db.v1.bak` (and sealed in `store.db`), and v0.0.1 reads them from that copy. [docs/features/store.md](docs/features/store.md) says how to go back to v0.0.1.
 
 ### Fixed
 
-- `project run` without ffmpeg no longer exits 0 with no clip. It keeps the moments, marks each clip `skipped`, sets the job and project to `failed`, and fails with `TOOL_MISSING` (exit 6).
-
-### Changed
-
-- `guide install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
-- Release headings are `## vX.Y.Z` and the release title is the tag.
-- The README quick start uses `trady`, with caption setup for each system.
+- `clip create` without ffmpeg no longer exits 0 with no clip. It keeps the moments, marks each clip `skipped`, records the run as `failed`, and fails with `ENGINE_MISSING` (exit 3).
 
 ## v0.0.1 - 2026-11-18
 

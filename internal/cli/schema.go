@@ -1,66 +1,110 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/store"
 )
 
-// schemas is the one list of usage lines. Help text and `trady schema`
-// both print from it, and a test checks the README against it.
-var schemas = map[string][]string{
-	"version": {"trady version"},
-	"doctor":  {"trady doctor"},
-	"guide":   {"trady guide", "trady guide install [--project] [--dry-run]"},
-	"schema":  {"trady schema [COMMAND]"},
-	"list":    {"trady list"},
-	"secret": {
-		"trady secret set NAME [--from-env VAR]",
-		"trady secret list",
-		"trady secret show NAME [--reveal]",
-		"trady secret rm NAME",
-	},
-	"source": {
-		"trady source add PATH [--name NAME]",
-		"trady source list",
-		"trady source transcribe NAME|ID",
-		"trady source transcript NAME|ID",
-		"trady source rm NAME|ID",
-	},
-	"project": {
-		"trady project create SOURCE [--name NAME]",
-		"trady project list",
-		"trady project get NAME|ID",
-		"trady project status NAME|ID",
-		"trady project run NAME|ID [--out DIR]",
-		"trady project rm NAME|ID",
-	},
-	"moment": {"trady moment list PROJECT", "trady moment set PROJECT --start SEC --end SEC [--title TITLE]", "trady moment set PROJECT --clear"},
-	"clip":   {"trady clip list PROJECT"},
-	"job":    {"trady job list", "trady job get ID"},
+// schemaEntry is what `trady schema` says about one command: the table row
+// with the type, verb and komando class that its path gives.
+type schemaEntry struct {
+	Path     string   `json:"path"`
+	Type     string   `json:"type,omitempty"`
+	Verb     string   `json:"verb"`
+	Class    string   `json:"class"`
+	Tier     string   `json:"tier"`
+	Agent    string   `json:"agent"`
+	Short    string   `json:"short"`
+	Usage    []string `json:"usage"`
+	Flags    []flag   `json:"flags"`
+	Engines  []string `json:"engines,omitempty"`
+	Batch    int      `json:"batch"`
+	Examples []string `json:"examples"`
 }
 
-// usage is the help text of a command, from schemas.
-func usage(cmd string) string {
-	return "usage: " + strings.Join(schemas[cmd], "\n       ")
+func entryOf(c *command) schemaEntry {
+	typ, v := c.words()
+	flags := c.Flags
+	if flags == nil {
+		flags = []flag{}
+	}
+	return schemaEntry{
+		Path: c.Path, Type: typ, Verb: v, Class: verbs[v].class, Tier: c.Tier, Agent: c.Agent,
+		Short: c.Short, Usage: c.Usage, Flags: flags, Engines: c.Engines, Batch: 1, Examples: c.Examples,
+	}
 }
 
-func cmdSchema(args []string) int {
-	if len(args) == 0 {
-		out.P.Print(map[string]any{"commands": schemas})
+// schemaData is the whole contract: every command, the global flags, the
+// exit codes, the error codes and the version of the store.
+type schemaData struct {
+	Contract     int           `json:"contract"`
+	StoreVersion int           `json:"store_version"`
+	Commands     []schemaEntry `json:"commands"`
+	GlobalFlags  []flag        `json:"global_flags"`
+	ExitCodes    any           `json:"exit_codes"`
+	Errors       []errorCode   `json:"errors"`
+}
+
+func (d schemaData) Text() string {
+	var b strings.Builder
+	for _, c := range d.Commands {
+		for _, u := range c.Usage {
+			fmt.Fprintf(&b, "%-7s %s\n", c.Tier, u)
+		}
+	}
+	b.WriteString("\nGlobal flags:\n")
+	writeFlags(&b, d.GlobalFlags)
+	b.WriteString("\nExit codes:\n")
+	for _, e := range out.ExitCodes {
+		fmt.Fprintf(&b, "  %d  %s\n", e.Exit, e.Meaning)
+	}
+	b.WriteString("\nError codes:\n")
+	for _, e := range d.Errors {
+		fmt.Fprintf(&b, "  %-24s %d  %s\n", e.Code, e.Exit, e.Meaning)
+	}
+	fmt.Fprintf(&b, "\nStore version %d, output contract %d.", d.StoreVersion, d.Contract)
+	return b.String()
+}
+
+// schemaPart is the schema of the commands that some words name.
+type schemaPart struct {
+	Commands []schemaEntry `json:"commands"`
+}
+
+func (d schemaPart) Text() string {
+	var b strings.Builder
+	for i, c := range d.Commands {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(commandHelp{c}.Text())
+	}
+	return b.String()
+}
+
+func cmdSchema(c call) int {
+	if len(c.pos) == 0 {
+		d := schemaData{Contract: out.Contract, StoreVersion: store.Version, GlobalFlags: globalFlags,
+			ExitCodes: out.ExitCodes, Errors: errorCodes}
+		for _, cmd := range commands {
+			d.Commands = append(d.Commands, entryOf(cmd))
+		}
+		out.P.Print(d)
 		return 0
 	}
-	if len(args) > 1 {
-		return out.P.Fail(out.Usage("schema: unexpected argument %q", args[1]))
-	}
-	s, ok := schemas[args[0]]
-	if !ok {
-		var keys []string
-		for k := range schemas {
-			keys = append(keys, k)
+	prefix := strings.Join(c.pos, " ")
+	var d schemaPart
+	for _, cmd := range commands {
+		if cmd.Path == prefix || strings.HasPrefix(cmd.Path, prefix+" ") {
+			d.Commands = append(d.Commands, entryOf(cmd))
 		}
-		return out.P.Fail(out.Usage("unknown command %q (have: %s)", args[0], strings.Join(keys, ", ")))
 	}
-	out.P.Print(map[string]any{"command": args[0], "usage": s})
+	if len(d.Commands) == 0 {
+		return c.fail(c.usage("no command %q", prefix).WithHint("see every command with `trady schema`"))
+	}
+	out.P.Print(d)
 	return 0
 }

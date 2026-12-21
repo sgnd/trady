@@ -72,6 +72,7 @@ func TestShellQuote(t *testing.T) {
 		`/tmp/a"b`:                     `"/tmp/a\"b"`,
 		"/tmp/$HOME":                   `"/tmp/\$HOME"`,
 		"/tmp/a`id`":                   "\"/tmp/a\\`id\\`\"",
+		"ep\x1b[31m\x07":               `"ep\e[31m\x07"`,
 	}
 	for in, want := range cases {
 		if got := shellQuote(in); got != want {

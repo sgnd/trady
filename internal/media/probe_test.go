@@ -18,7 +18,7 @@ func TestSuggestMoments(t *testing.T) {
 			t.Fatalf("dur %v: got %d moments, want %d", c.dur, len(ms), c.want)
 		}
 		for _, m := range ms {
-			if m.ProjectID != "p" || m.EndSec <= m.StartSec || m.Score < 50 || m.Score > 90 {
+			if m.SourceID != "p" || m.EndSec <= m.StartSec || m.Score < 50 || m.Score > 90 {
 				t.Fatalf("dur %v: bad moment %+v", c.dur, m)
 			}
 			if c.dur > 0 && m.EndSec > c.dur {

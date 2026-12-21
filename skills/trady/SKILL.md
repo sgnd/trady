@@ -1,19 +1,18 @@
 ---
 name: trady
-description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves trady, local media sources, clip projects, moments, or ~/.trady.
+description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves trady, local recordings, transcripts, moments, clips, or ~/.trady.
 ---
 
 # trady
 
-trady turns long local recordings into short clip candidates on your machine.
-State is sealed under `~/.trady`. It is not a SaaS thin client.
+trady turns long local recordings into short captioned clips on your machine.
+State is sealed under `~/.trady`. It makes no network calls.
 
 ## Start
 
-1. `trady guide`: how to use this version.
-2. `trady doctor`: home, store key mode, ffmpeg, whisper-cli.
-3. `trady list`: sources and projects.
-4. `trady schema COMMAND` when unsure.
+1. `trady doctor`: home, store, ffmpeg, whisper-cli and the model.
+2. `trady list`: the recordings trady knows.
+3. `trady schema` (or `trady schema TYPE VERB`) when unsure: every command with its flags, tier and what an agent may do, every exit code and error code.
 
 Install:
 `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`
@@ -21,41 +20,35 @@ Set `TRADY_AGENT=1` under a pseudo-terminal so trady never prompts.
 
 ## Commands
 
-- `trady version`: print the version
-- `trady doctor`: check TRADY_HOME, the store, ffmpeg, whisper-cli and the model, and print the next command for each missing tool
-- `trady guide`: print the playbook
-- `trady guide install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (a person runs it; an agent may add --project or --dry-run)
-- `trady schema`: print the usage line of every command
-- `trady list`: list sources and projects
-- `trady secret set`: store a secret in the vault
-- `trady secret list`: list secret names
-- `trady secret show`: show a secret (a person, with --reveal)
-- `trady secret rm`: remove a secret
-- `trady source add`: add a recording
-- `trady source list`: list recordings
-- `trady source transcribe`: make a transcript with word times, locally
-- `trady source transcript`: show the transcript
-- `trady source rm`: remove a recording
-- `trady project create`: make a clip project for a recording
-- `trady project list`: list projects
-- `trady project get`: show a project
-- `trady project status`: show a project's progress
-- `trady project run`: pick moments, cut the clips and burn in word-by-word captions
-- `trady project rm`: remove a project
-- `trady moment list`: list the moments of a project
-- `trady moment set`: pick the moments yourself (or clear the picks)
-- `trady clip list`: list the clips of a project
-- `trady job list`: list jobs
-- `trady job get`: show one job
+A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name.
+
+- `trady list`: list the recordings in trady's list
+- `trady status`: show the clip runs and how each one ended
+- `trady version`: show the version of trady
+- `trady schema`: show every command, exit code and error code as data
+- `trady doctor`: check the store, ffmpeg, whisper-cli and the model, with the command that installs each missing one
+- `trady source add`: add a recording (`NAME PATH`, or one or more paths)
+- `trady source list`: list the recordings
+- `trady source show`: show a recording with its transcript, moments and clips
+- `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally
+- `trady transcript read`: print the transcript
+- `trady transcript remove`: remove the transcript
+- `trady moment create`: score the transcript and save the best moments (picks stay)
+- `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
+- `trady moment list`: list the moments of a recording
+- `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
+- `trady clip create`: cut the moments into clips with burned-in captions (`--to DIR`)
+- `trady clip list`: list the clips of a recording
+- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (an agent may add `--project` or `--dry-run`)
 
 ## Rules
 
 1. Give every argument on the command line. Never expect a prompt.
-2. Secrets: `trady secret set NAME --from-env VAR`. Never argv values. Never `--reveal` as an agent.
-3. Do not read or edit `~/.trady` or change `TRADY_HOME`.
-4. Flow: `source add` → `source transcribe` → `project create` → `project run` → `moment list` / `clip list`.
-   To choose the moments yourself: read `source transcript`, then `trady moment set PROJECT --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `project run` again. It cuts exactly your picks. `moment set PROJECT --clear` goes back to scoring.
-5. With a transcript, `project run` ranks moments locally and burns word-by-word captions in; without one it uses evenly spaced windows. A missing tool or model is for the human to install: `trady doctor` prints the exact command for each, and you show it to them. Do not run installs yourself.
-6. On `NEEDS_PERSON` / policy stops, ask the human. Do not retry with other flags on your own.
-7. Prefer `-o json` when branching on results.
-8. Run `trady guide install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
+2. Do not read or edit `~/.trady` or change `TRADY_HOME`.
+3. Flow: `source add NAME PATH`, then `clip create NAME`. `clip create` makes a missing transcript and missing moments itself; `transcript create` and `moment create` run those steps on their own.
+4. To choose the moments yourself: read `trady transcript read NAME`, then `trady moment add NAME --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `clip create NAME`. It cuts exactly your picks. `trady moment remove NAME --picked` goes back to the scored moments.
+5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them.
+6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own. Removing more than 3 moments at once (`--picked` or `--all`) stops with `CONFIRM_REQUIRED` (exit 6): ask the human, and add `--yes` only after they agree.
+7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
+8. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

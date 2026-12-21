@@ -1,0 +1,327 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/out"
+)
+
+// trady runs the words as a command line, with -o json, and returns the
+// exit code and the JSON envelope.
+func trady(t *testing.T, args ...string) (int, map[string]any) {
+	t.Helper()
+	old := out.P
+	var buf bytes.Buffer
+	out.P = &out.Printer{Out: &buf, Err: &bytes.Buffer{}, Format: "json"}
+	t.Cleanup(func() { out.P = old })
+	code := route(args)
+	env := map[string]any{}
+	if buf.Len() > 0 {
+		if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+			t.Fatalf("%v: not JSON: %q", args, buf.String())
+		}
+	}
+	return code, env
+}
+
+// tradyText runs the words with -o text and returns the exit code, stdout
+// and stderr.
+func tradyText(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	old := out.P
+	var stdout, stderr bytes.Buffer
+	out.P = &out.Printer{Out: &stdout, Err: &stderr, Format: "text"}
+	t.Cleanup(func() { out.P = old })
+	code := route(args)
+	return code, stdout.String(), stderr.String()
+}
+
+func errorOf(env map[string]any) (code, message, hint string) {
+	e, _ := env["error"].(map[string]any)
+	code, _ = e["code"].(string)
+	message, _ = e["message"].(string)
+	hint, _ = e["hint"].(string)
+	return code, message, hint
+}
+
+func dataOf(env map[string]any) map[string]any {
+	d, _ := env["data"].(map[string]any)
+	return d
+}
+
+// withRecording makes an empty trady home with one recording, ep1, of the
+// given length, as `source add` would have left it.
+func withRecording(t *testing.T, durationSec float64) (context.Context, inventory.Source) {
+	t.Helper()
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", "")
+	t.Setenv("TRADY_KEYCHAIN", "off")
+	ctx := context.Background()
+	src, err := inventory.AddSource(ctx, "ep1", "/media/ep1.mp4", inventory.Source{DurationSec: durationSec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx, src
+}
+
+// A name an older trady stored with control characters prints as visible
+// text in every hint and next step, never as a terminal command.
+func TestStoredNameWithEscapePrintsSafely(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	name := "ep\x1b[31m"
+	if _, err := inventory.AddSource(ctx, name, "/media/ep2.mp4", inventory.Source{DurationSec: 600}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"transcript", "read", name},
+		{"moment", "list", name},
+		{"moment", "remove", name, "nope0000"},
+		{"clip", "list", name},
+	} {
+		_, stdout, stderr := tradyText(t, args...)
+		if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
+			t.Errorf("%v: the name is not shown as visible text:\n%q\n%q", args, stdout, stderr)
+		}
+	}
+}
+
+// The commands spec v2.1 removes answer "unknown command", as any word
+// trady does not have: no alias, no special message.
+func TestRemovedCommandsAreUnknown(t *testing.T) {
+	withRecording(t, 600)
+	for _, args := range [][]string{
+		{"project", "create", "ep1"}, {"project", "run", "ep1"}, {"job", "list"}, {"job", "get", "x"},
+		{"secret", "set", "api"}, {"secret", "list"}, {"guide"}, {"guide", "install"}, {"help"},
+		{"source", "transcribe", "ep1"}, {"source", "transcript", "ep1"}, {"source", "rm", "ep1"},
+		{"moment", "set", "ep1", "--clear"}, {"clip", "export", "ep1"},
+	} {
+		code, env := trady(t, args...)
+		c, msg, hint := errorOf(env)
+		if code != out.ExitUsage || c != codeUsage || !strings.HasPrefix(msg, "unknown command") || !strings.Contains(hint, "--help`") {
+			t.Errorf("%v: exit %d, %s %q, hint %q; want exit 2 USAGE unknown command", args, code, c, msg, hint)
+		}
+	}
+}
+
+// --help works at every level, from the table, and so do -h and a bare group.
+func TestHelpAtEveryLevel(t *testing.T) {
+	cases := []struct {
+		args []string
+		want []string
+	}{
+		{nil, []string{"trady source add NAME PATH", "trady agent skill install", "trady schema"}},
+		{[]string{"--help"}, []string{"trady moment add NAME --start SEC --end SEC"}},
+		{[]string{"source"}, []string{"Recordings in trady's list", "trady source remove NAME"}},
+		{[]string{"moment", "--help"}, []string{"trady moment remove NAME --picked"}},
+		{[]string{"agent"}, []string{"trady agent skill install"}},
+		{[]string{"agent", "skill", "-h"}, []string{"trady agent skill install"}},
+		{[]string{"moment", "add", "--help"}, []string{"Pick a moment", "--start SEC", "Examples:", "Tier: change"}},
+		{[]string{"clip", "create", "ep1", "-h"}, []string{"--to DIR", "Needs ffmpeg"}},
+	}
+	for _, c := range cases {
+		code, stdout, _ := tradyText(t, c.args...)
+		if code != 0 {
+			t.Errorf("%v: exit %d", c.args, code)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(stdout, w) {
+				t.Errorf("%v: help lacks %q:\n%s", c.args, w, stdout)
+			}
+		}
+	}
+}
+
+// A help flag that is the value of another flag is that value, not help.
+func TestHelpWordAsFlagValue(t *testing.T) {
+	withRecording(t, 600)
+	code, env := trady(t, "moment", "add", "ep1", "--start", "30", "--end", "60", "--title", "--help")
+	m, _ := dataOf(env)["moment"].(map[string]any)
+	if code != 0 || m["title"] != "--help" {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+}
+
+func TestUsageErrorsPointAtTheCommandsHelp(t *testing.T) {
+	withRecording(t, 600)
+	for _, args := range [][]string{
+		{"source", "list", "extra"},
+		{"source", "show"},
+		{"source", "add", "--bogus"},
+		{"moment", "list", "ep1", "--limit", "-1"},
+		{"moment", "list", "ep1", "--limit", "lots"},
+		{"version", "extra"},
+	} {
+		code, env := trady(t, args...)
+		c, _, hint := errorOf(env)
+		if code != out.ExitUsage || c != codeUsage || !strings.Contains(hint, "trady "+args[0]) {
+			t.Errorf("%v: exit %d, %s, hint %q", args, code, c, hint)
+		}
+	}
+}
+
+func TestVersionFlag(t *testing.T) {
+	for _, f := range []string{"-v", "--version", "version"} {
+		code, env := trady(t, f)
+		if code != 0 || dataOf(env)["version"] != Version || env["command"] != "version" {
+			t.Errorf("%s: exit %d, %v", f, code, env)
+		}
+	}
+}
+
+// A list stopped at --limit says so; a list that fits does not.
+func TestLimit(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for i := 0; i < 3; i++ {
+		if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, StartSec: float64(i * 60), EndSec: float64(i*60 + 30)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env := trady(t, "moment", "list", "ep1", "--limit", "2")
+	meta, _ := env["meta"].(map[string]any)
+	if code != 0 || dataOf(env)["count"] != 2.0 || meta["truncated"] != true {
+		t.Fatalf("--limit 2: exit %d, %v", code, env)
+	}
+	_, env = trady(t, "moment", "list", "ep1", "--limit", "0")
+	meta, _ = env["meta"].(map[string]any)
+	if dataOf(env)["count"] != 3.0 || meta["truncated"] != nil {
+		t.Fatalf("--limit 0: %v", env)
+	}
+}
+
+// status --limit N shows the N newest runs, oldest of them first, whatever
+// order the store keeps them in.
+func TestStatusLimitShowsTheNewestRuns(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for _, h := range []int{3, 1, 4, 2} {
+		if _, err := inventory.AddJob(ctx, inventory.Job{Kind: "clip.create", SourceID: src.ID, Status: "done",
+			Message: "run " + strconv.Itoa(h), StartedAt: t0.Add(time.Duration(h) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env := trady(t, "status", "--limit", "2")
+	runs, _ := dataOf(env)["runs"].([]any)
+	var got []string
+	for _, r := range runs {
+		got = append(got, r.(map[string]any)["message"].(string))
+	}
+	meta, _ := env["meta"].(map[string]any)
+	if code != 0 || strings.Join(got, ",") != "run 3,run 4" || meta["truncated"] != true {
+		t.Errorf("status --limit 2: exit %d, runs %v, meta %v; want run 3,run 4, truncated", code, got, meta)
+	}
+	_, env = trady(t, "status")
+	runs, _ = dataOf(env)["runs"].([]any)
+	got = nil
+	for _, r := range runs {
+		got = append(got, r.(map[string]any)["message"].(string))
+	}
+	if strings.Join(got, ",") != "run 1,run 2,run 3,run 4" {
+		t.Errorf("status: runs %v, want oldest first", got)
+	}
+}
+
+// Every command prints words for a person with -o text, never the JSON
+// fallback (a map printed as JSON). One row per command; a command without
+// a row fails the test.
+func TestEveryCommandPrintsText(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Why is this the biggest mistake?"}}); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	oldAgent := isAgent
+	isAgent = func() bool { return false }
+	t.Cleanup(func() { isAgent = oldAgent })
+	media := t.TempDir() + "/ep2.mp4"
+	writeFile(t, media, "x")
+
+	rows := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"list"}, "ep1"},
+		{[]string{"status"}, "no runs yet"},
+		{[]string{"version"}, "trady "},
+		{[]string{"schema"}, "Error codes:"},
+		{[]string{"doctor"}, "network:"},
+		{[]string{"source", "add", "ep2", media}, "added ep2"},
+		{[]string{"source", "list"}, "ep1"},
+		{[]string{"source", "show", "ep1"}, "transcript: yes"},
+		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
+		{[]string{"transcript", "create", "ep2"}, "hello there"},
+		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
+		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
+		{[]string{"moment", "list", "ep1"}, "picked"},
+		{[]string{"clip", "create", "ep1", "--to", t.TempDir()}, "cut 1 of 1 clips"},
+		{[]string{"clip", "list", "ep1"}, "rendered"},
+		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moments"},
+		{[]string{"transcript", "remove", "ep1"}, "removed the transcript"},
+		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
+		{[]string{"agent", "skill", "install", "--dry-run"}, "would create"},
+	}
+	covered := map[string]bool{}
+	for _, r := range rows {
+		cmd, _ := lookup(r.args)
+		covered[cmd.Path] = true
+		code, stdout, stderr := tradyText(t, r.args...)
+		if code != 0 {
+			t.Errorf("%v: exit %d, %s", r.args, code, stderr)
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(stdout), "{") || !strings.Contains(stdout, r.want) {
+			t.Errorf("%v: text output is not words for a person, or lacks %q:\n%s", r.args, r.want, stdout)
+		}
+	}
+	for _, c := range commands {
+		if !covered[c.Path] {
+			t.Errorf("%s has no row in this test", c.Path)
+		}
+	}
+	// the three ways to remove moments all print text; the two not run above
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, StartSec: 0, EndSec: 30}); err != nil {
+		t.Fatal(err)
+	}
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	for _, args := range [][]string{{"moment", "remove", "ep1", ms[0].ID[:8]}, {"moment", "remove", "ep1", "--all"}} {
+		if code, stdout, _ := tradyText(t, args...); code != 0 || !strings.HasPrefix(stdout, "removed") {
+			t.Errorf("%v: exit %d, %q", args, code, stdout)
+		}
+	}
+}
+
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeWhisper puts a whisper-cli on PATH that writes one spoken line, and a
+// model file where trady looks for it. Call it after fakeFFmpegWithLibass.
+func fakeWhisper(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"while [ $# -gt 0 ]; do [ \"$1\" = -of ] && base=$2; shift; done\n" +
+		"printf '{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' > \"$base.json\"\n"
+	writeFile(t, bin+"/whisper-cli", script)
+	if err := os.Chmod(bin+"/whisper-cli", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	model := t.TempDir() + "/model.bin"
+	writeFile(t, model, "x")
+	t.Setenv("TRADY_WHISPER_MODEL", model)
+}

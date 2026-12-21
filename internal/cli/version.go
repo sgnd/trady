@@ -10,23 +10,10 @@ type versionData struct {
 
 func (v versionData) Text() string { return "trady " + v.Version }
 
-func cmdVersion(args []string) int {
-	if hasHelp(args) {
-		out.P.Print(usage("version"))
-		return 0
-	}
-	if _, _, ok := parse("version", args, nil); !ok {
-		return out.ExitUsage
+func cmdVersion(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
 	}
 	out.P.Print(versionData{Version: Version})
 	return 0
-}
-
-func hasHelp(args []string) bool {
-	for _, a := range args {
-		if a == "-h" || a == "--help" {
-			return true
-		}
-	}
-	return false
 }

@@ -26,7 +26,7 @@ brew install ffmpeg whisper-cpp
 ```
 
 Homebrew's `ffmpeg` is built without libass, so it cannot burn captions into
-a clip. With it, `project run` still cuts every clip and saves its captions
+a clip. With it, `clip create` still cuts every clip and saves its captions
 as an `.srt` file beside it. For burned-in captions trady needs an ffmpeg
 built with libass; the Homebrew formula `ffmpeg-full` is. trady uses the
 first `ffmpeg` on your `PATH`, and `trady doctor` says whether it can burn
@@ -73,25 +73,25 @@ slower. Point `TRADY_WHISPER_MODEL` at one to use it.
 Captions are word by word. Each line shows up to four words, and every word
 fills with colour while it is spoken: white text that turns yellow, with a
 black outline, at the bottom of the picture. The size follows the video, so
-vertical and horizontal clips both read well. `source transcribe` asks
+vertical and horizontal clips both read well. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.
 
 A transcript made before v0.1.0 has line times only. Its clips get one
-caption line per spoken segment; run `trady source transcribe` again to get
+caption line per spoken segment; run `trady transcript create` again to get
 word by word. Words in a recording cannot restyle the captions: style
 blocks such as `{\an8}` are dropped.
 
 ## Use
 
 ```bash
-trady source transcribe ep1     # make and save the transcript
-trady source transcript ep1     # show it
-trady project run ep1-cuts      # clips get captions from the transcript
+trady transcript create ep1     # make and save the transcript
+trady transcript read ep1       # show it
+trady clip create ep1           # clips get captions from the transcript
 ```
 
-`project run` makes the transcript itself when none is saved and the tools
+`clip create` makes the transcript itself when none is saved and the tools
 are installed. Without them, clips are cut without captions; the `captions`
 field in the result says why.
 
-The transcript is sealed in the store with the other records. `source rm`
-removes it.
+The transcript is sealed in the store with the other records. `transcript remove`
+removes it, and `source remove` removes it with the recording.

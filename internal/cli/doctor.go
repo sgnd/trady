@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -95,14 +94,16 @@ func nextSteps(goos, modelPath string, have tools) []nextStep {
 	return steps
 }
 
-// shellQuote quotes s for a shell only when it needs it.
+// shellQuote quotes s for a shell only when it needs it. Control
+// characters show as text (out.SafeText), so a name from the store never
+// reaches the terminal as a terminal command.
 func shellQuote(s string) string {
 	if strings.IndexFunc(s, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:~", r))
 	}) < 0 {
 		return s
 	}
-	return `"` + strings.NewReplacer(`"`, `\"`, "$", `\$`, "`", "\\`").Replace(s) + `"`
+	return `"` + out.SafeText(strings.NewReplacer(`"`, `\"`, "$", `\$`, "`", "\\`").Replace(s)) + `"`
 }
 
 func (d doctorData) Text() string {
@@ -136,15 +137,11 @@ func emptyDash(s string) string {
 	return s
 }
 
-func cmdDoctor(args []string) int {
-	if hasHelp(args) {
-		out.P.Print(usage("doctor") + "\nChecks TRADY_HOME, the sealed store, its key mode, ffmpeg, whisper-cli and the network rule.")
-		return 0
+func cmdDoctor(c call) int {
+	if err := c.want(); err != nil {
+		return c.fail(err)
 	}
-	if _, _, ok := parse("doctor", args, nil); !ok {
-		return out.ExitUsage
-	}
-	ctx := context.Background()
+	ctx := c.ctx
 	dir, err := home.Ensure()
 	if err != nil {
 		return out.P.Fail(err)
@@ -171,7 +168,7 @@ func cmdDoctor(args []string) int {
 	path := store.Path(store.DBFile)
 	meta, err := sealdb.Peek(ctx, path)
 	if errors.Is(err, os.ErrNotExist) {
-		d.Store = "missing (will be created on first secret/source write)"
+		d.Store = "missing (made when you add the first recording)"
 		out.P.Print(d)
 		return 0
 	}
