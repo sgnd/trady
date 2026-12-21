@@ -51,7 +51,7 @@ type Clip struct {
 	SourceID string `json:"source_id"`
 	MomentID string `json:"moment_id"`
 	Path     string `json:"path,omitempty"`
-	Status   string `json:"status"` // pending|rendered|failed|skipped
+	Status   string `json:"status"` // pending|rendered|failed
 	Note     string `json:"note,omitempty"`
 }
 

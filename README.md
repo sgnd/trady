@@ -126,6 +126,8 @@ recording's name. Every command takes `-o json|text` and `--help`;
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
 | `trady clip create NAME` | Cut the moments into captioned clips (`--to DIR`) |
 | `trady clip list NAME` | List the clips of a recording |
+| `trady style list` | List the caption styles |
+| `trady style show NAME` | Show how a caption style looks: font, size, colours, place |
 | `trady engine list` | List the programs trady needs (ffmpeg, whisper-cli), found or missing |
 | `trady engine test [NAME...]` | Run each program once to see that it works |
 | `trady engine install NAME` | Show where a program comes from and the command that installs it; trady installs nothing |

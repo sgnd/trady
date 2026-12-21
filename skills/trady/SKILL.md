@@ -38,7 +38,9 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with burned-in captions (`--to DIR`)
+- `trady clip create`: cut the moments into clips with captions (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--overwrite`); a long run
+- `trady style list`: list the caption styles
+- `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
 - `trady engine list`: list the programs trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
 - `trady engine test`: run each program once to see that it works

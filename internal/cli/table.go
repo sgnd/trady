@@ -31,6 +31,8 @@ var (
 	flagProject   = flag{"--project", "", "the project in the current folder instead of the home folder"}
 	flagDryRun    = flag{"--dry-run", "", "show what would change, and change nothing"}
 	flagYes       = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
+	flagStyle     = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
+	flagCaptions  = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
 	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside trady"}
 	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; trady replaces only a file it made"}
 )
@@ -114,6 +116,7 @@ var groups = map[string]string{
 	"transcript":  "The timed text of a recording: create, read, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
+	"style":       "Caption styles: list, show",
 	"engine":      "Programs trady runs and never ships: ffmpeg and whisper-cli",
 	"model":       "Whisper models for transcripts: list, test, install",
 	"agent":       "AI agents that use trady: install the skill",
@@ -182,10 +185,16 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0"}, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite"}, run: clipCreate},
+		{Path: "style list", Usage: []string{"trady style list"}, Short: "List the caption styles",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady style list"}, run: styleList},
+		{Path: "style show", Usage: []string{"trady style show NAME"}, Short: "Show how a caption style looks: font, size, colours, place",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady style show highlight"}, run: styleShow},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},

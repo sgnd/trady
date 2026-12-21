@@ -3,19 +3,29 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/run"
 	"github.com/sgnd/trady/internal/store"
+)
+
+// Caption modes of `clip create --captions`.
+const (
+	captionsBurn = "burn" // into the picture; an .srt beside the clip when this ffmpeg has no libass
+	captionsFile = "file" // an .srt beside the clip
+	captionsOff  = "off"
 )
 
 // clipCreate is the one-line journey (spec exception E1) as a long run:
 // the worker makes the transcript when whisper.cpp is here and there is
 // none, the moments when there are none, then cuts one clip per moment
-// with burned captions. ffmpeg is checked before the run starts.
+// with its captions. ffmpeg, the style, the caption mode and the files the
+// run would write over are checked before the run starts.
 func clipCreate(c call) int {
 	src, err := findSource(c)
 	if err != nil {
@@ -31,6 +41,20 @@ func clipCreate(c call) int {
 	if werr != nil {
 		return c.fail(werr)
 	}
+	style := media.DefaultStyle.Name
+	if v := c.vals["--style"]; v != "" {
+		if _, err := styleNamed(v); err != nil {
+			return c.fail(err)
+		}
+		style = v
+	}
+	mode := captionsBurn
+	if v := c.vals["--captions"]; v != "" {
+		if v != captionsBurn && v != captionsFile && v != captionsOff {
+			return c.fail(c.usage("--captions is burn, file or off, not %q", v))
+		}
+		mode = v
+	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
 			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
@@ -43,11 +67,55 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs}
+	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode}
+	if c.on("--overwrite") {
+		flags["--overwrite"] = "true"
+	}
+	moments, known, note, err := plannedMoments(c.ctx, src)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	targets := clipTargets(abs, moments, writesSRT(c.ctx, mode))
+	if known {
+		made, err := madeByTrady(c.ctx, src.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		if e := checkTargets(targets, made, c.on("--overwrite"), src.Name); e != nil {
+			return c.fail(e)
+		}
+	}
 	if c.on("--dry-run") {
-		return planRun(c, src, flags, "cuts the clips of "+out.SafeText(src.Name)+" into "+out.SafeText(abs))
+		out.P.DryRun()
+		out.P.Print(clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Moments: note,
+			Files: targets, Queued: run.HeavyBusy()})
+		return 0
 	}
 	return startRun(c, src, flags, wait)
+}
+
+// clipPlan is what `clip create --dry-run` says the run would do.
+type clipPlan struct {
+	Source   string   `json:"source"`
+	To       string   `json:"to"`
+	Style    string   `json:"style"`
+	Captions string   `json:"captions"`
+	Moments  string   `json:"moments"`
+	Files    []string `json:"files"` // the files it would write, when the moments are known now
+	Queued   bool     `json:"queued"`
+}
+
+func (p clipPlan) Text() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "would start a run that cuts the clips of %s into %s\nmoments: %s\ncaptions: %s, style %s",
+		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, p.Style)
+	for _, f := range p.Files {
+		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
+	}
+	if p.Queued {
+		b.WriteString("\nit would wait for the run that works now")
+	}
+	return b.String()
 }
 
 // noAttachFlags refuses the flags that need --attach on a command without it.
@@ -60,6 +128,101 @@ func noAttachFlags(c call) *out.Error {
 	return nil
 }
 
+// plannedMoments are the moments a run of `clip create` would cut, as far as
+// they are known before it starts: the picks, or the moments an earlier
+// scoring saved. They are not known when the run scores new ones; those
+// get new IDs, so their files are new.
+func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Moment, bool, string, error) {
+	all, err := inventory.ListMoments(ctx, src.ID)
+	if err != nil {
+		return nil, false, "", err
+	}
+	var picks, scored []inventory.Moment
+	for _, m := range all {
+		if m.Picked {
+			picks = append(picks, m)
+		} else {
+			scored = append(scored, m)
+		}
+	}
+	_, terr := inventory.GetTranscript(ctx, src.ID)
+	if terr != nil && !isNotFound(terr) {
+		return nil, false, "", terr
+	}
+	newTranscript := terr != nil && media.WhisperPath() != "" && media.ModelPath() != ""
+	switch {
+	case len(picks) > 0:
+		return picks, true, fmt.Sprintf("the %d picked with `trady moment add`", len(picks)), nil
+	case len(scored) > 0 && !newTranscript:
+		return scored, true, fmt.Sprintf("the %d an earlier scoring saved", len(scored)), nil
+	case newTranscript:
+		return nil, false, "scored from the transcript the run makes first", nil
+	}
+	return nil, false, "scored in the run", nil
+}
+
+// writesSRT says whether a run in caption mode writes an .srt beside each
+// clip: always with file, and with burn when this ffmpeg cannot burn.
+func writesSRT(ctx context.Context, mode string) bool {
+	return mode == captionsFile || mode == captionsBurn && !media.CanBurnCaptions(ctx)
+}
+
+// clipPath is the file the clip of a moment is cut to.
+func clipPath(outDir, momentID string) string {
+	return filepath.Join(outDir, shortID(momentID)+".mp4")
+}
+
+// clipTargets are the files the clips of moments are cut to, and the .srt
+// beside each when the run writes one.
+func clipTargets(outDir string, moments []inventory.Moment, srt bool) []string {
+	targets := []string{}
+	for _, m := range moments {
+		p := clipPath(outDir, m.ID)
+		targets = append(targets, p)
+		if srt {
+			targets = append(targets, media.SRTPath(p))
+		}
+	}
+	return targets
+}
+
+// madeByTrady are the files trady made for recording sourceID, by its clip
+// records: each clip and the .srt beside it.
+func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) {
+	clips, err := inventory.ListClips(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	made := map[string]bool{}
+	for _, cl := range clips {
+		if cl.Path != "" {
+			made[cl.Path] = true
+			made[media.SRTPath(cl.Path)] = true
+		}
+	}
+	return made, nil
+}
+
+// checkTargets refuses to write over a file that is there: only with
+// --overwrite, and only a file trady made (spec 7.2). Anything else stops
+// with FILE_EXISTS, and nothing is cut.
+func checkTargets(targets []string, made map[string]bool, overwrite bool, source string) *out.Error {
+	for _, t := range targets {
+		if _, err := os.Lstat(t); err != nil {
+			continue
+		}
+		if overwrite && made[t] {
+			continue
+		}
+		e := errc(codeFileExists, "%s is there already; no clip was cut", out.SafeText(t))
+		if made[t] {
+			return e.WithHint("trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to")
+		}
+		return e.WithHint("trady did not make it, so it never replaces it: give another folder with --to")
+	}
+	return nil
+}
+
 // clipWork cuts the clips of a run of `clip create`. A new run replaces
 // the clip records of the last one. 0 of N clips cut is a failure, and k
 // of N is partial: both end with RENDER_FAILED.
@@ -68,17 +231,29 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	if ffmpeg == "" {
 		return failed(errc(codeEngineMissing, "cutting clips needs ffmpeg, which is not installed"))
 	}
-	outDir := flags["--to"]
-	segs, captionNote, newTranscript := captionsFor(ctx, src, log)
+	outDir, mode := flags["--to"], flags["--captions"]
+	style, serr := styleNamed(flags["--style"])
+	if serr != nil {
+		return failed(serr)
+	}
+	segs, from, newTranscript := captionsFor(ctx, src, log)
 	// moments scored before this transcript existed do not come from it
 	log.step(ctx, "choosing moments")
 	moments, selection, err := chooseMoments(ctx, src, segs, newTranscript)
 	if err != nil {
 		return failed(storeErr(err))
 	}
+	made, err := madeByTrady(ctx, src.ID)
+	if err != nil {
+		return failed(storeErr(err))
+	}
+	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode)), made, flags["--overwrite"] == "true", src.Name); e != nil {
+		return failed(e)
+	}
 	if err := inventory.ClearClips(ctx, src.ID); err != nil {
 		return failed(storeErr(err))
 	}
+	captionNote := captionsNote(mode, from, segs)
 	rendered := 0
 	for i, m := range moments {
 		if ctx.Err() != nil {
@@ -86,13 +261,17 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
 		cl := inventory.Clip{SourceID: src.ID, MomentID: m.ID, Status: "pending"}
-		clipPath := filepath.Join(outDir, shortID(m.ID)+".mp4")
-		pctx, cancel := media.WithTimeout(ctx)
-		caps := media.Captions{
-			ASS: media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height),
-			SRT: media.SRT(segs, m.StartSec, m.EndSec),
+		path := clipPath(outDir, m.ID)
+		var caps media.Captions
+		if mode != captionsOff {
+			caps = media.Captions{
+				ASS:  media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height, style),
+				SRT:  media.SRT(segs, m.StartSec, m.EndSec),
+				Burn: mode == captionsBurn,
+			}
 		}
-		burned, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, clipPath, caps)
+		pctx, cancel := media.WithTimeout(ctx)
+		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, caps)
 		cancel()
 		if err != nil {
 			cl.Status = "failed"
@@ -100,12 +279,17 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			log.line("clip %d failed: %s", i+1, out.SafeText(cl.Note))
 		} else {
 			cl.Status = "rendered"
-			cl.Path = clipPath
+			cl.Path = path
 			rendered++
-			log.line("clip %d: %s", i+1, out.SafeText(clipPath))
-			if note := noLibassNote(caps, burned, clipPath); note != "" {
+			log.line("clip %d: %s", i+1, out.SafeText(path))
+			if res.Burned && made[media.SRTPath(path)] { // an .srt an earlier run left
+				_ = os.Remove(media.SRTPath(path))
+			}
+			if note := srtNote(caps, res); note != "" {
 				cl.Note = note
-				captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
+				if mode == captionsBurn {
+					captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
+				}
 			}
 		}
 		if _, err := inventory.AddClip(ctx, cl); err != nil {
@@ -113,7 +297,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
-		OutDir: outDir, Captions: captionNote, Selection: selection}
+		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -128,6 +312,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 
 type clipCreateData struct {
 	Source      string `json:"source"`
+	Style       string `json:"style"`
 	MomentCount int    `json:"moment_count"`
 	Rendered    int    `json:"rendered"`
 	OutDir      string `json:"out_dir"`
@@ -140,52 +325,72 @@ func (d clipCreateData) Text() string {
 		d.Rendered, d.MomentCount, out.SafeText(d.Source), out.SafeText(d.OutDir), d.Selection, d.Captions, shellQuote(d.Source))
 }
 
-// noLibassNote is the note of a clip that had caption text but was cut without
-// burned captions. A clip with no caption text (a window with no speech) gets
-// none, and the .srt is named only when Cut wrote one.
-func noLibassNote(caps media.Captions, burned bool, clipPath string) string {
-	if burned || (caps.ASS == "" && caps.SRT == "") {
+// srtNote is the note of a clip whose captions went into the .srt beside
+// it: because this ffmpeg has no libass, or because the run asked for a
+// file. A clip with no caption text (a window with no speech) gets none.
+func srtNote(caps media.Captions, res media.CutResult) string {
+	if res.Burned || caps.ASS == "" && caps.SRT == "" {
 		return ""
 	}
-	note := "captions not burned in (this ffmpeg has no libass)"
-	if caps.SRT != "" {
-		note += "; saved as " + strings.TrimSuffix(clipPath, ".mp4") + ".srt"
+	note := "captions saved"
+	if caps.Burn {
+		note = "captions not burned in (this ffmpeg has no libass)"
 	}
-	return note
+	if res.SRT != "" {
+		return note + "; saved as " + res.SRT
+	}
+	if caps.Burn {
+		return note
+	}
+	return ""
 }
 
 // captionsFor returns the source's transcript, making it first when
-// whisper.cpp and a model are on this machine. The note says what happened,
-// and made says the transcript is new.
-func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs []inventory.Segment, note string, made bool) {
+// whisper.cpp and a model are on this machine. from says where the text
+// came from, or why there is none, and made says the transcript is new.
+func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs []inventory.Segment, from string, made bool) {
 	if t, err := inventory.GetTranscript(ctx, src.ID); err == nil {
-		return t.Segments, captionNote("from the saved transcript", t.Segments), false
+		return t.Segments, "from the saved transcript", false
 	}
 	if media.WhisperPath() == "" || media.ModelPath() == "" {
-		return nil, "off: install whisper-cli and a model to burn in captions (see `trady doctor`)", false
+		return nil, "install whisper-cli and a model for captions (see `trady doctor`)", false
 	}
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	segs, model, err := media.Transcribe(tctx, src.Path)
 	if err != nil {
-		return nil, "off: transcription failed: " + err.Error(), false
+		return nil, "transcription failed: " + err.Error(), false
 	}
 	if _, err := inventory.SaveTranscript(ctx, src.ID, model, segs); err != nil {
-		return nil, "off: could not save the transcript: " + err.Error(), false
+		return nil, "could not save the transcript: " + err.Error(), false
 	}
-	return segs, captionNote("from a new transcript", segs), true
+	return segs, "from a new transcript", true
 }
 
-// captionNote says how the captions are made: word by word when the
-// transcript has word times, else one line per segment (an older transcript).
-func captionNote(from string, segs []inventory.Segment) string {
+// captionsNote says how the captions of a run are made: burned in or saved
+// beside each clip, word by word when the transcript has word times, else
+// one line per segment (an older transcript); or why there are none.
+func captionsNote(mode, from string, segs []inventory.Segment) string {
+	switch {
+	case mode == captionsOff:
+		return "off: --captions off"
+	case segs == nil:
+		return "off: " + from
+	}
+	how := "burned in"
+	if mode == captionsFile {
+		how = "saved as an .srt beside each clip"
+	}
 	for _, s := range segs {
-		if len(s.Words) > 0 {
-			return fmt.Sprintf("burned in word by word, %s (%d segments)", from, len(segs))
+		if len(s.Words) > 0 && mode == captionsBurn {
+			return fmt.Sprintf("%s word by word, %s (%d segments)", how, from, len(segs))
 		}
 	}
-	return fmt.Sprintf("burned in one line per segment, %s (%d segments); run `trady transcript create` again for word by word", from, len(segs))
+	if mode == captionsFile {
+		return fmt.Sprintf("%s, %s (%d segments)", how, from, len(segs))
+	}
+	return fmt.Sprintf("%s one line per segment, %s (%d segments); run `trady transcript create` again for word by word", how, from, len(segs))
 }
 
 func clipList(c call) int {

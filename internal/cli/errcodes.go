@@ -52,6 +52,7 @@ const (
 	codeEngineFailed          = "ENGINE_FAILED"
 	codeModelChecksumMismatch = "MODEL_CHECKSUM_MISMATCH"
 	codeFileExists            = "FILE_EXISTS"
+	codeStyleNotFound         = "STYLE_NOT_FOUND"
 	codeNoFolder              = "NO_FOLDER"
 	codeWriteFailed           = "WRITE_FAILED"
 )
@@ -62,6 +63,7 @@ var errorCodes = []errorCode{
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
+	{codeStyleNotFound, out.ExitNotFound, "trady has no caption style with that name", "see the styles with `trady style list`"},
 	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "`trady engine install NAME` shows the command that installs it"},
 	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "`trady model install base` shows how to get it"},
 	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},
