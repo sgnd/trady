@@ -113,10 +113,13 @@ func TestStartAliveStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the worker ends", func() bool { alive, _ := Alive(id); return !alive })
-	if _, err := p.Wait(); err != nil {
+	// After Wait returns, even with an error, the process ID may belong to
+	// another process: the cleanup must not signal it.
+	_, err = p.Wait()
+	reaped = true
+	if err != nil {
 		t.Fatal(err)
 	}
-	reaped = true
 	waitFor(t, "the child ends with its worker", func() bool {
 		unlock, ok, _ := lockfile.TryLock(childLock)
 		if ok {
