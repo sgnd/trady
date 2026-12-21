@@ -77,6 +77,7 @@ changes go into one release; not every merge gets a tag.
 
 - `clip create` without ffmpeg no longer exits 0 with no clip: it fails with `ENGINE_MISSING` (exit 3).
 - The `.srt` beside a clip is written only once the cut worked, and a later run that burns the captions in removes the `.srt` an earlier run left.
+- A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed.
 - A recording name that ends in a backslash quotes right in a hint.
 - An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.
 

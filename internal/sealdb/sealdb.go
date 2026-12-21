@@ -43,6 +43,9 @@ var (
 	ErrReadOnly    = errors.New("sealdb: change inside a read step")
 	ErrTampered    = errors.New("sealdb: store was changed outside trady")
 	ErrWrongKey    = errors.New("sealdb: the key does not open this store")
+	// ErrNotSynced: the change is in the store file and counts, but the
+	// folder that holds it did not sync, so a power cut may still lose it.
+	ErrNotSynced = errors.New("sealdb: the change is saved, but the store's folder did not sync")
 )
 
 const keycheckID, keycheckType = "keycheck", "keycheck"
@@ -223,12 +226,13 @@ func (d *DB) Update(ctx context.Context, fn func(*Tx) error) error {
 		return err
 	}
 	next, err := d.persist()
-	if err != nil {
+	if next == nil {
 		d.fs = snap
 		return err
 	}
+	// the file holds the change: it counts, also with ErrNotSynced
 	d.fs = next
-	return nil
+	return err
 }
 
 func cloneStore(fs *fileStore) *fileStore {
@@ -241,7 +245,8 @@ func cloneStore(fs *fileStore) *fileStore {
 
 // persist writes the store as format Format: a row of an older row format
 // is sealed again, unchanged, and the mac covers the new index. It returns
-// what it wrote.
+// what it wrote once the file holds it, with ErrNotSynced when only the
+// folder sync failed, and nil when the file was not written.
 func (d *DB) persist() (*fileStore, error) {
 	next := cloneStore(d.fs)
 	for i, r := range next.Records {
@@ -267,6 +272,9 @@ func (d *DB) persist() (*fileStore, error) {
 		return nil, err
 	}
 	if err := writeSynced(d.path, b); err != nil {
+		if errors.Is(err, ErrNotSynced) {
+			return next, err
+		}
 		return nil, err
 	}
 	return next, nil
@@ -274,7 +282,8 @@ func (d *DB) persist() (*fileStore, error) {
 
 // writeSynced puts b at path through path.tmp: the data reaches the disk
 // before the rename, and the rename before writeSynced returns, so a power
-// cut leaves the old file or the new one, never an empty one.
+// cut leaves the old file or the new one, never an empty one. Once the
+// rename is done, a failed folder sync is ErrNotSynced: path holds b.
 func writeSynced(path string, b []byte) error {
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -295,12 +304,15 @@ func writeSynced(path string, b []byte) error {
 	if err := os.Rename(tmp, path); err != nil {
 		return err
 	}
-	return syncDir(filepath.Dir(path))
+	if err := syncDir(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("%w: %v", ErrNotSynced, err)
+	}
+	return nil
 }
 
 // syncDir makes a rename in dir reach the disk. Windows has no handle of a
-// folder to sync, and keeps the rename by itself.
-func syncDir(dir string) error {
+// folder to sync, and keeps the rename by itself. A test replaces it.
+var syncDir = func(dir string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}

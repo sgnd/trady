@@ -354,3 +354,48 @@ func TestFailedWriteChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Once the store file holds a change, a failed sync of its folder does not
+// undo it: Update reports ErrNotSynced, and later reads see the change, as
+// the file on disk has it.
+func TestFailedFolderSyncKeepsTheWrite(t *testing.T) {
+	path, key, a := newStore(t)
+	ctx := context.Background()
+	db, err := Open(ctx, path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := syncDir
+	syncDir = func(string) error { return errors.New("no sync") }
+	t.Cleanup(func() { syncDir = real })
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.Delete(a) }); !errors.Is(err, ErrNotSynced) {
+		t.Fatalf("want ErrNotSynced, got %v", err)
+	}
+	syncDir = real
+	err = db.View(ctx, func(tx *Tx) error {
+		if r, err := tx.Get(a); err != nil || !r.Deleted {
+			t.Errorf("in memory after the write: %+v, %v", r, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the next write builds on the change, and the file opens with it
+	if err := db.Update(ctx, func(tx *Tx) error { return tx.SetMeta("note", "x") }); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(ctx, path, key)
+	if err != nil {
+		t.Fatalf("the store after the write: %v", err)
+	}
+	err = db.View(ctx, func(tx *Tx) error {
+		if r, err := tx.Get(a); err != nil || !r.Deleted {
+			t.Errorf("on disk after the write: %+v, %v", r, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
