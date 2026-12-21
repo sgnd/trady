@@ -68,7 +68,11 @@ func useWorkers(t *testing.T) {
 			if alive, _ := run.Alive(f.ID); !alive {
 				continue
 			}
+			// a worker writes its process ID a moment after its first line
 			r, err := inventory.GetRun(context.Background(), f.ID)
+			for end := time.Now().Add(20 * time.Second); err == nil && r.PID == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+				r, err = inventory.GetRun(context.Background(), f.ID)
+			}
 			if err != nil || r.PID == 0 {
 				t.Errorf("run %s still runs and has no process ID to stop", f.ID)
 				continue
@@ -124,6 +128,17 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("waited 20 s: %s", what)
 }
 
+// waitRunning waits until run id works. Its worker writes "run <id>
+// started" before the run is queued, and only marks it running once it
+// holds the heavy place, so a slow computer still shows it queued at first.
+func waitRunning(t *testing.T, id string) {
+	t.Helper()
+	waitUntil(t, "run "+id+" works", func() bool {
+		r, _ := inventory.GetRun(context.Background(), id)
+		return r.Status == "running"
+	})
+}
+
 func alive(t *testing.T, id string) bool {
 	t.Helper()
 	a, err := run.Alive(id)
@@ -156,6 +171,7 @@ func TestRunOutlivesItsCommand(t *testing.T) {
 		}
 	}
 
+	waitRunning(t, id)
 	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--wait", "0")
 	d := dataOf(env)
 	from, _ := d["next_from"].(float64)
@@ -290,10 +306,7 @@ func TestOneHeavyRunAtATime(t *testing.T) {
 	_, src := withRecording(t, 600)
 	release := holdRuns(t)
 	first := startHeld(t, src)
-	waitUntil(t, "the first run works", func() bool {
-		r, _ := inventory.GetRun(context.Background(), first)
-		return r.Status == "running"
-	})
+	waitRunning(t, first)
 	second := startHeld(t, src)
 	waitUntil(t, "status shows the second run queued", func() bool {
 		_, env := trady(t, "status")
