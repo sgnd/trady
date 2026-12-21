@@ -367,8 +367,8 @@ func TestOldRunsAreSwept(t *testing.T) {
 
 // While a run of a recording goes, its worker reads and writes the
 // recording's records, so no command removes or replaces them: the
-// recording, its transcript or its moments. Each stops with SOURCE_BUSY,
-// a dry run too, and the records stay.
+// recording, its transcript or its moments, nor adds a moment. Each stops
+// with SOURCE_BUSY, a dry run too, and the records stay.
 func TestRecordsWaitForTheirRun(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
@@ -387,6 +387,8 @@ func TestRecordsWaitForTheirRun(t *testing.T) {
 		{"moment", "remove", "ep1", "--all"},
 		{"moment", "create", "ep1"},
 		{"moment", "create", "ep1", "--dry-run"},
+		{"moment", "add", "ep1", "--start", "100", "--end", "130"},
+		{"moment", "add", "ep1", "--start", "100", "--end", "130", "--dry-run"},
 	} {
 		code, env := trady(t, args...)
 		if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeSourceBusy || !strings.Contains(hint, "trady status") {

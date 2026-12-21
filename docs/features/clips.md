@@ -111,8 +111,8 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
 - A run whose worker ended without saying how shows as `lost`; `--attach`
   then answers `RUN_PROCESS_MISSING`.
 - While a run of a recording goes, `source remove`, `transcript remove`,
-  `moment remove` and `moment create` stop with `SOURCE_BUSY` (exit 8):
-  the run's worker reads and writes those records.
+  `moment remove`, `moment create` and `moment add` stop with
+  `SOURCE_BUSY` (exit 8): the run's worker reads and writes those records.
 
 On Windows the long run is experimental: the worker starts detached from
 the console, and a job object ends ffmpeg and whisper-cli with a stopped

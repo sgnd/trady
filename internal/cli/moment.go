@@ -143,6 +143,9 @@ func momentAdd(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if err := sourceBusy(c.ctx, src); err != nil {
+		return c.fail(err)
+	}
 	if c.vals["--start"] == "" || c.vals["--end"] == "" {
 		return c.fail(c.usage("moment add: give --start SEC and --end SEC"))
 	}
