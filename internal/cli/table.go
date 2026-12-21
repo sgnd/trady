@@ -145,7 +145,7 @@ func init() {
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady doctor"}, run: cmdDoctor},
 
-		{Path: "source add", Usage: []string{"trady source add NAME PATH", "trady source add PATH..."},
+		{Path: "source add", Usage: []string{"trady source add NAME PATH [--dry-run]", "trady source add PATH... [--dry-run]"}, Flags: []flag{flagDryRun},
 			Short: "Add a recording to trady's list", Tier: tierChange, Agent: agentMayRun,
 			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4"}, run: sourceAdd},
 		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in trady's list",
@@ -154,8 +154,8 @@ func init() {
 		{Path: "source show", Usage: []string{"trady source show NAME"}, Short: "Show a recording with its transcript, moments and clips",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady source show ep1"}, run: sourceShow},
-		{Path: "source remove", Usage: []string{"trady source remove NAME"}, Short: "Take a recording and its records out of trady's list",
-			Tier: tierChange, Agent: agentMayRun,
+		{Path: "source remove", Usage: []string{"trady source remove NAME [--dry-run]"}, Short: "Take a recording and its records out of trady's list",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1"}, run: sourceRemove},
 
 		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--wait DURATION] [--dry-run]"),
@@ -165,24 +165,24 @@ func init() {
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
-		{Path: "transcript remove", Usage: []string{"trady transcript remove NAME"}, Short: "Remove the transcript of a recording",
-			Tier: tierChange, Agent: agentMayRun,
+		{Path: "transcript remove", Usage: []string{"trady transcript remove NAME [--dry-run]"}, Short: "Remove the transcript of a recording",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady transcript remove ep1"}, run: transcriptRemove},
 
-		{Path: "moment create", Usage: []string{"trady moment create NAME"}, Short: "Score the transcript and save the best moments",
-			Tier: tierChange, Agent: agentMayRun,
+		{Path: "moment create", Usage: []string{"trady moment create NAME [--dry-run]"}, Short: "Score the transcript and save the best moments",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady moment create ep1"}, run: momentCreate},
-		{Path: "moment add", Usage: []string{"trady moment add NAME --start SEC --end SEC [--title TEXT]"},
+		{Path: "moment add", Usage: []string{"trady moment add NAME --start SEC --end SEC [--title TEXT] [--dry-run]"},
 			Short: "Pick a moment of a recording yourself", Tier: tierChange, Agent: agentMayRun,
-			Flags:    []flag{flagStart, flagEnd, flagTitle},
+			Flags:    []flag{flagStart, flagEnd, flagTitle, flagDryRun},
 			Examples: []string{`trady moment add ep1 --start 30 --end 62.5 --title "Why the plan failed"`, "trady moment add ep1 --start 120 --end 150"}, run: momentAdd},
 		{Path: "moment list", Usage: []string{"trady moment list NAME [--limit N]"}, Short: "List the moments of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady moment list ep1"}, run: momentList},
-		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM", "trady moment remove NAME --picked [--yes]", "trady moment remove NAME --all [--yes]"},
+		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM [--dry-run]", "trady moment remove NAME --picked [--yes] [--dry-run]", "trady moment remove NAME --all [--yes] [--dry-run]"},
 			Short: "Remove one moment, the picked moments or every moment", Tier: tierChange,
 			Agent:    "may run; more than 3 at once needs `--yes` after the person agrees (`CONFIRM_REQUIRED`)",
-			Flags:    []flag{flagPicked, flagAll, flagYes},
+			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked"}, run: momentRemove},
 
 		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
@@ -276,6 +276,9 @@ func checkTable(cmds []*command) []string {
 		}
 		if c.Agent == "" {
 			add("%s: no agent rule", c.Path)
+		}
+		if _, dry := c.flag("--dry-run"); ok && !vb.readOnly && !dry {
+			add("%s: the verb %q changes something, so it takes --dry-run (spec 7.2)", c.Path, v)
 		}
 		if _, many := c.flag("--all"); many && v == "remove" {
 			if _, yes := c.flag("--yes"); !yes || !strings.Contains(c.Agent, codeConfirmRequired) {

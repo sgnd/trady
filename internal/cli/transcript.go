@@ -118,6 +118,15 @@ func transcriptRemove(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if c.on("--dry-run") {
+		if _, err := inventory.GetTranscript(c.ctx, src.ID); err != nil {
+			return c.fail(transcriptErr(src, err))
+		}
+		out.P.DryRun()
+		out.P.Print(removedData{Source: src.Name, Removed: "transcript", Count: 1,
+			note: "would remove the transcript of " + out.SafeText(src.Name)})
+		return 0
+	}
 	if err := inventory.RemoveTranscript(c.ctx, src.ID); err != nil {
 		return c.fail(transcriptErr(src, err))
 	}

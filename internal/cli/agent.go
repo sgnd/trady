@@ -88,6 +88,9 @@ func agentSkillInstall(c call) int {
 			return out.P.Fail(errc(codeWriteFailed, "%v", err).WithHint("remove the link, or install for your home folder without --project"))
 		}
 	}
+	if dry {
+		out.P.DryRun()
+	}
 	res := skillResult{Files: []skillFile{}, dryRun: dry}
 	for _, p := range paths {
 		f, err := installSkill(p, dry)

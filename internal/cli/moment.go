@@ -21,12 +21,7 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 	if err := inventory.ClearSuggested(ctx, src.ID); err != nil {
 		return nil, "", err
 	}
-	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec))
-	note := "scored from the transcript"
-	if len(made) == 0 {
-		made = media.SuggestMoments(src.ID, src.DurationSec)
-		note = "evenly spaced windows (no transcript with speech)"
-	}
+	made, note := scored(src, segs)
 	moments := []inventory.Moment{}
 	for _, m := range made {
 		saved, err := inventory.AddMoment(ctx, m)
@@ -36,6 +31,16 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 		moments = append(moments, saved)
 	}
 	return moments, note, nil
+}
+
+// scored are the moments a scoring of src would save, and how it made
+// them: the best windows of the transcript, else evenly spaced windows.
+func scored(src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string) {
+	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec))
+	if len(made) == 0 {
+		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript with speech)"
+	}
+	return made, "scored from the transcript"
 }
 
 // chooseMoments returns the moments `clip create` cuts: the picked ones
@@ -74,6 +79,23 @@ func momentCreate(c call) int {
 	} else if !isNotFound(err) {
 		return c.fail(storeErr(err))
 	}
+	if c.on("--dry-run") {
+		out.P.DryRun()
+		existing, err := inventory.ListMoments(c.ctx, src.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
+		made, note := scored(src, segs)
+		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, dryRun: true}
+		for _, m := range existing {
+			if m.Picked {
+				d.PickedCount++
+			}
+		}
+		d.Replaced = len(existing) - d.PickedCount
+		out.P.Print(d)
+		return 0
+	}
 	moments, note, err := scoreMoments(c.ctx, src, segs)
 	if err != nil {
 		return c.fail(storeErr(err))
@@ -94,9 +116,15 @@ type momentCreateData struct {
 	Moments     []inventory.Moment `json:"moments"`
 	Selection   string             `json:"selection"`
 	PickedCount int                `json:"picked_count"`
+	Replaced    int                `json:"replaced,omitempty"` // a dry run: the scored moments it would replace
+	dryRun      bool
 }
 
 func (d momentCreateData) Text() string {
+	if d.dryRun {
+		return fmt.Sprintf("would score %d moments of %s, %s, in place of %d scored moments and every clip record; %d picked moments would stay",
+			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.PickedCount)
+	}
 	s := fmt.Sprintf("%d moments of %s, %s\n%s", d.Count, out.SafeText(d.Source), d.Selection,
 		momentListData{Count: len(d.Moments), Moments: d.Moments}.Text())
 	if d.PickedCount > 0 {
@@ -146,7 +174,13 @@ func momentAdd(c call) int {
 	if err := media.ValidatePickAmong(start, end, picked); err != nil {
 		return c.fail(c.usage("moment add: %v", err))
 	}
-	m, err := inventory.AddMoment(c.ctx, inventory.Moment{SourceID: src.ID, Title: title, Category: "picked", Score: 100, StartSec: start, EndSec: end, Picked: true})
+	m := inventory.Moment{SourceID: src.ID, Title: title, Category: "picked", Score: 100, StartSec: start, EndSec: end, Picked: true}
+	if c.on("--dry-run") {
+		out.P.DryRun()
+		out.P.Print(momentAddData{Source: src.Name, Moment: m, Next: "trady clip create " + shellQuote(src.Name), dryRun: true})
+		return 0
+	}
+	m, err = inventory.AddMoment(c.ctx, m)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
@@ -158,9 +192,13 @@ type momentAddData struct {
 	Source string           `json:"source"`
 	Moment inventory.Moment `json:"moment"`
 	Next   string           `json:"next"`
+	dryRun bool
 }
 
 func (d momentAddData) Text() string {
+	if d.dryRun {
+		return fmt.Sprintf("would pick %s, %.1f to %.1f s of %s", out.SafeText(d.Moment.Title), d.Moment.StartSec, d.Moment.EndSec, out.SafeText(d.Source))
+	}
 	return fmt.Sprintf("picked %s, %.1f to %.1f s of %s (moment %s)\nnext: %s",
 		out.SafeText(d.Moment.Title), d.Moment.StartSec, d.Moment.EndSec, out.SafeText(d.Source), shortID(d.Moment.ID), d.Next)
 }
@@ -241,6 +279,9 @@ func momentRemove(c call) int {
 				}
 			}
 		}
+		if c.on("--dry-run") {
+			return planRemove(c, src, n, map[bool]string{true: "picked moments", false: "moments"}[picked])
+		}
 		if err := confirmMany(c, n, fmt.Sprintf("moments of %q", src.Name), "trady moment list "+shellQuote(src.Name)); err != nil {
 			return c.fail(err)
 		}
@@ -257,6 +298,9 @@ func momentRemove(c call) int {
 		var m inventory.Moment
 		if m, err = findMoment(c.ctx, src, c.pos[1]); err != nil {
 			return c.fail(err)
+		}
+		if c.on("--dry-run") {
+			return planRemove(c, src, 1, "moment "+shortID(m.ID))
 		}
 		d.Removed, d.Count = "moment "+m.ID, 1
 		err = inventory.RemoveMoment(c.ctx, m.ID)
@@ -293,4 +337,16 @@ func findMoment(ctx context.Context, src inventory.Source, item string) (invento
 			WithHint("see the IDs with `trady moment list " + shellQuote(src.Name) + "`")
 	}
 	return inventory.Moment{}, out.Usage("%q starts %d moment IDs; give more of it", item, len(found))
+}
+
+// planRemove prints what a moment remove would take away, and does nothing.
+// A dry run is never stopped for the person's yes: it changes nothing.
+func planRemove(c call, src inventory.Source, n int, what string) int {
+	out.P.DryRun()
+	note := fmt.Sprintf("would remove %d %s of %s, with their clip records; files on disk would stay", n, what, out.SafeText(src.Name))
+	if strings.HasPrefix(what, "moment ") {
+		note = "would remove " + what + " of " + out.SafeText(src.Name) + ", with its clip records; files on disk would stay"
+	}
+	out.P.Print(removedData{Source: src.Name, Removed: what, Count: n, note: note})
+	return 0
 }
