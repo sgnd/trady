@@ -310,6 +310,20 @@ func TestMissingKeycheckIsTampered(t *testing.T) {
 	}
 }
 
+// A format 1 store has no mac, so only the keycheck lookup sees that its
+// keycheck record is gone.
+func TestFormat1StoreWithoutKeycheckIsTampered(t *testing.T) {
+	master, key := testKey(t)
+	path := filepath.Join(t.TempDir(), "store.db")
+	storetest.WriteFormat1(t, path, master, map[string]string{"key_mode": "keyfile"},
+		[]storetest.Row{{Type: "source", ID: "s1", Data: []byte(`{"name":"a"}`)}})
+	recs := records(t, path)
+	setRecords(t, path, recs[1:]) // WriteFormat1 writes the keycheck first
+	if _, err := Open(context.Background(), path, key); !errors.Is(err, ErrTampered) {
+		t.Fatalf("want ErrTampered, got %v", err)
+	}
+}
+
 // A write that fails leaves the store file as it was, and the change it
 // carried is not seen by a later read.
 func TestFailedWriteChangesNothing(t *testing.T) {

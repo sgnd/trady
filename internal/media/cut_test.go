@@ -270,6 +270,28 @@ func TestCutReplacesAFileOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
+// A file that comes to the name after place looked, and before it moves
+// the clip there, stays as it is when replace is off: the move fails.
+func TestPlaceKeepsAFileThatCameAfterTheLook(t *testing.T) {
+	dir := t.TempDir()
+	tmp, path := filepath.Join(dir, "tmp.mp4"), filepath.Join(dir, "clip.mp4")
+	if err := os.WriteFile(tmp, []byte("new clip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	afterLook = func(p string) {
+		if err := os.WriteFile(p, []byte("a person's file"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { afterLook = func(string) {} })
+	if err := place(tmp, path, false); err == nil || !strings.Contains(err.Error(), "is there already") {
+		t.Errorf("place over a file that came after the look: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "a person's file" {
+		t.Errorf("the file that came after the look holds %q", b)
+	}
+}
+
 // ffmpeg and ffprobe get trady's environment without the passphrase.
 func TestOutsideProgramsGetNoPassphrase(t *testing.T) {
 	rec := fakeFFmpeg(t)
