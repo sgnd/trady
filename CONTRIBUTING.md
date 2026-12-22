@@ -49,6 +49,12 @@ missing or empty. The notes always end with a line that starts
 it says to install the latest release. Do not write that line in the
 changelog.
 
+Before it builds anything, `release.yml` refuses:
+
+- a tag that is not `vX.Y.Z` or `vX.Y.Z-<pre>` (numbers without a leading
+  zero; `<pre>` is dot-separated letters, digits and hyphens);
+- a tag whose commit is not on `main`.
+
 Releases are immutable: once published, a release's files and tag cannot
 change, so a wrong release is fixed by a new version. `release.yml` uploads
 the release as a draft and publishes it only when the draft holds every file

@@ -35,10 +35,23 @@ jobs:
       id-token: write     # sign the build provenance (Sigstore)
       attestations: write # store it on GitHub
     steps:
+      # a tag is any ref git accepts, and the steps below put it into shell
+      # programs, file names and the release notes, so only vX.Y.Z or
+      # vX.Y.Z-<pre> goes on (a hyphen marks a pre-release, see below)
+      - name: Check the tag
+        run: |
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          [[ "$GITHUB_REF_NAME" =~ $re ]] || { echo "::error::the tag must be vX.Y.Z or vX.Y.Z-<pre>"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      # a release is made only from a commit that is on main; the fetch reads
+      # main itself, with the history back to the tag also in a shallow clone
+      - name: Check the tag is on main
+        run: |
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
