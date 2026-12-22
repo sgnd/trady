@@ -29,7 +29,7 @@ func fakeFFmpeg(t *testing.T) (record string) {
 		"[ -n \"$FAKE_FAIL\" ] && { echo 'cut failed' >&2; exit 1; }\n" +
 		"[ -n \"$FAKE_PLANT\" ] && ln -s \"$FAKE_PLANT_TO\" \"$FAKE_PLANT\"\n" +
 		"for f in captions.ass captions.srt; do [ -f \"$f\" ] && cp \"$f\" '" + record + ".'\"$f\"; done\n" +
-		"eval last=\\${$#}; : > \"$last\"\n"
+		"eval last=\\${$#}; [ \"$last\" = - ] || : > \"$last\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -381,4 +381,25 @@ func TestRecordingIsReadAsALocalFileOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)
+}
+
+// Silences reads only the span asked for, from the recording's own file,
+// with silencedetect.
+func TestSilencesReadsTheSpan(t *testing.T) {
+	rec := fakeFFmpeg(t)
+	spans, err := Silences(context.Background(), "talk.mp4", 9, 10.5)
+	if err != nil || len(spans) != 0 {
+		t.Fatalf("spans %v, err %v", spans, err)
+	}
+	b, err := os.ReadFile(rec + ".args")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSpace(string(b)), "\n")
+	for _, want := range [][]string{{"-ss", "9.000"}, {"-protocol_whitelist", "file", "-i", "talk.mp4"}, {"-t", "1.500"}, {"-af", "silencedetect=n=-35dB:d=0.1"}} {
+		i := slices.Index(args, want[0])
+		if i < 0 || i+len(want) > len(args) || !slices.Equal(args[i:i+len(want)], want) {
+			t.Errorf("args %q lack %q", args, want)
+		}
+	}
 }

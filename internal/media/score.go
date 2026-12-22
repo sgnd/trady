@@ -15,9 +15,14 @@ const (
 )
 
 // leadIn is how far, in seconds, a scored window starts before its first
-// word: word times put the start inside the word's sound. It never reaches
-// back past the end of the segment before.
+// word, and ends before the next segment's first word: whisper-cli's word
+// times put a start up to about a quarter second late, and with -ml 1 a
+// word ends where the next one starts.
 const leadIn = 0.25
+
+// search is how far, in seconds, the audio is searched for the silence
+// before a window's first word and after its last one.
+const search = 1.5
 
 // Words that often mark a moment worth sharing, by category.
 var cues = map[string][]string{
@@ -27,24 +32,29 @@ var cues = map[string][]string{
 	"quotable":      {"secret", "key", "best", "worst", "most", "everyone", "nobody", "simple", "rule"},
 }
 
-// ScoreMoments picks up to max moments from a transcript. It runs locally
+// ScoreMoments picks up to most moments from a transcript. It runs locally
 // and needs no model: it builds windows on sentence edges, scores each by
 // cue words, questions, numbers and how dense the speech is, and keeps the
 // best windows that do not overlap. A window starts leadIn before its
-// first word and ends at its last word. Without segments it returns nil.
-func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventory.Moment {
+// first word and ends leadIn before the next segment's first word (see
+// windowStart and windowEnd). With quiet, each kept window then moves its
+// edges into the silence of the audio around them (quietStart, quietEnd).
+// Without segments it returns nil.
+func ScoreMoments(sourceID string, segs []inventory.Segment, most int, quiet Quiet) []inventory.Moment {
 	type cand struct {
 		start, end float64
 		text       string
 		score      float64
 		cat        string
+		i, j       int
 	}
 	var cands []cand
 	for i := range segs {
 		start := windowStart(segs, i)
 		var text strings.Builder
 		for j := i; j < len(segs); j++ {
-			dur := segs[j].EndSec - start
+			end := windowEnd(segs, j)
+			dur := end - start
 			if dur > maxClip {
 				break
 			}
@@ -55,14 +65,14 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 			}
 			t := strings.TrimSpace(text.String())
 			score, cat := scoreText(t, dur)
-			cands = append(cands, cand{start, segs[j].EndSec, t, score, cat})
+			cands = append(cands, cand{start, end, t, score, cat, i, j})
 		}
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score > cands[b].score })
 
 	var picked []cand
 	for _, c := range cands {
-		if len(picked) == max {
+		if len(picked) == most {
 			break
 		}
 		overlaps := false
@@ -79,7 +89,15 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 	sort.Slice(picked, func(a, b int) bool { return picked[a].start < picked[b].start })
 
 	out := make([]inventory.Moment, 0, len(picked))
-	for _, c := range picked {
+	for k, c := range picked {
+		if quiet != nil {
+			c.start = quietStart(segs, c.i, c.start, quiet)
+			c.end = quietEnd(segs, c.j, c.end, quiet)
+			// two windows can move into one short pause
+			if k > 0 {
+				c.start = max(c.start, out[k-1].EndSec)
+			}
+		}
 		out = append(out, inventory.Moment{
 			SourceID: sourceID,
 			Title:    title(c.text),
@@ -93,13 +111,70 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 }
 
 // windowStart is where a window that opens on segs[i] starts: leadIn
-// before its first word, but not before the end of segs[i-1] or before 0.
+// before its first word, but not before the start of the word before it
+// or before 0. The end time of the word before says nothing: with -ml 1 it
+// is the start of the next word.
 func windowStart(segs []inventory.Segment, i int) float64 {
 	start := max(segs[i].StartSec-leadIn, 0)
 	if i > 0 {
-		start = max(start, min(segs[i-1].EndSec, segs[i].StartSec))
+		start = max(start, min(lastWordStart(segs[i-1]), segs[i].StartSec))
 	}
 	return start
+}
+
+// windowEnd is where a window that closes on segs[j] ends: at its last
+// word's end, but leadIn before the next segment's first word, and never
+// before its own last word starts.
+func windowEnd(segs []inventory.Segment, j int) float64 {
+	end := segs[j].EndSec
+	if j+1 < len(segs) {
+		end = max(min(end, segs[j+1].StartSec-leadIn), lastWordStart(segs[j]))
+	}
+	return end
+}
+
+// quietStart moves the start of a window that opens on segs[i] into the
+// last silence of the audio before its first word, after the start of the
+// word before: leadIn before the speech starts, or the start of that
+// silence when it is shorter. Without such a silence the start stays.
+func quietStart(segs []inventory.Segment, i int, start float64, quiet Quiet) float64 {
+	word, from := segs[i].StartSec, max(segs[i].StartSec-search, 0)
+	if i > 0 {
+		from = max(from, min(lastWordStart(segs[i-1]), word))
+	}
+	spans := quiet(from, word)
+	if len(spans) == 0 {
+		return start
+	}
+	s := spans[len(spans)-1]
+	return max(s.Start, s.End-leadIn)
+}
+
+// quietEnd moves the end of a window that closes on segs[j] into the last
+// silence of the audio after its last word starts and before the next
+// segment: leadIn after the speech ends, or the end of that silence when
+// it is shorter. A silence from the last word's start on (a soft
+// recording) does not show where the word ends, so the end stays.
+func quietEnd(segs []inventory.Segment, j int, end float64, quiet Quiet) float64 {
+	from, to := lastWordStart(segs[j]), segs[j].EndSec+search
+	if j+1 < len(segs) {
+		to = min(to, segs[j+1].StartSec)
+	}
+	spans := quiet(from, to)
+	if len(spans) == 0 || spans[len(spans)-1].Start <= from {
+		return end
+	}
+	s := spans[len(spans)-1]
+	return min(s.Start+leadIn, s.End)
+}
+
+// lastWordStart is when the last word of seg starts, or seg's start when
+// it has no word times.
+func lastWordStart(seg inventory.Segment) float64 {
+	if len(seg.Words) == 0 {
+		return seg.StartSec
+	}
+	return seg.Words[len(seg.Words)-1].StartSec
 }
 
 func scoreText(text string, dur float64) (float64, string) {
@@ -188,3 +263,9 @@ const MaxMoments = 8
 func MomentCount(durationSec float64) int {
 	return clamp(int(durationSec/120), 1, MaxMoments)
 }
+
+// Span is a stretch of a recording, in seconds.
+type Span struct{ Start, End float64 }
+
+// Quiet gives the silent spans of a recording between from and to.
+type Quiet func(from, to float64) []Span

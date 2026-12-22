@@ -21,7 +21,7 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 	if err := inventory.ClearSuggested(ctx, src.ID); err != nil {
 		return nil, "", err
 	}
-	made, note := scored(src, segs)
+	made, note := scored(ctx, src, segs)
 	moments := []inventory.Moment{}
 	for _, m := range made {
 		saved, err := inventory.AddMoment(ctx, m)
@@ -34,16 +34,29 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 }
 
 // scored are the moments a scoring of src would save, and how it made
-// them: the best windows of the transcript, else evenly spaced windows.
-func scored(src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string) {
+// them: the best windows of the transcript, with their edges in the
+// silences of the recording, else evenly spaced windows.
+func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string) {
 	if len(segs) == 0 {
 		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript, or no speech in it)"
 	}
-	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec))
+	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec), quietIn(ctx, src))
 	if len(made) == 0 {
 		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)"
 	}
 	return made, "scored from the transcript"
+}
+
+// quietIn reads the silences of src's recording for the edges of scored
+// moments. When ffmpeg cannot read them, the edges stay on the transcript.
+func quietIn(ctx context.Context, src inventory.Source) media.Quiet {
+	return func(from, to float64) []media.Span {
+		spans, err := media.Silences(ctx, src.Path, from, to)
+		if err != nil {
+			return nil
+		}
+		return spans
+	}
 }
 
 // chooseMoments returns the moments `clip create` cuts: the picked ones
@@ -91,7 +104,7 @@ func momentCreate(c call) int {
 		if err != nil {
 			return c.fail(storeErr(err))
 		}
-		made, note := scored(src, segs)
+		made, note := scored(c.ctx, src, segs)
 		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, dryRun: true}
 		for _, m := range existing {
 			if m.Picked {
