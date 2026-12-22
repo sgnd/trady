@@ -36,9 +36,12 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 // scored are the moments a scoring of src would save, and how it made
 // them: the best windows of the transcript, else evenly spaced windows.
 func scored(src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string) {
+	if len(segs) == 0 {
+		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript, or no speech in it)"
+	}
 	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec))
 	if len(made) == 0 {
-		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript with speech)"
+		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)"
 	}
 	return made, "scored from the transcript"
 }

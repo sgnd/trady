@@ -180,3 +180,86 @@ func TestDefaultStyleKeepsTheLook(t *testing.T) {
 		t.Error("a style trady does not have")
 	}
 }
+
+// words makes one-word entries, 0.5 s each with no pause, from texts.
+func words(from float64, texts ...string) []inventory.Segment {
+	es := make([]inventory.Segment, len(texts))
+	for i, s := range texts {
+		es[i] = inventory.Segment{StartSec: from + float64(i)*0.5, EndSec: from + float64(i)*0.5 + 0.5, Text: s}
+	}
+	return es
+}
+
+// A span with commas and no full stop must not become one long segment: a
+// segment that has passed segmentSoft ends at its next comma. 80 s of
+// "word," gives no segment much longer than segmentSoft.
+func TestGroupWordsSplitsALongSpanAtAComma(t *testing.T) {
+	var texts []string
+	for i := 0; i < 160; i++ {
+		if i%10 == 9 {
+			texts = append(texts, "word,")
+		} else {
+			texts = append(texts, "word")
+		}
+	}
+	texts[len(texts)-1] = "end."
+	segs := groupWords(words(0, texts...))
+	if len(segs) < 2 {
+		t.Fatalf("got %d segments for 80 s of speech", len(segs))
+	}
+	for i, s := range segs {
+		if d := s.EndSec - s.StartSec; d > segmentSoft+5 {
+			t.Errorf("segment %d is %v s long", i, d)
+		}
+		if i < len(segs)-1 && !strings.HasSuffix(s.Text, ",") {
+			t.Errorf("segment %d does not end at a comma: %q", i, s.Text)
+		}
+	}
+	// the span now holds windows that end on its full stop
+	if ms := ScoreMoments("p", segs, 3); len(ms) == 0 {
+		t.Error("no moment scored in 80 s of speech")
+	}
+	// a short span keeps its commas inside
+	if segs := groupWords(words(0, "one,", "two,", "three.")); len(segs) != 1 {
+		t.Errorf("a 1.5 s sentence split into %d", len(segs))
+	}
+}
+
+// Without any comma, a segment that reaches segmentHard is split at its
+// longest pause, so no segment is longer than segmentHard.
+func TestGroupWordsSplitsAtTheLongestPause(t *testing.T) {
+	var es []inventory.Segment
+	at := 0.0
+	for i := 0; i < 100; i++ {
+		es = append(es, inventory.Segment{StartSec: at, EndSec: at + 0.5, Text: "word"})
+		at += 0.5
+		if i == 39 {
+			at += 0.8 // the longest pause, under wordPause, after 20 s
+		} else if i%7 == 0 {
+			at += 0.2
+		}
+	}
+	segs := groupWords(es)
+	if len(segs) < 2 {
+		t.Fatalf("got %d segments for %v s of speech", len(segs), at)
+	}
+	if segs[0].Words[len(segs[0].Words)-1].EndSec != es[39].EndSec {
+		t.Errorf("first segment ends at %v, want the longest pause after %v", segs[0].EndSec, es[39].EndSec)
+	}
+	for i, s := range segs {
+		if d := s.EndSec - s.StartSec; d > segmentHard {
+			t.Errorf("segment %d is %v s long, over %v", i, d, segmentHard)
+		}
+	}
+	n := 0
+	for _, s := range segs {
+		n += len(s.Words)
+	}
+	if n != len(es) {
+		t.Errorf("segments hold %d words, want %d", n, len(es))
+	}
+	// one entry longer than segmentHard stays one segment
+	if segs := groupWords([]inventory.Segment{{StartSec: 0, EndSec: 40, Text: "word"}}); len(segs) != 1 {
+		t.Errorf("one long word gave %d segments", len(segs))
+	}
+}

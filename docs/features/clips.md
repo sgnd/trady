@@ -45,8 +45,14 @@ source and every record on it; files on disk are never removed.
 With a transcript, `moment create` scores moments locally: it builds 15 to
 60 second windows on sentence edges and ranks them by cue words, questions,
 numbers and how lively the speech is. It needs no model and is a simple
-ranking, not an AI judge. Without a transcript it falls back to evenly
-spaced windows. The `selection` field in the result says which.
+ranking, not an AI judge. A scored moment starts a quarter of a second
+before its first word, so the clip does not open inside that word, but
+never before the end of the word before it; it ends where its last word
+ends. Speech that runs on with only commas is split at a comma once a
+part passes 15 seconds, and at its longest pause before 30 seconds, so a
+window can start inside it. Without a transcript, or when no 15 to 60
+second span of it ends on a sentence end, it falls back to evenly spaced
+windows. The `selection` field in the result says which and why.
 `moment create` replaces the scored moments and the clips of the last
 scoring; picked moments stay.
 
@@ -56,7 +62,8 @@ not overlap, and a recording has at most 8. When there are picks,
 `clip create` cuts exactly those. `trady moment remove NAME --picked`
 removes them, and `--all` removes every moment. An AI agent that removes
 more than 3 moments at once stops with `CONFIRM_REQUIRED` (exit 6); it adds
-`--yes` after the person agreed.
+`--yes` after the person agreed. A pick is cut at exactly the times you
+give: no lead-in is added.
 
 `clip create` cuts the moments the recording has, and scores new ones
 only when it has none, or when it made the transcript in the same run.
