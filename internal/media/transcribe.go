@@ -211,7 +211,7 @@ func groupWords(entries []inventory.Segment) []inventory.Segment {
 		if len(cur) > 1 && e.EndSec-cur[0].StartSec > segmentHard {
 			k := longestPause(cur)
 			rest := cur[k:]
-			cur = cur[:k]
+			cur = cur[:k:k]
 			flush()
 			cur = rest
 		}

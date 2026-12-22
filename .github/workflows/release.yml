@@ -58,8 +58,8 @@ jobs:
           else
             : >notes.md
             install="$install sh"
-            prev=$(git tag --list 'v*' --merged "$GITHUB_REF_NAME" --sort=-v:refname |
-              awk -v t="$GITHUB_REF_NAME" '!found && $0 != t && index($0, "-") == 0 { print; found = 1 }')
+            git tag --list 'v*' --merged "$GITHUB_REF_NAME" --sort=-v:refname >tags.txt
+            prev=$(awk -v t="$GITHUB_REF_NAME" '!found && $0 != t && index($0, "-") == 0 { print; found = 1 }' tags.txt)
             if [ -n "$prev" ]; then
               rollback="Rollback: install the previous release with \`TRADY_VERSION=$prev\`; a published release cannot change, so a fix is a new version."
             else
