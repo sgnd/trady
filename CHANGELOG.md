@@ -10,6 +10,10 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Added
+
+- `brew install sgnd/tap/trady` on macOS and Linux. The release workflow writes the formula from the `checksums.txt` of every release that is the highest version, checks it, and pushes it to sgnd/homebrew-tap.
+
 ## v1.0.0 - 2026-12-22
 
 ### Changed

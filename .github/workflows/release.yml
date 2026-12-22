@@ -1,7 +1,8 @@
 # Push a tag like v0.0.1 and this runs every check, then publishes the
 # release: an archive per platform, checksums.txt and build provenance.
 # The release is published only after its draft holds every file of dist/.
-# install.sh checks each download against checksums.txt.
+# install.sh checks each download against checksums.txt. On the highest
+# version it then writes the Homebrew formula to sgnd/homebrew-tap.
 name: Release
 
 on:
@@ -10,6 +11,12 @@ on:
 
 permissions:
   contents: read
+
+# two trady release runs never overlap; GitHub keeps only one waiting run
+# per group, so push release tags one at a time
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -20,6 +27,9 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # holds the secret HOMEBREW_TAP_DEPLOY_KEY; only v* tags may use it
+    # (CONTRIBUTING.md, "The Homebrew formula")
+    environment: release
     permissions:
       contents: write     # create the release
       id-token: write     # sign the build provenance (Sigstore)
@@ -130,15 +140,59 @@ jobs:
             exit 1
           fi
           echo "$(wc -l <have.txt) assets match dist/"
+      # only the highest version is the latest release, which install.sh
+      # installs by default: a patch for an older line is not
       - name: Publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ steps.notes.outputs.prerelease }}
         run: |
           set -eu
           case "$PRERELEASE" in true|false) ;; *) echo "::error::PRERELEASE is '$PRERELEASE', not true or false"; exit 1 ;; esac
+          latest=false
           if [ "$PRERELEASE" = true ]; then
             gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
           else
-            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+            # awk reads every line, so git is not cut off
+            highest=$(git tag --list 'v*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !f { print; f = 1 }')
+            [ "$highest" = "$GITHUB_REF_NAME" ] && latest=true
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$latest"
           fi
+          echo "latest=$latest" >>"$GITHUB_OUTPUT"
+      # the formula in sgnd/homebrew-tap follows the latest release; its
+      # SHA-256 lines come from the checksums.txt this job just built, for
+      # the archives it attested. It passes the tap's own Formulae check
+      # before the push, and the deploy key can write to that one repository
+      # only
+      # (CONTRIBUTING.md, "The Homebrew formula")
+      - name: Update the Homebrew formula
+        if: steps.publish.outputs.latest == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          [ -n "$DEPLOY_KEY" ] || { echo "::error::the secret HOMEBREW_TAP_DEPLOY_KEY is missing"; exit 1; }
+          key="$RUNNER_TEMP/tap-key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" >"$key")
+          # GitHub's published host key, so the push goes to github.com only
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >"$hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+          # another tool may push to the tap at the same time: start again
+          # from a fresh clone, three times at most
+          for try in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/tap"
+            git clone --depth 1 git@github.com:sgnd/homebrew-tap.git "$RUNNER_TEMP/tap"
+            mkdir -p "$RUNNER_TEMP/tap/Formula"
+            scripts/homebrew-formula.sh "$GITHUB_REF_NAME" dist/checksums.txt >"$RUNNER_TEMP/tap/Formula/trady.rb"
+            # a formula that fails the tap's check is never pushed
+            scripts/homebrew-tap-check.sh "$RUNNER_TEMP/tap/Formula/trady.rb"
+            git -C "$RUNNER_TEMP/tap" add Formula/trady.rb
+            if git -C "$RUNNER_TEMP/tap" diff --cached --quiet; then echo "the formula is already $GITHUB_REF_NAME"; exit 0; fi
+            git -C "$RUNNER_TEMP/tap" -c user.name="trady release" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "trady $GITHUB_REF_NAME"
+            git -C "$RUNNER_TEMP/tap" push origin HEAD:main && exit 0
+            sleep $((try * 10))
+          done
+          echo "::error::the push to sgnd/homebrew-tap failed three times; see CONTRIBUTING.md, \"The Homebrew formula\""
+          exit 1

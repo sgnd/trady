@@ -53,7 +53,8 @@ Releases are immutable: once published, a release's files and tag cannot
 change, so a wrong release is fixed by a new version. `release.yml` uploads
 the release as a draft and publishes it only when the draft holds every file
 of `dist/` with the same size and SHA-256. A draft left by a failed run is removed by
-hand before the job runs again.
+hand before the job runs again. On the highest version the job then
+writes the Homebrew formula (see "The Homebrew formula").
 
 To test the release path before a version, push a pre-release tag: a tag
 with a hyphen, such as `v1.0.0-rc.1`. `release.yml` takes its notes from the
@@ -63,6 +64,33 @@ line for that tag. `install.sh` reads the latest
 release from GitHub, which skips pre-releases, so a pre-release reaches only
 someone who asks for it with `TRADY_VERSION=v1.0.0-rc.1`. It is immutable
 like any release: a second test takes the next number (`v1.0.0-rc.2`).
+
+## The Homebrew formula
+
+For maintainers. `brew install sgnd/tap/trady` reads `Formula/trady.rb` in
+[sgnd/homebrew-tap](https://github.com/sgnd/homebrew-tap). The
+[release workflow](.github/workflows/release.yml) writes that file on
+every tag that is the highest version (never a pre-release), with
+[`scripts/homebrew-formula.sh`](scripts/homebrew-formula.sh) and the
+`checksums.txt` it has just built. Before it pushes, it runs
+[`scripts/homebrew-tap-check.sh`](scripts/homebrew-tap-check.sh), the
+same commands as the tap's own Formulae check (valid Ruby, only release
+archives of `sgnd/trady`, one SHA-256 per url); a formula that fails is
+not pushed. When the tap's check changes, change that script with it.
+
+The push uses a deploy key that can write to the tap only. Its private
+half is the secret `HOMEBREW_TAP_DEPLOY_KEY` of the environment
+`release`. Nobody edits the formula by hand. The workflow tries the push
+three times from a fresh clone; when all three fail, the release is out
+but the formula is not. Then write the formula with
+`scripts/homebrew-formula.sh vX.Y.Z checksums.txt` from that release's
+`checksums.txt` and open a pull request on the tap, where its own check
+runs. Push release tags one at a time: two trady release runs never
+overlap, but GitHub keeps only one waiting run. To make a new key:
+`ssh-keygen -t ed25519 -N "" -f KEY`, add `KEY.pub` as a deploy key with
+write access on the tap, store `KEY` with
+`gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo sgnd/trady --env release < KEY`,
+then delete both files.
 
 ## Merging outside pull requests
 

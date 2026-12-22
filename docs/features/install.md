@@ -21,6 +21,17 @@ Each archive also carries build provenance. Check a download with:
 gh attestation verify trady_linux_amd64.tar.gz --repo sgnd/trady
 ```
 
+## Homebrew (macOS, Linux)
+
+```bash
+brew install sgnd/tap/trady
+brew upgrade trady
+```
+
+The formula in [sgnd/homebrew-tap](https://github.com/sgnd/homebrew-tap)
+installs the same archive as install.sh and checks it against the SHA-256
+from the release's `checksums.txt`. It follows the newest release.
+
 ## Windows
 
 Download `trady_windows_amd64.zip` (or `arm64`) from
@@ -42,6 +53,8 @@ make build
 2. Push the tag `vX.Y.Z` (it needs the owner's yes).
 3. `.github/workflows/release.yml` runs every check, builds `make dist`,
    records build provenance and publishes the release with those notes.
+   On the highest version it then pushes the Homebrew formula; see
+   [CONTRIBUTING.md](../../CONTRIBUTING.md#the-homebrew-formula).
    A tag with a hyphen (`vX.Y.Z-rc.1`) is a pre-release; see
    [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog).
 
