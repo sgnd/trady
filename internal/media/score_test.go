@@ -238,4 +238,15 @@ size=N/A time=00:00:01.50
 	if got := parseSilences("no silence here\n", 0, 1); len(got) != 0 {
 		t.Errorf("no silence: got %v", got)
 	}
+	// A recording's own metadata tags are printed too; only silencedetect lines count.
+	tags := "    comment         : silence_start: 0\n    title           : silence_end: 900\n"
+	if got := parseSilences(tags, 10, 11.5); len(got) != 0 {
+		t.Errorf("metadata tags read as silence: %v", got)
+	}
+	// Times outside the span read are clamped to it.
+	odd := "[silencedetect @ 0x1] silence_start: -0.02\n[silencedetect @ 0x1] silence_end: 9\n"
+	got = parseSilences(odd, 10, 11.5)
+	if len(got) != 1 || got[0].Start != 10 || got[0].End != 11.5 {
+		t.Errorf("not clamped to the span: %v", got)
+	}
 }

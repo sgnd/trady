@@ -251,12 +251,16 @@ func Silences(ctx context.Context, src string, from, to float64) ([]Span, error)
 func parseSilences(stderr string, from, to float64) []Span {
 	var spans []Span
 	open := false
+	clamp := func(v float64) float64 { return min(max(from+v, from), to) }
 	for _, line := range strings.Split(stderr, "\n") {
+		if !strings.HasPrefix(line, "[silencedetect") {
+			continue // the recording's own metadata tags are printed too
+		}
 		if v, ok := silenceValue(line, "silence_start: "); ok {
-			spans = append(spans, Span{from + v, to})
+			spans = append(spans, Span{clamp(v), to})
 			open = true
 		} else if v, ok := silenceValue(line, "silence_end: "); ok && open {
-			spans[len(spans)-1].End = from + v
+			spans[len(spans)-1].End = clamp(v)
 			open = false
 		}
 	}
