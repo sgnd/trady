@@ -81,6 +81,10 @@ changes go into one release; not every merge gets a tag.
 - A change to `store.db` counts once the file holds it: when only the sync of its folder fails, trady says so, and keeps the change in place of acting as if the write had failed. A new store is made the same way: when the folder does not sync on its first writes, the store keeps its key check and its meta, and the next write syncs the folder again.
 - `clip create --overwrite` replaces an `.srt` beside a clip only when the clip record says trady wrote it, so a person's own `.srt` there stops the run with `FILE_EXISTS`. A clip record made before this change names no `.srt`: an `.srt` such a run wrote is then refused too, until it is removed or another `--to` folder is given.
 - A recording name that ends in a backslash quotes right in a hint.
+- A scored clip no longer starts inside its first word: its start moves back up to 0.25 s, never past the end of the word before it or below 0. Picks of `moment add` keep their exact times.
+- A long stretch of speech with only commas is no longer one transcript segment too long for a 60 s clip: a segment past 15 s ends at its next comma, and one past 30 s at its longest pause. Make the transcript again (`trady transcript create`) to split an older one.
+- When scoring falls back to evenly spaced windows, the `selection` note says why: no transcript (or no speech in it), or no 15 to 60 s span that ends on a sentence end. It said "no transcript with speech" in both cases.
+- The notes of every release end with a `Rollback:` line: the release to go back to with `TRADY_VERSION`, or for a pre-release to install the latest release.
 - An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.
 
 ## v0.0.1 - 2026-11-18

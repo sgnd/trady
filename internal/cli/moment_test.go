@@ -338,3 +338,16 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 		}
 	}
 }
+
+// The fallback note tells a recording without a transcript from one whose
+// speech holds no window to score.
+func TestScoredNoteSaysWhyItFellBack(t *testing.T) {
+	src := inventory.Source{ID: "s", DurationSec: 600}
+	if _, how := scored(src, nil); how != "evenly spaced windows (no transcript, or no speech in it)" {
+		t.Errorf("no transcript: note %q", how)
+	}
+	speech := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "and then we talked"}}
+	if _, how := scored(src, speech); how != "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)" {
+		t.Errorf("speech without a full stop: note %q", how)
+	}
+}

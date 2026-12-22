@@ -43,7 +43,11 @@ A change people notice gets a line under `[Unreleased]` in
 [CHANGELOG.md](CHANGELOG.md), in the same pull request. Cutting a release
 renames that heading to `## vX.Y.Z - YYYY-MM-DD`; `release.yml` writes the
 release notes from the section with that heading and fails when it is
-missing or empty.
+missing or empty. The notes always end with a line that starts
+`Rollback:`: for a release it names the release before it in git
+(`TRADY_VERSION=<that tag>`, or "none" for the first), for a pre-release
+it says to install the latest release. Do not write that line in the
+changelog.
 
 Releases are immutable: once published, a release's files and tag cannot
 change, so a wrong release is fixed by a new version. `release.yml` uploads

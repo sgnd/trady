@@ -14,6 +14,11 @@ const (
 	maxClip = 60.0
 )
 
+// leadIn is how far, in seconds, a scored window starts before its first
+// word: word times put the start inside the word's sound. It never reaches
+// back past the end of the segment before.
+const leadIn = 0.25
+
 // Words that often mark a moment worth sharing, by category.
 var cues = map[string][]string{
 	"hot take":      {"wrong", "never", "always", "honestly", "truth", "overrated", "underrated", "mistake", "stop", "hate", "unpopular"},
@@ -25,7 +30,8 @@ var cues = map[string][]string{
 // ScoreMoments picks up to max moments from a transcript. It runs locally
 // and needs no model: it builds windows on sentence edges, scores each by
 // cue words, questions, numbers and how dense the speech is, and keeps the
-// best windows that do not overlap. Without segments it returns nil.
+// best windows that do not overlap. A window starts leadIn before its
+// first word and ends at its last word. Without segments it returns nil.
 func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventory.Moment {
 	type cand struct {
 		start, end float64
@@ -35,9 +41,10 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 	}
 	var cands []cand
 	for i := range segs {
+		start := windowStart(segs, i)
 		var text strings.Builder
 		for j := i; j < len(segs); j++ {
-			dur := segs[j].EndSec - segs[i].StartSec
+			dur := segs[j].EndSec - start
 			if dur > maxClip {
 				break
 			}
@@ -48,7 +55,7 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 			}
 			t := strings.TrimSpace(text.String())
 			score, cat := scoreText(t, dur)
-			cands = append(cands, cand{segs[i].StartSec, segs[j].EndSec, t, score, cat})
+			cands = append(cands, cand{start, segs[j].EndSec, t, score, cat})
 		}
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score > cands[b].score })
@@ -83,6 +90,16 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, max int) []inventor
 		})
 	}
 	return out
+}
+
+// windowStart is where a window that opens on segs[i] starts: leadIn
+// before its first word, but not before the end of segs[i-1] or before 0.
+func windowStart(segs []inventory.Segment, i int) float64 {
+	start := max(segs[i].StartSec-leadIn, 0)
+	if i > 0 {
+		start = max(start, min(segs[i-1].EndSec, segs[i].StartSec))
+	}
+	return start
 }
 
 func scoreText(text string, dur float64) (float64, string) {

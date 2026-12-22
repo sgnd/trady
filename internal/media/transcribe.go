@@ -163,11 +163,24 @@ func isPunctuation(s string) bool {
 // Words break into a new segment after a sentence end, or after a pause.
 const wordPause = 1.0 // seconds
 
+// A segment longer than segmentSoft ends at its next comma; one that would
+// pass segmentHard ends at its longest pause. In seconds.
+const (
+	segmentSoft = 15.0
+	segmentHard = 30.0
+)
+
 // groupWords turns per-word entries into sentence segments with word times.
-// An entry that is only punctuation joins the word before it.
+// An entry that is only punctuation joins the word before it. A long span
+// without a full stop is cut too (segmentSoft, segmentHard), so a scoring
+// window can start inside it.
 func groupWords(entries []inventory.Segment) []inventory.Segment {
 	var segs []inventory.Segment
 	var cur []inventory.Word
+	longClause := func() bool {
+		last := cur[len(cur)-1]
+		return strings.HasSuffix(last.Text, ",") && last.EndSec-cur[0].StartSec >= segmentSoft
+	}
 	flush := func() {
 		if len(cur) == 0 {
 			return
@@ -186,7 +199,7 @@ func groupWords(entries []inventory.Segment) []inventory.Segment {
 			if e.EndSec > last.EndSec {
 				last.EndSec = e.EndSec
 			}
-			if sentenceEnd(last.Text) {
+			if sentenceEnd(last.Text) || longClause() {
 				flush()
 			}
 			continue
@@ -195,12 +208,31 @@ func groupWords(entries []inventory.Segment) []inventory.Segment {
 			flush()
 		}
 		cur = append(cur, inventory.Word{Text: e.Text, StartSec: e.StartSec, EndSec: e.EndSec})
-		if sentenceEnd(e.Text) {
+		if len(cur) > 1 && e.EndSec-cur[0].StartSec > segmentHard {
+			k := longestPause(cur)
+			rest := cur[k:]
+			cur = cur[:k:k]
+			flush()
+			cur = rest
+		}
+		if sentenceEnd(e.Text) || longClause() {
 			flush()
 		}
 	}
 	flush()
 	return segs
+}
+
+// longestPause is the index of the word after the longest pause in words
+// (the latest one on a tie), at least 1. words has two or more entries.
+func longestPause(words []inventory.Word) int {
+	k := 1
+	for i := 1; i < len(words); i++ {
+		if words[i].StartSec-words[i-1].EndSec >= words[k].StartSec-words[k-1].EndSec {
+			k = i
+		}
+	}
+	return k
 }
 
 func run(ctx context.Context, dir, name string, args ...string) error {
