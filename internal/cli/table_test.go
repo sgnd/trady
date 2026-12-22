@@ -53,6 +53,7 @@ func TestCheckTableCatches(t *testing.T) {
 		{"listed twice", []*command{fixture("list", tierRead), fixture("list", tierRead)}, "listed twice"},
 		{"a remove of many without --yes", []*command{fixture("clip remove", tierChange, flagAll)}, "needs --yes and an agent rule naming CONFIRM_REQUIRED"},
 		{"a change without --dry-run", []*command{fixture("source add", tierChange)}, "changes something, so it takes --dry-run"},
+		{"a change without a --dry-run example", []*command{fixture("source add", tierChange, flagDryRun)}, "no example with --dry-run"},
 	}
 	for _, c := range cases {
 		got := strings.Join(checkTable(c.cmds), "\n")

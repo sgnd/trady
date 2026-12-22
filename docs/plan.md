@@ -23,32 +23,24 @@ the CLI uploads nothing. You and your AI agent use the same command.
 
 ## Works today
 
-As of v0.0.1, the release you can download. v1.0.0 renames these
-commands; that command tree is built and waits for its release (see
-below).
+As of v1.0.0, the release you can download. The
+[changelog](../CHANGELOG.md) lists every change.
 
 | Area | What you can do |
 |---|---|
-| Recordings | `source add`, `list`, `rm` keep a list of your recordings; ffprobe reads their length. The file itself is never changed. |
-| Transcripts | `source transcribe` turns speech into text with whisper.cpp and a model on your machine; `source transcript` prints it. |
-| Moments | `project create` ties a project to a recording; `project run` ranks moments of it by local rules (cue words, questions, numbers, speech pace). `moment list` shows them. Without a transcript it uses evenly spaced windows. |
-| Clips | `project run` cuts each moment with ffmpeg and burns in captions, one line per spoken segment, from a saved transcript or, when whisper.cpp and a model are installed, a new one. `clip list` shows the results. |
-| Secrets | `secret set`, `list`, `show`, `rm` keep keys in the encrypted store; an agent can set one from the environment but cannot print it. |
-| Jobs | `job list` and `job get` show each run and what it made. |
-| Health | `doctor` shows which local tools and models trady finds. |
-| Agents | `TRADY_AGENT=1` and `-o json` for an agent; `guide` explains the commands; `guide install` writes the trady skill for Cursor. `schema` lists every command. |
+| Recordings | `source add`, `list`, `show`, `remove` keep a list of your recordings; ffprobe reads their length. The file itself is never changed. |
+| Transcripts | `transcript create` turns speech into text with whisper.cpp and a model on your machine, with the time of each word; `transcript read` prints it. |
+| Moments | `moment create` ranks moments by local rules (cue words, questions, numbers, speech pace); without a transcript it uses evenly spaced windows. `moment add` keeps a moment that you or your agent picked. `moment list` shows them. |
+| Clips | After `trady source add talk.mp4`, `trady clip create talk` cuts each moment with ffmpeg and burns in captions word by word, in a style (`style list`). It makes a missing transcript and missing moments first. `clip list` shows the results. |
+| Long runs | `transcript create` and `clip create` run in the background; `status` lists the runs and `--attach` follows one. On Windows this is experimental. |
+| Setup | `engine` and `model` list the programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. trady downloads nothing: `model install` prints the download command, and checks the file you downloaded against its checksum. |
+| Agents | `-o json` for an agent, with the exit codes of komando and error codes named the way komando names them; `schema` lists every command; `agent skill install` writes the trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh` installs only a download that matches the release checksums. |
 
 ## Comes next
 
-The three v1.0.0 rows are built and wait for the release; the
-[changelog](../CHANGELOG.md) lists every change.
-
 | Step | What it adds |
 |---|---|
-| v1.0.0: one command structure | The same grammar as komando: `trady TYPE VERB NAME` for `source`, `transcript`, `moment` and `clip`, and `trady NOUN [KIND] VERB` for trady's own things. After `trady source add talk.mp4`, `trady clip create talk` goes from the recording to captioned clips. Long renders run in the background; `status` lists them and `--attach` follows one. No `project`, `job` or `secret` any more. |
-| v1.0.0: better captions | Captions word by word, in a style, from the word times whisper.cpp gives. An agent can pick the moments itself (`moment add`). |
-| v1.0.0: setup help | `engine` and `model` list the outside programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. `model install` prints the command to download a missing model, and checks the model file against its checksum. |
 | Motion graphics | `animation create` renders a short animation from a template on your machine, with ffmpeg: a title card, a quote whose words appear as they were spoken, a name bar for the bottom of a video, an audiogram for audio-only recordings, a list that appears point by point, a counter. Formats mp4, webm, mov, gif, or one png frame to check the look. |
 | Clips ready to post | Your own caption styles, square and vertical clips with a centre crop, and a file with a title and hashtags for each clip. Posting clips to social networks is the job of [kongkow](https://github.com/sgnd/kongkow), a separate command line. |
 | Agents over MCP | A local MCP server over the same commands. |

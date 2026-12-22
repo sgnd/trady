@@ -77,7 +77,7 @@ var errorCodes = []errorCode{
 	{codeSourceBusy, out.ExitConflict, "a run of the recording is still going", "wait for it, or stop it: `trady status` shows it"},
 	{codeRunBusy, out.ExitConflict, "the run is still running, so it cannot be removed", "stop it first with `--attach ID --stop`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
-	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "ask the user; once they agree, run it again with --yes"},
+	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "check with --dry-run, ask the user; once they agree, run it again with --yes"},
 	{codeEngineFailed, out.ExitError, "a program trady needs is there but does not answer", "install it again: `trady engine install NAME` shows how"},
 	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model trady knows: its size or SHA-256 differs; nothing was copied", "download it again: `trady model install NAME` shows the command"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},

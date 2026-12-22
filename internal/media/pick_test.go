@@ -1,6 +1,7 @@
 package media
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -62,6 +63,9 @@ func TestValidatePickAmong(t *testing.T) {
 	}
 	if err := ValidatePickAmong(5000, 5030, full); err == nil {
 		t.Errorf("pick number %d was accepted", MaxMoments+1)
+	} else if !strings.Contains(err.Error(), "trady moment remove NAME --picked") || strings.Contains(err.Error(), "--clear") {
+		// the way out names the command that removes the picks, not a removed flag
+		t.Errorf("pick number %d: %q does not name `trady moment remove NAME --picked`", MaxMoments+1, err)
 	}
 }
 

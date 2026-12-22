@@ -243,7 +243,7 @@ func TestMomentRemoveManyNeedsYesFromAnAgent(t *testing.T) {
 			code, env := trady(t, "moment", "remove", "ep1", flag)
 			c, msg, hint := errorOf(env)
 			if code != out.ExitPolicy || c != codeConfirmRequired || !strings.Contains(msg, "4 moments") ||
-				!strings.Contains(hint, "--yes") || !strings.Contains(hint, "trady moment list ep1") {
+				!strings.Contains(hint, "--yes") || !strings.Contains(hint, "trady moment list ep1") || !strings.Contains(hint, "--dry-run") {
 				t.Fatalf("4 moments, no --yes: exit %d, %s %q %q", code, c, msg, hint)
 			}
 			if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
