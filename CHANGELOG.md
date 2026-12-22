@@ -40,7 +40,7 @@ changes go into one release; not every merge gets a tag.
 - `doctor` sums up `engine list` and `model list`. The model hint is a download to the current folder and `trady model install base --from ggml-base.bin`, which checks the file. On a Mac the libass hint is Homebrew's `ffmpeg-full`, with its folder first on `PATH`.
 - One trady process reads or writes the store at a time; another waits up to 30 seconds, then stops with `STORE_BUSY` (exit 8).
 - The macOS keychain gets 20 seconds: a home folder with no keychain made `source add` hang; now it stops with `STORE_KEY_FAILED` and says what to do.
-- `-o text` prints words for every command; in v0.0.1, `source add`, `project create` and `secret set` printed JSON. `-o` with any value but `json`, `text` or `auto` is a usage error.
+- `-o text` prints words for every command; in v0.0.1, most commands printed JSON (`source add`, `source rm`, `project create`, `secret set` and others). `-o` with any value but `json`, `text` or `auto` is a usage error.
 - `agent skill install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
 - Release headings are `## vX.Y.Z` and the release title is the tag.
 - The README quick start uses `trady`, with caption setup for each system.

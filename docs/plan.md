@@ -34,7 +34,7 @@ As of v1.0.0, the release you can download. The
 | Clips | After `trady source add talk.mp4`, `trady clip create talk` cuts each moment with ffmpeg and burns in captions word by word, in a style (`style list`). It makes a missing transcript and missing moments first. `clip list` shows the results. |
 | Long runs | `transcript create` and `clip create` run in the background; `status` lists the runs and `--attach` follows one. On Windows this is experimental. |
 | Setup | `engine` and `model` list the programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. trady downloads nothing: `model install` prints the download command, and checks the file you downloaded against its checksum. |
-| Agents | `-o json` for an agent, with the same error and exit codes as komando; `schema` lists every command; `agent skill install` writes the trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
+| Agents | `-o json` for an agent, with the exit codes of komando and error codes named the way komando names them; `schema` lists every command; `agent skill install` writes the trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh` installs only a download that matches the release checksums. |
 
 ## Comes next
