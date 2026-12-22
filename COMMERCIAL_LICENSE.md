@@ -53,5 +53,4 @@ holder license them this way.
 Email **sugandaletters@gmail.com** with your company name, how you plan to
 use trady, and roughly how many people will use it.
 
-trady is © Sugeng Agung Suganda. "trady" is the name of this project;
-please do not use it for a changed version without permission.
+trady is © Sugeng Agung Suganda.
