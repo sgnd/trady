@@ -216,7 +216,7 @@ func TestGroupWordsSplitsALongSpanAtAComma(t *testing.T) {
 		}
 	}
 	// the span now holds windows that end on its full stop
-	if ms := ScoreMoments("p", segs, 3); len(ms) == 0 {
+	if ms := ScoreMoments("p", segs, 3, nil); len(ms) == 0 {
 		t.Error("no moment scored in 80 s of speech")
 	}
 	// a short span keeps its commas inside

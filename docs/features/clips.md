@@ -45,10 +45,15 @@ source and every record on it; files on disk are never removed.
 With a transcript, `moment create` scores moments locally: it builds 15 to
 60 second windows on sentence edges and ranks them by cue words, questions,
 numbers and how lively the speech is. It needs no model and is a simple
-ranking, not an AI judge. A scored moment starts a quarter of a second
-before its first word, so the clip does not open inside that word, but
-never before the end of the word before it; it ends where its last word
-ends. Speech that runs on with only commas is split at a comma once a
+ranking, not an AI judge. The edges of a scored moment sit in the
+pauses of the recording: ffmpeg's `silencedetect` reads up to 1.5 s of
+audio around each edge, and the moment starts up to a quarter of a second
+before the speech of its first word and ends up to a quarter of a second
+after the speech of its last word, so a clip neither opens inside its
+first word nor ends on the next one. Where the audio shows no pause, the
+moment starts a quarter of a second before its first word (never before
+the start of the word before it) and ends a quarter of a second before
+the next word, never before its own last word starts. Speech that runs on with only commas is split at a comma once a
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced

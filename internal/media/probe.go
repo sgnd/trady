@@ -226,6 +226,57 @@ func place(tmp, path string, replace bool) error {
 	return os.Rename(tmp, path)
 }
 
+// Silences gives the silent spans of src between from and to seconds, as
+// ffmpeg's silencedetect finds them: below -35 dB for 0.1 s or more.
+func Silences(ctx context.Context, src string, from, to float64) ([]Span, error) {
+	ffmpeg, _ := LookPath()
+	if ffmpeg == "" {
+		return nil, fmt.Errorf("ffmpeg not found in PATH")
+	}
+	args := append([]string{"-hide_banner", "-nostats", "-ss", fmt.Sprintf("%.3f", from)}, input(src)...)
+	args = append(args, "-t", fmt.Sprintf("%.3f", to-from), "-vn", "-af", "silencedetect=n=-35dB:d=0.1", "-f", "null", "-")
+	cmd := exec.CommandContext(ctx, ffmpeg, args...)
+	cmd.Env = store.ChildEnv()
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("ffmpeg silencedetect: %w", err)
+	}
+	return parseSilences(errb.String(), from, to), nil
+}
+
+// parseSilences reads the silencedetect lines in the stderr of an ffmpeg
+// run over [from, to] of a recording, as spans of that recording. A
+// silence still going at the end of the run ends at to.
+func parseSilences(stderr string, from, to float64) []Span {
+	var spans []Span
+	open := false
+	for _, line := range strings.Split(stderr, "\n") {
+		if v, ok := silenceValue(line, "silence_start: "); ok {
+			spans = append(spans, Span{from + v, to})
+			open = true
+		} else if v, ok := silenceValue(line, "silence_end: "); ok && open {
+			spans[len(spans)-1].End = from + v
+			open = false
+		}
+	}
+	return spans
+}
+
+// silenceValue is the number after key in line.
+func silenceValue(line, key string) (float64, bool) {
+	_, rest, ok := strings.Cut(line, key)
+	if !ok {
+		return 0, false
+	}
+	f := strings.Fields(rest)
+	if len(f) == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(f[0], 64)
+	return v, err == nil
+}
+
 // SuggestMoments builds evenly spaced placeholder moments when AI scoring is not available.
 func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 	if durationSec <= 0 {

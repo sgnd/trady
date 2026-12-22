@@ -46,7 +46,7 @@ func fakeFFmpegWithLibass(t *testing.T) {
 		"if [ \"$1\" = -version ]; then echo 'ffmpeg version fake'; exit 0; fi\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
-		"eval last=\\${$#}; : > \"$last\"\n"
+		"eval last=\\${$#}; [ \"$last\" = - ] || : > \"$last\"\n"
 	for name, body := range map[string]string{"ffmpeg": script, "ffprobe": "#!/bin/sh\necho 'ffprobe version fake'\n"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
