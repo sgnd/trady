@@ -84,6 +84,7 @@ changes go into one release; not every merge gets a tag.
 - A scored clip no longer starts inside its first word: its start moves back up to 0.25 s, never past the end of the word before it or below 0. Picks of `moment add` keep their exact times.
 - A long stretch of speech with only commas is no longer one transcript segment too long for a 60 s clip: a segment past 15 s ends at its next comma, and one past 30 s at its longest pause. Make the transcript again (`trady transcript create`) to split an older one.
 - When scoring falls back to evenly spaced windows, the `selection` note says why: no transcript (or no speech in it), or no 15 to 60 s span that ends on a sentence end. It said "no transcript with speech" in both cases.
+- The notes of every release end with a `Rollback:` line: the release to go back to with `TRADY_VERSION`, or for a pre-release to install the latest release.
 - An AI agent's `agent skill install --project` gets `NEEDS_PERSON` when the home folder cannot be found or is not there, since it cannot be told apart from the home-wide install then.
 
 ## v0.0.1 - 2026-11-18

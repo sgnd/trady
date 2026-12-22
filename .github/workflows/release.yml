@@ -38,6 +38,8 @@ jobs:
       # release path. Its notes are the [Unreleased] section, it is marked as
       # a pre-release, and it is never the latest release, so install.sh
       # (which reads releases/latest) never gives it to anyone.
+      # The notes always end with a line "Rollback: ...": for a release it
+      # names the release before it in git (a tag without a hyphen).
       - name: Write the release notes from CHANGELOG.md
         id: notes
         run: |
@@ -52,9 +54,17 @@ jobs:
           if [ "$prerelease" = true ]; then
             printf '%s\n\n' "A test release of the next version, with the changes not yet released. It is a pre-release: it never becomes the latest release, and install.sh installs it only with \`TRADY_VERSION=$GITHUB_REF_NAME\`." >notes.md
             install="$install TRADY_VERSION=$GITHUB_REF_NAME sh"
+            rollback='Rollback: a pre-release is never the latest release; install the latest with install.sh (no TRADY_VERSION).'
           else
             : >notes.md
             install="$install sh"
+            prev=$(git tag --list 'v*' --merged "$GITHUB_REF_NAME" --sort=-v:refname |
+              awk -v t="$GITHUB_REF_NAME" '!found && $0 != t && index($0, "-") == 0 { print; found = 1 }')
+            if [ -n "$prev" ]; then
+              rollback="Rollback: install the previous release with \`TRADY_VERSION=$prev\`; a published release cannot change, so a fix is a new version."
+            else
+              rollback='Rollback: none, this is the first release; a published release cannot change, so a fix is a new version.'
+            fi
           fi
           cat body.md >>notes.md
           cat >>notes.md <<NOTES
@@ -66,6 +76,8 @@ jobs:
           \`\`\`
 
           Check a download: \`gh attestation verify FILE --repo sgnd/trady\`
+
+          $rollback
           NOTES
           echo "prerelease=$prerelease" >>"$GITHUB_OUTPUT"
       - run: make dist VERSION="$GITHUB_REF_NAME"
