@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.0.0 - 2026-12-22
+
 ### Changed
 
 - The command tree follows komando's: `trady TYPE VERB NAME [ITEM] [flags]` for `source`, `transcript`, `moment` and `clip`, and `trady NOUN [KIND] VERB` for trady's own things. One table in the code is the source of the router, `--help` at every level and `trady schema`. Old names answer "unknown command"; there are no aliases:
@@ -38,7 +40,7 @@ changes go into one release; not every merge gets a tag.
 - `doctor` sums up `engine list` and `model list`. The model hint is a download to the current folder and `trady model install base --from ggml-base.bin`, which checks the file. On a Mac the libass hint is Homebrew's `ffmpeg-full`, with its folder first on `PATH`.
 - One trady process reads or writes the store at a time; another waits up to 30 seconds, then stops with `STORE_BUSY` (exit 8).
 - The macOS keychain gets 20 seconds: a home folder with no keychain made `source add` hang; now it stops with `STORE_KEY_FAILED` and says what to do.
-- `-o text` prints words for every command; `source add`, `source remove` and `moment set` printed JSON before. `-o` with any value but `json`, `text` or `auto` is a usage error.
+- `-o text` prints words for every command; in v0.0.1, `source add`, `project create` and `secret set` printed JSON. `-o` with any value but `json`, `text` or `auto` is a usage error.
 - `agent skill install` no longer writes `~/.cursor/skills`: Cursor reads `~/.agents/skills`.
 - Release headings are `## vX.Y.Z` and the release title is the tag.
 - The README quick start uses `trady`, with caption setup for each system.
