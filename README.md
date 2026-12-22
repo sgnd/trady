@@ -183,7 +183,15 @@ each word fills with colour while it is spoken.
 
 ## License
 
-[AGPL-3.0](LICENSE). Commercial dual-license: [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
-Contributors: [CLA.md](CLA.md).
+trady is free and open source under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You can use it
+for any purpose, at home or at work. If you change trady and give it to
+others, or let them use it over a network, you must share the source code
+of your version under the same license.
+
+Want to build trady into a closed-source product, or does your company
+not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
+available. Contributors sign a short
+[Contributor License Agreement](CLA.md) once.
 
 © Sugeng Agung Suganda
