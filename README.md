@@ -29,7 +29,18 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/tra
 ```
 
 It installs the newest release, and only when the download matches the
-release's `checksums.txt`. On Windows, download `trady_windows_amd64.zip`
+release's `checksums.txt`.
+
+With Homebrew, on macOS or Linux:
+
+```bash
+brew install sgnd/tap/trady
+```
+
+The formula installs the same release archive and checks it against the
+SHA-256 from the release's `checksums.txt`; update with `brew upgrade trady`.
+
+On Windows, download `trady_windows_amd64.zip`
 from [Releases](https://github.com/sgnd/trady/releases) and put
 `trady.exe` in a folder on your `PATH`.
 
