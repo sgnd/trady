@@ -75,7 +75,7 @@ func confirmMany(c call, n int, what, seeThem string) *out.Error {
 		return nil
 	}
 	return errc(codeConfirmRequired, "removing %d %s at once needs the person's yes", n, what).
-		WithHint("see them with `" + seeThem + "`, and ask the user; once they agree, run it again with --yes")
+		WithHint("see them with `" + seeThem + "`, check with --dry-run, ask the user; once they agree, run it again with --yes")
 }
 
 // checkName refuses a NAME that would not print safely or would read as a flag.

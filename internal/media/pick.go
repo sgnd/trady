@@ -16,11 +16,11 @@ const (
 )
 
 // ValidatePickAmong checks a new window against the picks already made for
-// the project: it may not overlap one (the same window twice is an overlap;
+// the recording: it may not overlap one (the same window twice is an overlap;
 // windows that only touch are fine) and the picks may not pass MaxMoments.
 func ValidatePickAmong(start, end float64, picked []inventory.Moment) error {
 	if len(picked) >= MaxMoments {
-		return fmt.Errorf("%d moments are already picked, the most one run cuts; clear them with --clear to start again", len(picked))
+		return fmt.Errorf("%d moments are already picked, the most one run cuts; remove one with `trady moment remove NAME ITEM`, or all of them with `trady moment remove NAME --picked`", len(picked))
 	}
 	for _, m := range picked {
 		if start < m.EndSec && end > m.StartSec {
