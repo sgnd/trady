@@ -86,7 +86,7 @@ not: with it, `clip create` cuts each clip and saves its captions as an
 and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
 `PATH`, then run `trady doctor`, which says which ffmpeg it found.
 
-On Windows, CI runs trady's tests, and the Scoop bucket's check installs
+On Windows (amd64; arm64 is built and vetted), CI runs trady's tests, and the Scoop bucket's check installs
 trady and runs it. Those tests cover the long run's worker (start,
 `--attach`, `--stop`, `--remove`, one run at a time) with a stand-in job;
 the cut with ffmpeg and the transcript with whisper-cli are tested on
