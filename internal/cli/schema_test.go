@@ -154,17 +154,19 @@ func TestSchemaOfSomeCommands(t *testing.T) {
 	}
 }
 
-// The long run is marked experimental on Windows, in schema and in --help,
-// until a person has run it there.
-func TestSchemaMarksWindowsRunsExperimental(t *testing.T) {
+// schema and --help say what CI checks of the long run on Windows and what
+// it checks on Linux only, as plain facts.
+var stateWord = regexp.MustCompile(`(?i)\b(experimental|yet)\b`)
+
+func TestSchemaSaysWhatCIChecksOnWindows(t *testing.T) {
 	for _, path := range [][]string{{"clip", "create"}, {"transcript", "create"}} {
 		_, env := trady(t, append([]string{"schema"}, path...)...)
 		cmds, _ := dataOf(env)["commands"].([]any)
-		if e, _ := cmds[0].(map[string]any)["experimental"].(string); !strings.Contains(e, "Windows") {
+		if e, _ := cmds[0].(map[string]any)["experimental"].(string); !strings.Contains(e, "on Windows, CI tests the long run's worker") || stateWord.MatchString(e) {
 			t.Errorf("schema %v: experimental %q", path, e)
 		}
 		_, stdout, _ := tradyText(t, append(path, "--help")...)
-		if !strings.Contains(stdout, "Experimental: on Windows") {
+		if !strings.Contains(stdout, "Note: on Windows, CI tests the long run's worker") || stateWord.MatchString(stdout) {
 			t.Errorf("%v --help:\n%s", path, stdout)
 		}
 	}

@@ -32,7 +32,7 @@ trady picks the first that applies when it creates the store:
 
 trady never replaces a keychain item. When the keychain already holds a
 store key for this home but the home has no `store.db` (the file was
-moved, or is not back from a backup yet), trady makes no new store and
+moved, or a backup has not brought it back), trady makes no new store and
 stops with `STORE_KEY_EXISTS`: a new key would mean the old store and its
 `.bak` copies never open again. Put the `store.db` back, or, to start a
 new store on purpose, remove the item first; the message names it:
@@ -59,8 +59,8 @@ ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
 
 A store that an older trady made with a passphrase a person chose still
 opens. `trady doctor` warns about it, because a copy of `store.db` can be
-opened by guessing that passphrase. This trady has no command yet that
-moves such a store to a new key. To start a store with a key trady makes,
+opened by guessing that passphrase. trady has no command that moves such
+a store to a new key. To start a store with a key trady makes,
 unset `TRADY_VAULT_PASS` and set `TRADY_HOME` to a new folder; the records
 of the old store stay in the old folder.
 
@@ -102,10 +102,9 @@ are left and whether `store.db.v1.bak` is there; it names none of them.
 To read one, go back to v0.0.1 as below and run
 `trady secret show NAME --reveal`.
 
-This trady has no command that removes them. A command for a person to
-remove them from `store.db` is planned for a later minor release. Until
-then, deleting `store.db.v1.bak` removes that copy, and also the way back
-to v0.0.1.
+This trady has no command that removes them; a command for a person to
+remove them from `store.db` is coming soon. Deleting `store.db.v1.bak`
+removes that copy, and also the way back to v0.0.1.
 
 ## Going back to v0.0.1
 

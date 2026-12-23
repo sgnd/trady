@@ -13,6 +13,14 @@ changes go into one release; not every merge gets a tag.
 ### Added
 
 - `brew install sgnd/tap/trady` on macOS and Linux. The release workflow writes the formula from the `checksums.txt` of every release that is the highest version, checks it, and pushes it to sgnd/homebrew-tap.
+- `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`, on Windows amd64 and arm64. The release workflow writes the manifest from the same `checksums.txt`, checks it, and pushes it to sgnd/scoop-bucket, whose own check installs it with Scoop on Windows and runs it.
+
+### Changed
+
+- The release workflow refuses, before it builds the release archives, a tag that is not `vX.Y.Z` or `vX.Y.Z-<pre>` and a tag whose commit is not on `main`.
+- `install.sh` run on Windows names Scoop and both Windows archives.
+- The trady skill names Homebrew and Scoop beside `install.sh`.
+- The note on `transcript create` and `clip create` in `trady schema` (field `experimental`) and `--help` (now `Note:`) says what CI checks on Windows: the long run's worker with a stand-in job, while the cut with ffmpeg and the transcript with whisper-cli are tested on Linux only.
 
 ## v1.0.0 - 2026-12-22
 

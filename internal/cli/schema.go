@@ -23,7 +23,7 @@ type schemaEntry struct {
 	Engines  []string `json:"engines,omitempty"`
 	Batch    int      `json:"batch"`
 	Examples []string `json:"examples"`
-	// Experimental names a part that may still change in a minor release.
+	// Experimental says what CI does not check of the command on a system.
 	Experimental string `json:"experimental,omitempty"`
 }
 

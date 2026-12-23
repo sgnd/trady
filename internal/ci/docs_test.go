@@ -1,0 +1,98 @@
+package ci
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// repoFile reads a file at the top of the repository.
+func repoFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// windowsArchives are the Windows archives `make dist` builds, read from
+// PLATFORMS in the Makefile.
+func windowsArchives(t *testing.T) []string {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^PLATFORMS \?= (.+)$`).FindStringSubmatch(repoFile(t, "Makefile"))
+	if m == nil {
+		t.Fatal("Makefile has no PLATFORMS line")
+	}
+	var got []string
+	for _, p := range strings.Fields(m[1]) {
+		if goos, arch, _ := strings.Cut(p, "/"); goos == "windows" {
+			got = append(got, "trady_windows_"+arch+".zip")
+		}
+	}
+	if len(got) == 0 {
+		t.Fatal("PLATFORMS builds no Windows archive")
+	}
+	return got
+}
+
+// Every way to install that the release workflow keeps up to date is named
+// in the README, in the install guide and in install.sh's answer on
+// Windows, with every Windows archive. The README named only the amd64
+// zip and no Scoop after both had shipped.
+func TestInstallDocsNameEveryWay(t *testing.T) {
+	yml := releaseYML(t)
+	brew := "brew install sgnd/tap/trady"
+	scoop := []string{"scoop bucket add sgnd https://github.com/sgnd/scoop-bucket", "scoop install sgnd/trady"}
+	if !strings.Contains(yml, "sgnd/homebrew-tap") || !strings.Contains(yml, "sgnd/scoop-bucket") {
+		t.Fatal("release.yml no longer writes to sgnd/homebrew-tap and sgnd/scoop-bucket; change this test with it")
+	}
+	want := map[string][]string{
+		"README.md":                {brew},
+		"docs/features/install.md": {brew},
+		"install.sh":               nil,
+	}
+	for file, lines := range want {
+		lines = append(append(lines, scoop...), windowsArchives(t)...)
+		body := repoFile(t, file)
+		for _, l := range lines {
+			if !strings.Contains(body, l) {
+				t.Errorf("%s does not name %q", file, l)
+			}
+		}
+	}
+	// the agent skill sets trady up for a person too, so it names each way;
+	// the archives are for a person who downloads by hand
+	skill := repoFile(t, "skills/trady/SKILL.md")
+	for _, l := range append([]string{brew, "install.sh"}, scoop...) {
+		if !strings.Contains(skill, l) {
+			t.Errorf("skills/trady/SKILL.md does not name %q", l)
+		}
+	}
+}
+
+// stateWords are the words that hedge about what trady does today. Docs
+// say what ships; a part that does not ship yet says "Coming soon".
+var stateWords = regexp.MustCompile(`(?i)\b(planned|not yet|yet|so far|untested|experimental|early access|early|when available|beta|preview|in testing|sample|example|for now)\b`)
+
+// The docs a user reads now carry no hedging word. CHANGELOG.md (history)
+// and the dated security review are left out: they describe a past state.
+func TestDocsUseNoStateWords(t *testing.T) {
+	files := []string{"README.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "skills/trady/SKILL.md", "docs/plan.md"}
+	more, err := filepath.Glob(filepath.Join("..", "..", "docs", "features", "*.md"))
+	if err != nil || len(more) == 0 {
+		t.Fatalf("docs/features: %v", err)
+	}
+	for _, m := range more {
+		files = append(files, filepath.ToSlash(strings.TrimPrefix(m, filepath.Join("..", "..")+string(filepath.Separator))))
+	}
+	for _, f := range files {
+		for i, line := range strings.Split(repoFile(t, f), "\n") {
+			if w := stateWords.FindString(line); w != "" {
+				t.Errorf("%s:%d says %q; write what ships, or \"Coming soon\"", f, i+1, w)
+			}
+		}
+	}
+}

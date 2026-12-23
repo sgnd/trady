@@ -40,7 +40,7 @@ come back to it, and a run that failed gives its log.
 The exit codes are komando's, so an agent that knows one knows the other.
 trady has no server, so komando's 4 and 5 are not used.
 
-| Exit | Meaning | Codes, for example |
+| Exit | Meaning | Some of its codes |
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
