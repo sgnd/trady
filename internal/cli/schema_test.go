@@ -155,7 +155,7 @@ func TestSchemaOfSomeCommands(t *testing.T) {
 }
 
 // The long run is marked experimental on Windows, in schema and in --help,
-// until a person has run it there.
+// in words that say what is experimental and nothing about who ran it.
 func TestSchemaMarksWindowsRunsExperimental(t *testing.T) {
 	for _, path := range [][]string{{"clip", "create"}, {"transcript", "create"}} {
 		_, env := trady(t, append([]string{"schema"}, path...)...)
@@ -164,7 +164,7 @@ func TestSchemaMarksWindowsRunsExperimental(t *testing.T) {
 			t.Errorf("schema %v: experimental %q", path, e)
 		}
 		_, stdout, _ := tradyText(t, append(path, "--help")...)
-		if !strings.Contains(stdout, "Experimental: on Windows") {
+		if !strings.Contains(stdout, "Experimental: on Windows, the long run") || strings.Contains(stdout, "yet") {
 			t.Errorf("%v --help:\n%s", path, stdout)
 		}
 	}

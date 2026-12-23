@@ -232,7 +232,7 @@ func init() {
 }
 
 // windowsRuns is the experimental part of every command that starts a run.
-const windowsRuns = "on Windows the long run (--wait, --attach, --stop, --remove) is experimental: CI runs it there, no person has yet"
+const windowsRuns = "on Windows, the long run (--wait, --attach, --stop, --remove)"
 
 // runUsage is the usage of a command that starts a long run: start is how
 // it starts one; the other lines come back to one.
