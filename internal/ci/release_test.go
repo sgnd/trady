@@ -143,7 +143,7 @@ func runStep(t *testing.T, name, dir string, env ...string) (string, bool) {
 	return string(b), err == nil
 }
 
-// The release job checks the tag and its commit before it builds anything:
+// The release job checks the tag and its commit before it builds the release archives:
 // both checks come before setup-go and the first build step.
 func TestTheTagChecksComeFirst(t *testing.T) {
 	yml := releaseYML(t)

@@ -65,8 +65,8 @@ make build
 
 1. Rename the `## [Unreleased]` heading in CHANGELOG.md to `## vX.Y.Z - YYYY-MM-DD`.
 2. Push the tag `vX.Y.Z` (it needs the owner's yes).
-3. `.github/workflows/release.yml` runs every check. Before it builds
-   anything, it refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-<pre>`, or
+3. `.github/workflows/release.yml` runs every check. Before it builds the
+   release archives, it refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-<pre>`, or
    whose commit is not on `main`. Then it builds `make dist`, records
    build provenance and publishes the release with those notes. On the highest version it then
    pushes the Homebrew formula and the Scoop manifest; see
