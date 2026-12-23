@@ -60,7 +60,8 @@ change, so a wrong release is fixed by a new version. `release.yml` uploads
 the release as a draft and publishes it only when the draft holds every file
 of `dist/` with the same size and SHA-256. A draft left by a failed run is removed by
 hand before the job runs again. On the highest version the job then
-writes the Homebrew formula (see "The Homebrew formula").
+writes the Homebrew formula and the Scoop manifest (see "The Homebrew
+formula" and "The Scoop manifest").
 
 To test the release path before a version, push a pre-release tag: a tag
 with a hyphen, such as `v1.0.0-rc.1`. `release.yml` takes its notes from the
@@ -88,7 +89,9 @@ The push uses a deploy key that can write to the tap only. Its private
 half is the secret `HOMEBREW_TAP_DEPLOY_KEY` of the environment
 `release`. Nobody edits the formula by hand. The workflow tries the clone
 and the push three times, each from a fresh clone; when all three fail,
-the release is out but the formula is not. Then, in a clone of
+the release is out but the formula is not. The Scoop manifest has its
+own step, which runs whether this one passed or failed, so check it on
+its own. Then, in a clone of
 sgnd/homebrew-tap, write the formula with
 `scripts/homebrew-formula.sh vX.Y.Z checksums.txt >Formula/trady.rb` from
 that release's `checksums.txt` and open a pull request on the tap, where
@@ -97,6 +100,38 @@ overlap, but GitHub keeps only one waiting run. To make a new key:
 `ssh-keygen -t ed25519 -N "" -f KEY`, add `KEY.pub` as a deploy key with
 write access on the tap, store `KEY` with
 `gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo sgnd/trady --env release < KEY`,
+then delete both files.
+
+## The Scoop manifest
+
+For maintainers. `scoop install sgnd/trady` reads `bucket/trady.json`
+in [sgnd/scoop-bucket](https://github.com/sgnd/scoop-bucket). The
+[release workflow](.github/workflows/release.yml) writes that file on
+every tag that is the highest version (never a pre-release), right after
+the Homebrew formula, with [`scripts/scoop-manifest.sh`](scripts/scoop-manifest.sh)
+and the `checksums.txt` it has just built. Before it pushes, it runs
+[`scripts/scoop-bucket-check.sh`](scripts/scoop-bucket-check.sh), the
+same commands as the bucket's own Manifests check without the install
+(valid JSON with only the keys the check allows, so no install script
+and no dependency, only release archives of `sgnd/trady` at the
+manifest's version, one url and one SHA-256 in each architecture); a
+manifest that fails is not pushed. The bucket's check then
+installs it with Scoop on Windows and runs `trady version`. When the
+bucket's check changes, change that script with it.
+
+The push uses a deploy key that can write to the bucket only. Its private
+half is the secret `SCOOP_BUCKET_DEPLOY_KEY` of the environment
+`release`. Nobody edits the manifest by hand. The workflow tries the clone
+and the push three times, each from a fresh clone; when all three fail,
+the release is out but the manifest is not. The Homebrew formula has its
+own step, which runs before this one, and this step runs whether that
+one passed or failed, so check the formula on its own. Then, in a
+clone of sgnd/scoop-bucket, write the manifest with
+`scripts/scoop-manifest.sh vX.Y.Z checksums.txt >bucket/trady.json`
+from that release's `checksums.txt` and open a pull request on the
+bucket, where its own check runs. To make a new key: `ssh-keygen -t ed25519 -N "" -f KEY`,
+add `KEY.pub` as a deploy key with write access on the bucket, store `KEY`
+with `gh secret set SCOOP_BUCKET_DEPLOY_KEY --repo sgnd/trady --env release < KEY`,
 then delete both files.
 
 ## Merging outside pull requests

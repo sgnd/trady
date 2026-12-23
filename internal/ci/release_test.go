@@ -96,8 +96,9 @@ func publish(t *testing.T, tag, prerelease string, tags ...string) (args, output
 }
 
 // Only the highest version becomes the latest release, and only then does
-// the step tell the Homebrew step to run: a patch for an older line or a
-// pre-release does not become what install.sh or brew installs.
+// the step tell the Homebrew and Scoop steps to run: a patch for an older
+// line or a pre-release does not become what install.sh, brew or Scoop
+// installs.
 func TestOnlyTheHighestTagIsLatest(t *testing.T) {
 	tags := []string{"v0.9.0", "v1.0.0", "v1.0.1", "v1.10.0", "v1.9.0", "v1.11.0-rc.1"}
 	for tag, want := range map[string]string{"v1.10.0": "true", "v1.0.1": "false", "v1.9.0": "false"} {
