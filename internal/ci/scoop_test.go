@@ -187,12 +187,27 @@ func TestTheBucketCheckAllowsOnlyKnownKeys(t *testing.T) {
 	}
 }
 
+// The whole file name is the tool name: a second line, before or after a
+// good one, is refused, and not only because the urls then differ.
+func TestTheBucketCheckMatchesTheWholeToolName(t *testing.T) {
+	good, err := manifest(t, "v1.2.3", sums)
+	if err != nil {
+		t.Fatalf("%v: %s", err, good)
+	}
+	for _, name := range []string{"trady\nEVIL", "EVIL\ntrady", "trady\ncuwan", "Trady", "-trady", "tra dy"} {
+		out, err := bucketCheck(t, name, good)
+		if err == nil || !strings.Contains(out, "is not a tool name") {
+			t.Errorf("the name %q: err %v, want the message \"is not a tool name\":\n%s", name, err, out)
+		}
+	}
+}
+
 // On a machine without jq the check says so, instead of calling every
 // manifest not valid JSON.
 func TestTheBucketCheckNamesAMissingJq(t *testing.T) {
 	skipWithoutShell(t)
 	bin := t.TempDir()
-	for _, tool := range []string{"basename", "grep", "tr"} {
+	for _, tool := range []string{"basename", "awk", "tr"} {
 		p, err := exec.LookPath(tool)
 		if err != nil {
 			t.Skip("no " + tool)
