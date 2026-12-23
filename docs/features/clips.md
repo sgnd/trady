@@ -141,6 +141,8 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
   `moment remove`, `moment create` and `moment add` stop with
   `SOURCE_BUSY` (exit 8): the run's worker reads and writes those records.
 
-On Windows the long run is experimental: the worker starts detached from
-the console, and a job object ends ffmpeg and whisper-cli with a stopped
-worker. CI runs it there. `trady schema` marks both commands so.
+On Windows the worker starts detached from the console, and a job object
+ends ffmpeg and whisper-cli with a stopped worker. CI tests the worker
+there (start, `--attach`, `--stop`, `--remove`, one run at a time) with a
+stand-in job; the cut with ffmpeg and the transcript with whisper-cli are
+tested on Linux only. `trady schema` says so on both commands.

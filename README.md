@@ -87,8 +87,10 @@ and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
 `PATH`, then run `trady doctor`, which says which ffmpeg it found.
 
 On Windows, CI runs trady's tests, and the Scoop bucket's check installs
-trady and runs it. The long run (`--wait`, `--attach`, `--stop`,
-`--remove`) is experimental there, and `trady schema` marks it so.
+trady and runs it. Those tests cover the long run's worker (start,
+`--attach`, `--stop`, `--remove`, one run at a time) with a stand-in job;
+the cut with ffmpeg and the transcript with whisper-cli are tested on
+Linux only. `trady schema` says so on both commands.
 
 More detail: [Install](docs/features/install.md).
 

@@ -93,7 +93,7 @@ type command struct {
 	Flags    []flag   `json:"flags"`
 	Engines  []string `json:"engines,omitempty"`
 	Examples []string `json:"examples"`
-	// Experimental names a part that may still change in a minor release.
+	// Experimental says what CI does not check of the command on a system.
 	Experimental string `json:"experimental,omitempty"`
 	run          func(c call) int
 }
@@ -231,8 +231,9 @@ func init() {
 	}
 }
 
-// windowsRuns is the experimental part of every command that starts a run.
-const windowsRuns = "on Windows, the long run (--wait, --attach, --stop, --remove)"
+// windowsRuns says what CI checks of a long run on Windows, on every
+// command that starts a run.
+const windowsRuns = "on Windows, CI tests the long run's worker (start, --attach, --stop, --remove, one run at a time) with a stand-in job; the cut with ffmpeg and the transcript with whisper-cli are tested on Linux only"
 
 // runUsage is the usage of a command that starts a long run: start is how
 // it starts one; the other lines come back to one.

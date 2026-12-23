@@ -75,7 +75,7 @@ func TestInstallDocsNameEveryWay(t *testing.T) {
 
 // stateWords are the words that hedge about what trady does today. Docs
 // say what ships; a part that does not ship yet says "Coming soon".
-var stateWords = regexp.MustCompile(`(?i)\b(planned|not yet|yet|so far|untested|early access|beta|preview|in testing|sample|example|for now)\b`)
+var stateWords = regexp.MustCompile(`(?i)\b(planned|not yet|yet|so far|untested|experimental|early access|beta|preview|in testing|sample|example|for now)\b`)
 
 // The docs a user reads now carry no hedging word. CHANGELOG.md (history)
 // and the dated security review are left out: they describe a past state.
