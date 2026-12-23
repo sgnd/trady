@@ -43,5 +43,6 @@ has no HMAC; it opens, and the first change trady writes adds it.
 
 ## Supported versions
 
-Only the newest release gets fixes. Prefer install from Releases (or
-`install.sh`) when available, not an untagged `main` build, for production use.
+Only the newest release gets fixes. For production use, install a release
+(`install.sh`, Homebrew, Scoop or the Releases page), not an untagged
+`main` build.

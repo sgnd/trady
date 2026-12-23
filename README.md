@@ -22,6 +22,8 @@ CLI, your own bot) can both use:
 
 ## Install
 
+Each release has a build for macOS, Linux and Windows, on amd64 and arm64.
+
 On macOS or Linux, open a terminal and paste:
 
 ```bash
@@ -40,7 +42,18 @@ brew install sgnd/tap/trady
 The formula installs the same release archive and checks it against the
 SHA-256 from the release's `checksums.txt`; update with `brew upgrade trady`.
 
-On Windows, download `trady_windows_amd64.zip`
+With Scoop, on Windows:
+
+```powershell
+scoop bucket add sgnd https://github.com/sgnd/scoop-bucket
+scoop install sgnd/trady
+```
+
+The manifest installs the release archive for your CPU and checks it
+against the SHA-256 from the release's `checksums.txt`; update with
+`scoop update` and then `scoop update trady`.
+
+Or download `trady_windows_amd64.zip` or `trady_windows_arm64.zip`
 from [Releases](https://github.com/sgnd/trady/releases) and put
 `trady.exe` in a folder on your `PATH`.
 
@@ -73,7 +86,9 @@ not: with it, `clip create` cuts each clip and saves its captions as an
 and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
 `PATH`, then run `trady doctor`, which says which ffmpeg it found.
 
-Untested on Windows so far: trady is built for Windows and CI runs its tests there, but no person has run it there yet. Long runs on Windows are marked experimental.
+On Windows, CI runs trady's tests, and the Scoop bucket's check installs
+trady and runs it. The long run (`--wait`, `--attach`, `--stop`,
+`--remove`) is experimental there, and `trady schema` marks it so.
 
 More detail: [Install](docs/features/install.md).
 
@@ -168,7 +183,9 @@ With a transcript, `moment create` ranks moments with simple local rules
 it uses evenly spaced windows. Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
 by word when whisper.cpp and a model are installed, in the style `highlight`: up to four words a line,
-each word fills with colour while it is spoken.
+each word fills with colour while it is spoken. The edges of a scored
+moment move into the pauses of the recording, so a clip does not open
+inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 
 ## Docs
 

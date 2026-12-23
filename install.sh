@@ -14,8 +14,11 @@ os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$os" in
   linux | darwin) ;;
   mingw* | msys* | cygwin*)
-    echo "This installer is for Linux and macOS. On Windows, download" >&2
-    echo "trady_windows_amd64.zip from https://github.com/$REPO/releases." >&2
+    echo "This installer is for Linux and macOS. On Windows, install with Scoop:" >&2
+    echo "  scoop bucket add sgnd https://github.com/sgnd/scoop-bucket" >&2
+    echo "  scoop install sgnd/trady" >&2
+    echo "or download trady_windows_amd64.zip or trady_windows_arm64.zip from" >&2
+    echo "https://github.com/$REPO/releases." >&2
     exit 1 ;;
   *) echo "trady supports Linux, macOS and Windows; there is no release for $os." >&2; exit 1 ;;
 esac
