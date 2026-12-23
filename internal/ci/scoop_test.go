@@ -67,7 +67,8 @@ func TestTheManifestTakesEachSumFromChecksums(t *testing.T) {
 
 // A tag that is not vX.Y.Z, or a checksums.txt without a good sum for one
 // of the two archives, writes no manifest. A line whose name only begins
-// or ends like the archive's is not its sum.
+// or ends like the archive's is not its sum, and an archive named twice
+// has no single sum.
 func TestTheManifestRefusesABadTagOrAMissingSum(t *testing.T) {
 	for _, tag := range []string{`v1.2.3"`, "1.2.3", "v1.2", "v1.2.3-rc.1", "v1.2.3\nv1.2.4", ""} {
 		if out, err := manifest(t, tag, sums); err == nil || strings.Contains(out, `"version"`) {
@@ -81,6 +82,11 @@ func TestTheManifestRefusesABadTagOrAMissingSum(t *testing.T) {
 		"a sum that is short":              strings.Replace(sums, strings.Repeat("5", 64), "555", 1),
 		"a sum not hex":                    strings.Replace(sums, strings.Repeat("6", 64), strings.Repeat("6", 63)+"z", 1),
 		"an upper-case sum":                strings.Replace(sums, strings.Repeat("6", 64), strings.Repeat("6", 63)+"A", 1),
+		"a sum of 63 hex characters":       strings.Replace(sums, strings.Repeat("6", 64), strings.Repeat("6", 63), 1),
+		"a sum of 65 hex characters":       strings.Replace(sums, strings.Repeat("6", 64), strings.Repeat("6", 65), 1),
+		"a sum with a space":               strings.Replace(sums, strings.Repeat("6", 64), strings.Repeat("6", 32)+" "+strings.Repeat("6", 32), 1),
+		"an archive named twice":           sums + strings.Repeat("7", 64) + "  trady_windows_arm64.zip\n",
+		"an archive named twice, same sum": sums + strings.Repeat("6", 64) + "  trady_windows_arm64.zip\n",
 	} {
 		if text == sums {
 			t.Fatalf("%s: the case changed nothing", name)

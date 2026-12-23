@@ -68,8 +68,9 @@ func TestTheFormulaTakesEachSumFromChecksums(t *testing.T) {
 	}
 }
 
-// A tag that is not vX.Y.Z, or a checksums.txt without one of the four
-// archives, writes no formula.
+// A tag that is not vX.Y.Z, or a checksums.txt without one good sum for
+// each of the four archives, writes no formula. An archive named twice has
+// no single sum.
 func TestTheFormulaRefusesABadTagOrAMissingSum(t *testing.T) {
 	for _, tag := range []string{"v1.2.3;rm", "v1.2.3\nv1.2.4"} {
 		if out, err := formula(t, tag, sums); err == nil {
@@ -77,12 +78,21 @@ func TestTheFormulaRefusesABadTagOrAMissingSum(t *testing.T) {
 		}
 	}
 	for name, text := range map[string]string{
-		"missing": strings.Replace(sums, "trady_linux_arm64.tar.gz", "other.tar.gz", 1),
-		"not hex": strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 63)+"z", 1),
-		"short":   strings.Replace(sums, strings.Repeat("3", 64), "333", 1),
+		"a missing sum":                    strings.Replace(sums, "trady_linux_arm64.tar.gz", "other.tar.gz", 1),
+		"a sum not hex":                    strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 63)+"z", 1),
+		"a sum that is short":              strings.Replace(sums, strings.Repeat("3", 64), "333", 1),
+		"a sum of 63 hex characters":       strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 63), 1),
+		"a sum of 65 hex characters":       strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 65), 1),
+		"an upper-case sum":                strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 63)+"A", 1),
+		"a sum with a space":               strings.Replace(sums, strings.Repeat("4", 64), strings.Repeat("4", 32)+" "+strings.Repeat("4", 32), 1),
+		"an archive named twice":           sums + strings.Repeat("7", 64) + "  trady_linux_arm64.tar.gz\n",
+		"an archive named twice, same sum": sums + strings.Repeat("4", 64) + "  trady_linux_arm64.tar.gz\n",
 	} {
+		if text == sums {
+			t.Fatalf("%s: the case changed nothing", name)
+		}
 		if out, err := formula(t, "v1.2.3", text); err == nil || strings.Contains(out, "class Trady") {
-			t.Errorf("a %s sum gave a formula:\n%s", name, out)
+			t.Errorf("%s gave a formula:\n%s", name, out)
 		}
 	}
 }

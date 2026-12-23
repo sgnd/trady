@@ -16,11 +16,19 @@ TAG=$tag awk 'BEGIN { exit ENVIRON["TAG"] !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ }' || {
 }
 
 # sha prints the SHA-256 of one archive, as checksums.txt names it.
+# (the test reads the whole value: grep would pass a second sum line when
+# checksums.txt names the archive twice; the hex digits are listed, because
+# a range such as a-f can take in upper case in some locales)
 sha() {
   s=$(awk -v f="$1" '$2 == f { print $1 }' "$sums")
-  if printf '%s\n' "$s" | grep -Eqx '[0-9a-f]{64}'; then
-    echo "$s"
-    return
+  if [ ${#s} -eq 64 ]; then
+    case $s in
+    *[!0123456789abcdef]*) ;;
+    *)
+      echo "$s"
+      return
+      ;;
+    esac
   fi
   echo "homebrew-formula: $sums has no SHA-256 for $1" >&2
   exit 1
