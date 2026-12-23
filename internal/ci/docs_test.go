@@ -63,6 +63,14 @@ func TestInstallDocsNameEveryWay(t *testing.T) {
 			}
 		}
 	}
+	// the agent skill sets trady up for a person too, so it names each way;
+	// the archives are for a person who downloads by hand
+	skill := repoFile(t, "skills/trady/SKILL.md")
+	for _, l := range append([]string{brew, "install.sh"}, scoop...) {
+		if !strings.Contains(skill, l) {
+			t.Errorf("skills/trady/SKILL.md does not name %q", l)
+		}
+	}
 }
 
 // stateWords are the words that hedge about what trady does today. Docs

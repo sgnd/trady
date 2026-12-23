@@ -14,8 +14,10 @@ State is sealed under `~/.trady`. It makes no network calls.
 2. `trady list`: the recordings trady knows.
 3. `trady schema` (or `trady schema TYPE VERB`) when unsure: every command with its flags, tier and what an agent may do, every exit code and error code.
 
-Install:
-`curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`
+Install (for the human, or with their yes):
+- macOS or Linux: `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`, or `brew install sgnd/tap/trady`
+- Windows: `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`
+
 Set `TRADY_AGENT=1` under a pseudo-terminal so trady never prompts.
 
 ## Commands
