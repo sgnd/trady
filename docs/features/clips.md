@@ -121,7 +121,7 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
 - The command follows the run's log for `--wait` (1 minute when not
   given). A run that ends in time gives its result and its exit code. A
   run still going ends the command with exit 7, `RUN_WAIT_TIMEOUT`: the
-  result holds the run ID first, the log so far and `next_from`, and the
+  result holds the run ID first, the log up to now and `next_from`, and the
   hint names `--attach ID --offset N`, which reads on from there.
 - A run ID is 52 letters (256 random bits). The run's log is in
   `~/.trady/runs/<ID>/` (folder 0700, file 0600). A log read to its end
@@ -143,5 +143,4 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
 
 On Windows the long run is experimental: the worker starts detached from
 the console, and a job object ends ffmpeg and whisper-cli with a stopped
-worker. CI runs it there; no person has yet. `trady schema` marks both
-commands so.
+worker. CI runs it there. `trady schema` marks both commands so.

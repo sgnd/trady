@@ -18,7 +18,7 @@ the CLI uploads nothing. You and your AI agent use the same command.
 | Self-hosted, for ownership | Recordings, transcripts, models and results stay on your machine. |
 | Private, for protection | The CLI makes no network calls and sends nothing to an AI service. The paid cloud is opt-in. |
 | Secure, for trust | trady's records are encrypted with AES-256-GCM in `~/.trady`. |
-| Cloud, for convenience | Planned: a paid plan that renders on a server when your machine is too slow and shares results for review. Optional. |
+| Cloud, for convenience | Coming soon: a paid plan that renders on a server when your machine is too slow and shares results for review. Optional. |
 | Commercial, for sustainability | A commercial licence for the CLI, and later the paid plan, pay for the work. |
 
 ## Works today
@@ -35,7 +35,7 @@ As of v1.0.0, the release you can download. The
 | Long runs | `transcript create` and `clip create` run in the background; `status` lists the runs and `--attach` follows one. On Windows this is experimental. |
 | Setup | `engine` and `model` list the programs and models trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. trady downloads nothing: `model install` prints the download command, and checks the file you downloaded against its checksum. |
 | Agents | `-o json` for an agent, with the exit codes of komando and error codes named the way komando names them; `schema` lists every command; `agent skill install` writes the trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
-| Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh` installs only a download that matches the release checksums. |
+| Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh`, `brew install sgnd/tap/trady` and `scoop install sgnd/trady` install only a download that matches the release checksums. |
 
 ## Comes next
 
@@ -53,15 +53,15 @@ Later:
 
 | Item | Note |
 |---|---|
-| Scripts | Planned; not designed yet. |
-| Audio content | Planned; not designed yet. |
+| Scripts | Coming soon. |
+| Audio content | Coming soon. |
 | Saved chains of commands, export and import | Run the same steps on every new recording; move your work to another machine. |
 | A local language model to judge moments | Only if it ranks moments better than the rules do. |
 | Signed checksums and notarized macOS binaries | So a download can be proven to come from us. |
 
 ## Paid plan
 
-None of the paid plan is built yet. The CLI stays complete without an
+The paid plan is coming soon. The CLI stays complete without an
 account. The paid plan will add apps and a server, in the private
 repositories `efolusi/trady-apps` (Mac, iPhone and iPad) and
 `efolusi/trady-cloud` (the hosted service and the web app). Every app will

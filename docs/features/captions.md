@@ -58,8 +58,7 @@ sudo cp build/bin/whisper-cli /usr/local/bin/
 
 Windows: `winget install Gyan.FFmpeg`, then download `whisper-bin-x64.zip` from
 the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases)
-and put `whisper-cli.exe` in a folder on your `PATH`. trady is built for
-Windows but has not been run there yet.
+and put `whisper-cli.exe` in a folder on your `PATH`.
 
 ## Get a model
 
@@ -83,8 +82,8 @@ download is `curl.exe`; the same line runs in cmd and in PowerShell.
 `trady model test` checks the model you have.
 
 Larger models (`ggml-small.bin`, `ggml-medium.bin`) are more accurate and
-slower. trady has no checksum for them yet; point `TRADY_WHISPER_MODEL` at
-one to use it.
+slower. trady knows the checksum of `base` only; point
+`TRADY_WHISPER_MODEL` at another model to use it.
 
 ## How the captions look
 
