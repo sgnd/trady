@@ -127,7 +127,7 @@ func TestHelpAtEveryLevel(t *testing.T) {
 	}{
 		{nil, []string{"trady source add NAME PATH", "trady agent skill install", "trady schema"}},
 		{[]string{"--help"}, []string{"trady moment add NAME --start SEC --end SEC"}},
-		{[]string{"source"}, []string{"Recordings in trady's list", "trady source remove NAME"}},
+		{[]string{"source"}, []string{"Recordings in Trady's list", "trady source remove NAME"}},
 		{[]string{"moment", "--help"}, []string{"trady moment remove NAME --picked"}},
 		{[]string{"agent"}, []string{"trady agent skill install"}},
 		{[]string{"agent", "skill", "-h"}, []string{"trady agent skill install"}},

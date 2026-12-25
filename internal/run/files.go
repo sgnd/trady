@@ -46,7 +46,7 @@ func Root() (string, error) {
 		return "", err
 	}
 	if !fi.IsDir() {
-		return "", fmt.Errorf("%s is not a folder; trady keeps its runs there", root)
+		return "", fmt.Errorf("%s is not a folder; Trady keeps its runs there", root)
 	}
 	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700 {
 		if err := os.Chmod(root, 0o700); err != nil {

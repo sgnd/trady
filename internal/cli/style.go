@@ -62,7 +62,7 @@ func styleShow(c call) int {
 func styleNamed(name string) (media.Style, *out.Error) {
 	s, ok := media.StyleNamed(name)
 	if !ok {
-		return s, errc(codeStyleNotFound, "trady has no caption style %q", name)
+		return s, errc(codeStyleNotFound, "Trady has no caption style %q", name)
 	}
 	return s, nil
 }

@@ -1,10 +1,10 @@
-# Instructions for AI agents: using trady
+# Instructions for AI agents: using Trady
 
 Copy this file, or have the human run `trady agent skill install`: it adds
-the trady skill for Claude Code, Codex, Cursor and Gemini CLI. Set
+the Trady skill for Claude Code, Codex, Cursor and Gemini CLI. Set
 `TRADY_AGENT=1` under a pseudo-terminal.
 
-trady is local-first (sealed `~/.trady`). Not a SaaS API client.
+Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 
 ## Rules
 
@@ -26,15 +26,15 @@ trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 
 ## Commands
 
-- `trady list`: list the recordings in trady's list
+- `trady list`: list the recordings in Trady's list
 - `trady status`: show the runs that go now and how the last ones ended
-- `trady version`: show the version of trady
+- `trady version`: show the version of Trady
 - `trady schema`: show every command, exit code and error code as data
 - `trady doctor`: check the store, the engines and the models, with the command that gets each missing one
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
-- `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
+- `trady source remove`: take a recording and its records out of Trady's list (files on disk stay)
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
@@ -46,12 +46,12 @@ trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
-- `trady engine list`: list the programs trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
+- `trady engine list`: list the programs Trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
 - `trady engine test`: run each program once to see that it works
-- `trady engine install`: show where a program comes from and the command that installs it here; trady installs nothing (person only; an agent may add `--dry-run`)
+- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing (person only; an agent may add `--dry-run`)
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
-- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (an agent may add `--project` or `--dry-run`)
+- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
 
 Run `trady TYPE VERB --help` or `trady schema TYPE VERB` for the flags of each.

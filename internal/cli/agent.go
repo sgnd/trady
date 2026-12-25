@@ -168,7 +168,7 @@ func backupName(path string, now time.Time) string {
 func writeAtomic(path string, b []byte, mode os.FileMode, replace bool) error {
 	if !replace {
 		if _, err := os.Lstat(path); err == nil {
-			return fmt.Errorf("%s appeared while trady wrote it; nothing was changed, run it again", path)
+			return fmt.Errorf("%s appeared while Trady wrote it; nothing was changed, run it again", path)
 		}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
@@ -210,7 +210,7 @@ func noLinksUnder(base string, paths []string) error {
 				return err
 			}
 			if fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 { // Irregular: a Windows junction
-				return fmt.Errorf("%s is a link, and trady does not follow links in a project folder; nothing was changed", cur)
+				return fmt.Errorf("%s is a link, and Trady does not follow links in a project folder; nothing was changed", cur)
 			}
 		}
 	}

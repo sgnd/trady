@@ -1,6 +1,6 @@
 # Security
 
-trady holds local records of your recordings, transcripts, moments and
+Trady holds local records of your recordings, transcripts, moments and
 clips (a sealed store under `~/.trady`). A security bug can expose that data
 to an AI agent or another user of the same machine.
 
@@ -28,8 +28,8 @@ Each record in `store.db` is sealed with AES-256-GCM, bound to its ID,
 type and version. The file also keeps an HMAC-SHA256 over its index: the
 meta (such as the store version and key mode) and the ID, type, version,
 time and a hash of every record, in order. Both keys come from the store's
-key. So trady refuses, with `STORE_DAMAGED`, a store in which any of these
-was changed outside trady:
+key. So Trady refuses, with `STORE_DAMAGED`, a store in which any of these
+was changed outside Trady:
 
 - a record's content;
 - a meta field;
@@ -38,8 +38,8 @@ was changed outside trady:
 
 It does not notice an older copy of the whole `store.db` put in place of
 the current one, such as a backup or a `store.db.v<N>.bak`: that is a store
-trady wrote. A store written by a trady before this check (file format 1)
-has no HMAC; it opens, and the first change trady writes adds it.
+Trady wrote. A store written by a Trady before this check (file format 1)
+has no HMAC; it opens, and the first change Trady writes adds it.
 
 ## Supported versions
 

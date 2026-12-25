@@ -179,7 +179,7 @@ func engineArgs(c call) ([]engine, *out.Error) {
 	for _, name := range c.pos {
 		e, ok := findEngine(name)
 		if !ok {
-			return nil, c.usage("trady knows no engine %q; it knows %s", name, engineNames())
+			return nil, c.usage("Trady knows no engine %q; it knows %s", name, engineNames())
 		}
 		list = append(list, e)
 	}
@@ -308,7 +308,7 @@ func engineInstall(c call) int {
 	}
 	e, ok := findEngine(c.pos[0])
 	if !ok {
-		return c.fail(c.usage("trady knows no engine %q; it knows %s", c.pos[0], engineNames()))
+		return c.fail(c.usage("Trady knows no engine %q; it knows %s", c.pos[0], engineNames()))
 	}
 	dry := c.on("--dry-run")
 	if isAgent() && !dry {

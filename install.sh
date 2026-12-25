@@ -20,13 +20,13 @@ case "$os" in
     echo "or download trady_windows_amd64.zip or trady_windows_arm64.zip from" >&2
     echo "https://github.com/$REPO/releases." >&2
     exit 1 ;;
-  *) echo "trady supports Linux, macOS and Windows; there is no release for $os." >&2; exit 1 ;;
+  *) echo "Trady supports Linux, macOS and Windows; there is no release for $os." >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in
   x86_64 | amd64) arch=amd64 ;;
   arm64 | aarch64) arch=arm64 ;;
-  *) echo "There is no trady release for this CPU ($(uname -m)): amd64 and arm64 only." >&2; exit 1 ;;
+  *) echo "There is no Trady release for this CPU ($(uname -m)): amd64 and arm64 only." >&2; exit 1 ;;
 esac
 
 for tool in curl tar; do
@@ -78,5 +78,5 @@ if [ -z "$want" ] || [ "$want" != "$got" ]; then
 fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 install -m 755 "$tmp/trady" "$dir/trady"
-echo "Installed trady to $dir/trady"
+echo "Installed Trady to $dir/trady"
 "$dir/trady" version

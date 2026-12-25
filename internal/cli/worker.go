@@ -139,7 +139,7 @@ func runWorker(id string) int {
 func work(ctx context.Context, r inventory.Run, log *runLog) workResult {
 	kind, ok := runKinds[r.Kind]
 	if !ok {
-		return workResult{status: "failed", err: errc(codeError, "trady has no run of kind %q", r.Kind)}
+		return workResult{status: "failed", err: errc(codeError, "Trady has no run of kind %q", r.Kind)}
 	}
 	src, err := inventory.GetSource(ctx, r.SourceID)
 	if err != nil {

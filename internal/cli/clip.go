@@ -226,9 +226,9 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 		}
 		e := errc(codeFileExists, "%s is there already; no clip was cut", out.SafeText(t))
 		if made[t] {
-			return e.WithHint("trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to")
+			return e.WithHint("Trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to")
 		}
-		return e.WithHint("trady did not make it, so it never replaces it: give another folder with --to")
+		return e.WithHint("Trady did not make it, so it never replaces it: give another folder with --to")
 	}
 	return nil
 }

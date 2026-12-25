@@ -1,4 +1,4 @@
-# trady
+# Trady
 
 [![CI](https://github.com/sgnd/trady/actions/workflows/ci.yml/badge.svg)](https://github.com/sgnd/trady/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
@@ -7,18 +7,18 @@
 
 A long recording holds a few minutes worth sharing. Finding them, cutting
 them and adding captions usually means an editor, a web service that wants
-your upload, and your own scripts. trady does it on your machine, behind
+your upload, and your own scripts. Trady does it on your machine, behind
 one command that you and an AI agent (Claude Code, Codex, Cursor, Gemini
 CLI, your own bot) can both use:
 
 - It finds the moments from a local transcript and cuts them with ffmpeg.
 - Captions are burned in from speech that whisper.cpp turns into text on
   your machine.
-- Nothing is uploaded. trady makes no network calls, and its records are
+- Nothing is uploaded. Trady makes no network calls, and its records are
   encrypted (AES-256-GCM) in `~/.trady`.
 - Readable text for you, JSON for an agent.
 - One file to install: a static Go binary, built like
-  [komando](https://github.com/sgnd/komando).
+  [Komando](https://github.com/sgnd/komando).
 
 ## Install
 
@@ -68,7 +68,7 @@ Clips need `ffmpeg` (it brings `ffprobe`), and captions need `whisper-cli`
 and a model. A command that lacks one stops with `ENGINE_MISSING` or
 `MODEL_MISSING` (exit 3) and starts nothing. `trady doctor` prints the exact
 command for each missing one; `trady engine install NAME` and `trady model
-install NAME` say where it comes from and its licence. trady never
+install NAME` say where it comes from and its licence. Trady never
 downloads or installs anything itself:
 
 | System | ffmpeg | whisper-cli | Model |
@@ -86,8 +86,8 @@ not: with it, `clip create` cuts each clip and saves its captions as an
 and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
 `PATH`, then run `trady doctor`, which says which ffmpeg it found.
 
-On Windows (amd64; arm64 is built and vetted), CI runs trady's tests, and the Scoop bucket's check installs
-trady and runs it. Those tests cover the long run's worker (start,
+On Windows (amd64; arm64 is built and vetted), CI runs Trady's tests, and the Scoop bucket's check installs
+Trady and runs it. Those tests cover the long run's worker (start,
 `--attach`, `--stop`, `--remove`, one run at a time) with a stand-in job;
 the cut with ffmpeg and the transcript with whisper-cli are tested on
 Linux only. `trady schema` says so on both commands.
@@ -132,7 +132,7 @@ trady agent skill install --project  # only for the folder you are in
 trady agent skill install --dry-run  # show where it would write
 ```
 
-It writes the trady skill to `~/.claude/skills/trady/SKILL.md` (Claude Code)
+It writes the Trady skill to `~/.claude/skills/trady/SKILL.md` (Claude Code)
 and `~/.agents/skills/trady/SKILL.md` (Codex, Cursor, Gemini CLI and others),
 and nothing else. It makes no network call. Run it again after an update: a
 changed file is kept as `.bak`. The home-wide install is for a person: an agent that
@@ -150,15 +150,15 @@ N`, `--stop` and `--remove`.
 
 | Command | What it does |
 |---|---|
-| `trady list` | List the recordings in trady's list |
+| `trady list` | List the recordings in Trady's list |
 | `trady status` | Show the runs that go now and how the last ones ended |
-| `trady version` | Show the version of trady |
+| `trady version` | Show the version of Trady |
 | `trady schema [COMMAND...]` | Show every command, exit code and error code as data |
 | `trady doctor` | Check the store, the engines and the models, with what to do next |
 | `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name |
 | `trady source list` | List the recordings |
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
-| `trady source remove NAME` | Take a recording and its records out of trady's list; files stay |
+| `trady source remove NAME` | Take a recording and its records out of Trady's list; files stay |
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
@@ -170,13 +170,13 @@ N`, `--stop` and `--remove`.
 | `trady clip list NAME` | List the clips of a recording |
 | `trady style list` | List the caption styles |
 | `trady style show NAME` | Show how a caption style looks: font, size, colours, place |
-| `trady engine list` | List the programs trady needs (ffmpeg, whisper-cli), found or missing |
+| `trady engine list` | List the programs Trady needs (ffmpeg, whisper-cli), found or missing |
 | `trady engine test [NAME...]` | Run each program once to see that it works |
-| `trady engine install NAME` | Show where a program comes from and the command that installs it; trady installs nothing |
+| `trady engine install NAME` | Show where a program comes from and the command that installs it; Trady installs nothing |
 | `trady model list` | List the whisper models, found or missing |
 | `trady model test [NAME...]` | Check each whisper model against its SHA-256 |
 | `trady model install NAME` | Show how to get a model; `--from FILE` checks a downloaded one and copies it in |
-| `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use trady |
+| `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Trady |
 
 ## Scope
 
@@ -202,13 +202,13 @@ inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 
 ## License
 
-trady is free and open source under the
+Trady is free and open source under the
 [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). You can use it
-for any purpose, at home or at work. If you change trady and give it to
+for any purpose, at home or at work. If you change Trady and give it to
 others, or let them use it over a network, you must share the source code
 of your version under the same license.
 
-Want to build trady into a closed-source product, or does your company
+Want to build Trady into a closed-source product, or does your company
 not allow AGPL software? A [commercial license](COMMERCIAL_LICENSE.md) is
 available. Contributors sign a short
 [Contributor License Agreement](CLA.md) once.

@@ -44,10 +44,10 @@ const Version = 3
 
 var (
 	ErrNoStore    = errors.New("store: no store yet")
-	ErrNewerStore = errors.New("store: made by a newer trady")
+	ErrNewerStore = errors.New("store: made by a newer Trady")
 	ErrLocked     = errors.New("store: locked (set TRADY_VAULT_PASS or unlock the keychain)")
 	ErrKey        = errors.New("store: key problem")
-	ErrBusy       = errors.New("store: busy (another trady process holds it)")
+	ErrBusy       = errors.New("store: busy (another Trady process holds it)")
 	// ErrPassphraseForm: a new store takes only a passphrase a generator
 	// made, never one a person made up (GeneratedForm).
 	// ErrKeyExists: the keychain holds a store key for this home but the
@@ -163,7 +163,7 @@ func StoredVersion(meta map[string]string) (int, error) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		return 0, fmt.Errorf("store: version %q is not a version trady wrote", v)
+		return 0, fmt.Errorf("store: version %q is not a version Trady wrote", v)
 	}
 	return n, nil
 }
@@ -176,7 +176,7 @@ func checkVersion(meta map[string]string) error {
 		return err
 	}
 	if v > Version {
-		return fmt.Errorf("%w: its version is %d, this trady knows %d", ErrNewerStore, v, Version)
+		return fmt.Errorf("%w: its version is %d, this Trady knows %d", ErrNewerStore, v, Version)
 	}
 	return nil
 }

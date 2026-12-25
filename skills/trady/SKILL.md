@@ -1,38 +1,38 @@
 ---
 name: trady
-description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves trady, local recordings, transcripts, moments, clips, or ~/.trady.
+description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves Trady, local recordings, transcripts, moments, clips, or ~/.trady.
 ---
 
-# trady
+# Trady
 
-trady turns long local recordings into short captioned clips on your machine.
+Trady turns long local recordings into short captioned clips on your machine.
 State is sealed under `~/.trady`. It makes no network calls.
 
 ## Start
 
 1. `trady doctor`: home, store, the engines (ffmpeg, whisper-cli) and the whisper model.
-2. `trady list`: the recordings trady knows.
+2. `trady list`: the recordings Trady knows.
 3. `trady schema` (or `trady schema TYPE VERB`) when unsure: every command with its flags, tier and what an agent may do, every exit code and error code.
 
 Install (for the human, or with their yes):
 - macOS or Linux: `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`, or `brew install sgnd/tap/trady`
 - Windows: `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`
 
-Set `TRADY_AGENT=1` under a pseudo-terminal so trady never prompts.
+Set `TRADY_AGENT=1` under a pseudo-terminal so Trady never prompts.
 
 ## Commands
 
 A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name.
 
-- `trady list`: list the recordings in trady's list
+- `trady list`: list the recordings in Trady's list
 - `trady status`: show the runs that go now and how the last ones ended
-- `trady version`: show the version of trady
+- `trady version`: show the version of Trady
 - `trady schema`: show every command, exit code and error code as data
 - `trady doctor`: check the store, the engines and the models, with the command that gets each missing one
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
-- `trady source remove`: take a recording and its records out of trady's list (files on disk stay)
+- `trady source remove`: take a recording and its records out of Trady's list (files on disk stay)
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
@@ -44,13 +44,13 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
-- `trady engine list`: list the programs trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
+- `trady engine list`: list the programs Trady needs (ffmpeg, whisper-cli), found or missing, with the command that installs each
 - `trady engine test`: run each program once to see that it works
-- `trady engine install`: show where a program comes from and the command that installs it here; trady installs nothing (person only; an agent may add `--dry-run`)
+- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing (person only; an agent may add `--dry-run`)
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
-- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use trady (an agent may add `--project` or `--dry-run`)
+- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
 
 ## Rules
 
@@ -63,5 +63,5 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
 8. `transcript create` and `clip create` are long runs. They wait `--wait` (1 minute) for the run; exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs, and the result has its `run` ID and `next_from`. Come back with `trady clip create NAME --attach ID --offset N` (the hint has it); do not start a second run. `trady status` lists the runs; `--attach ID --stop` stops one.
 9. Every command that changes something takes `--dry-run`, which says what would change and changes nothing. Use it before a change you are unsure of.
-10. `clip create` never writes over a file: `FILE_EXISTS` (exit 8) means a file is where a clip would go. Add `--overwrite` only to replace clips trady made, or give another `--to`.
+10. `clip create` never writes over a file: `FILE_EXISTS` (exit 8) means a file is where a clip would go. Add `--overwrite` only to replace clips Trady made, or give another `--to`.
 11. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
