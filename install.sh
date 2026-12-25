@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install a trady release. The archive is installed only when its sha256
+# Install a Trady release. The archive is installed only when its sha256
 # matches the checksums.txt published with that release.
 #
 #   curl -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh

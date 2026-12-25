@@ -14,7 +14,7 @@ help: ## Show this help
 build: ## Build ./bin/trady
 	$(GOBUILD) -o $(BIN) ./cmd/trady
 
-install: ## Install trady into $GOPATH/bin
+install: ## Install Trady into $GOPATH/bin
 	CGO_ENABLED=0 go install -ldflags "$(LDFLAGS)" ./cmd/trady
 
 lint: ## gofmt check + go vet
