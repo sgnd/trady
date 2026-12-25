@@ -24,14 +24,14 @@ body:
     attributes:
       label: trady version
       description: Run `trady version`
-      placeholder: v0.0.1
+      placeholder: vX.Y.Z
     validations:
       required: true
   - type: input
     id: os
     attributes:
       label: Your computer's OS
-      placeholder: macOS 15.5, Ubuntu 24.04, Windows 11 with WSL
+      placeholder: macOS 15.5, Ubuntu 24.04, Windows 11
     validations:
       required: true
   - type: input

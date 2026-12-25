@@ -27,7 +27,7 @@ body:
       label: Does it fit Trady?
       description: See [CONTRIBUTING.md](https://github.com/sgnd/trady/blob/main/CONTRIBUTING.md).
       options:
-        - label: It is local-first media work (sources, projects, moments, clips, captions) on the user's machine
+        - label: It is local-first media work (sources, transcripts, moments, clips, captions) on the user's machine
           required: true
         - label: It can work as a plain command, for a person and for an AI agent (no GUI required)
           required: true

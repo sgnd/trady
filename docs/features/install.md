@@ -8,7 +8,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/tra
 
 | Setting | What it does |
 |---|---|
-| `TRADY_VERSION=v0.0.1` | Installs that release instead of the newest |
+| `TRADY_VERSION=vX.Y.Z` | Installs that release instead of the newest |
 | `TRADY_INSTALL_DIR=DIR` | Installs into DIR instead of `/usr/local/bin` or `~/.local/bin` |
 
 The script downloads the archive and the release's `checksums.txt`, and
@@ -64,7 +64,7 @@ make build
 ## Make a release (maintainers)
 
 1. Rename the `## [Unreleased]` heading in CHANGELOG.md to `## vX.Y.Z - YYYY-MM-DD`.
-2. Push the tag `vX.Y.Z` (it needs the owner's yes).
+2. Push the tag `vX.Y.Z`.
 3. `.github/workflows/release.yml` runs every check. Before it builds the
    release archives, it refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-<pre>`, or
    whose commit is not on `main`. Then it builds `make dist`, records
