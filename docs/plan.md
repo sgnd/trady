@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Trady is going, what works today, and what comes next. The command
+Where Trady is going, what works today, and what is coming soon. The command
 line in this repository is free and open source. The paid plan adds the
 apps and the hosted service, which live in separate repositories.
 
@@ -19,7 +19,7 @@ the CLI uploads nothing. You and your AI agent use the same command.
 | Private, for protection | The CLI makes no network calls and sends nothing to an AI service. The paid cloud is opt-in. |
 | Secure, for trust | Trady's records are encrypted with AES-256-GCM in `~/.trady`. |
 | Cloud, for convenience | Coming soon: a paid plan that renders on a server when your machine is too slow and shares results for review. Optional. |
-| Commercial, for sustainability | A commercial licence for the CLI, and later the paid plan, pay for the work. |
+| Commercial, for sustainability | A commercial licence for the CLI pays for the work. The paid plan is coming soon. |
 
 ## Works today
 
@@ -61,8 +61,8 @@ Also coming soon:
 
 The paid plan is coming soon. The CLI stays complete without an
 account. The paid plan will add apps and a server, in the private
-repositories `efolusi/trady-apps` (Mac, iPhone and iPad) and
-`efolusi/trady-cloud` (the hosted service and the web app). Every app will
+repositories `efolusi/trady-apps` (the web app, and the Mac, iPhone and iPad apps) and
+`efolusi/trady-cloud` (the hosted service). Every app will
 use the same core as the CLI.
 
 | What you will get | Where |
@@ -75,7 +75,7 @@ use the same core as the CLI.
 | Review links to share a clip, and your work on all your devices | Cloud, web app |
 | Sign in with your Efolusi ID, the same one other Efolusi products use | Efolusi ID and billing |
 
-The web app comes after rendering on a server works. Sign-in comes from
+The web app needs rendering on a server first. Sign-in comes from
 Efolusi ID and billing from the shared Efolusi billing service; neither is
 built into Trady.
 
