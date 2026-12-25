@@ -5,6 +5,8 @@
 
 **One local command line that turns your long recordings into short captioned clips. For you and your AI agent.**
 
+[Website](https://trady.efolusi.com) · [Install](#install) · [Quick start](#quick-start) · [Docs](#docs)
+
 A long recording holds a few minutes worth sharing. Finding them, cutting
 them and adding captions usually means an editor, a web service that wants
 your upload, and your own scripts. Trady does it on your machine, behind
@@ -198,7 +200,10 @@ inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 - [Captions](docs/features/captions.md)
 - [Privacy](docs/features/privacy.md)
 - [Output](docs/features/output.md)
+- [Roadmap](docs/plan.md)
 - [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 
 ## License
 

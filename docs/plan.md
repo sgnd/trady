@@ -8,7 +8,7 @@ apps and the hosted service, which live in separate repositories.
 
 Trady is a content studio on your own computer. It turns what you record
 into content you can post: short captioned clips from a long recording
-today, then motion graphics, and later scripts and audio. Speech is turned
+today. Motion graphics, scripts and audio are coming soon. Speech is turned
 into text on your machine, video is cut and rendered on your machine, and
 the CLI uploads nothing. You and your AI agent use the same command.
 
@@ -23,7 +23,7 @@ the CLI uploads nothing. You and your AI agent use the same command.
 
 ## Works today
 
-As of v1.0.0, the release you can download. The
+What the [newest release](https://github.com/sgnd/trady/releases/latest) does. The
 [changelog](../CHANGELOG.md) lists every change.
 
 | Area | What you can do |
@@ -37,7 +37,7 @@ As of v1.0.0, the release you can download. The
 | Agents | `-o json` for an agent, with the exit codes of Komando and error codes named the way Komando names them; `schema` lists every command; `agent skill install` writes the Trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh`, `brew install sgnd/tap/trady` and `scoop install sgnd/trady` install only a download that matches the release checksums. |
 
-## Comes next
+## Coming soon
 
 | Step | What it adds |
 |---|---|
@@ -47,14 +47,12 @@ As of v1.0.0, the release you can download. The
 | Your own templates | Make and edit templates, and put an animation at the start or end of each clip. |
 | Vertical video that follows the speaker | A 9:16 crop that tracks the face of the person speaking. |
 | Shorter clips | Cut the silences out of a clip. |
-| A full security audit | Of the whole CLI, after the new command structure. |
 
-Later:
+Also coming soon:
 
 | Item | Note |
 |---|---|
-| Scripts | Coming soon. |
-| Audio content | Coming soon. |
+| Scripts and audio content | Made from your recordings. |
 | Saved chains of commands, export and import | Run the same steps on every new recording; move your work to another machine. |
 | A local language model to judge moments | Only if it ranks moments better than the rules do. |
 | Signed checksums and notarized macOS binaries | So a download can be proven to come from us. |
@@ -75,12 +73,12 @@ use the same core as the CLI.
 | A motion editor with keyframes, and templates designed while you watch the result | Mac, iPhone and iPad apps |
 | Render on a server, for a machine that is too slow | Cloud |
 | Review links to share a clip, and your work on all your devices | Cloud, web app |
-| Sign in with your Efolusi account, the same one other Efolusi products use | Efolusi account and billing |
+| Sign in with your Efolusi ID, the same one other Efolusi products use | Efolusi ID and billing |
 
-The web app comes after rendering on a server works. Login and billing come from the shared Efolusi account and
-billing service and are never built into Trady.
+The web app comes after rendering on a server works. Sign-in comes from
+Efolusi ID and billing from the shared Efolusi billing service; neither is
+built into Trady.
 
 ## How this file is kept
 
-An item moves to "Works today" in the release that ships it. An item that
-is put off stays here with the reason. The history of this file is in git.
+An item moves to "Works today" in the release that ships it. The history of this file is in git.
