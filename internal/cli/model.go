@@ -106,12 +106,12 @@ func modelRows() []modelRow {
 			r.Found = true
 		}
 		if custom != "" {
-			r.Note = strings.TrimPrefix(r.Note+"; trady uses TRADY_WHISPER_MODEL in its place", "; ")
+			r.Note = strings.TrimPrefix(r.Note+"; Trady uses TRADY_WHISPER_MODEL in its place", "; ")
 		}
 		rows = append(rows, r)
 	}
 	if custom != "" {
-		r := modelRow{Name: "custom", Path: custom, Note: "named by TRADY_WHISPER_MODEL; trady has no checksum for it"}
+		r := modelRow{Name: "custom", Path: custom, Note: "named by TRADY_WHISPER_MODEL; Trady has no checksum for it"}
 		if fi, err := os.Stat(custom); err == nil && !fi.IsDir() {
 			r.Found = true
 		} else {
@@ -185,7 +185,7 @@ func modelTest(c call) int {
 		for _, name := range c.pos {
 			m, ok := findModel(name)
 			if !ok {
-				return c.fail(c.usage("trady knows no model %q; it knows %s", name, modelNames()))
+				return c.fail(c.usage("Trady knows no model %q; it knows %s", name, modelNames()))
 			}
 			list = append(list, m)
 		}
@@ -219,7 +219,7 @@ func modelTest(c call) int {
 		return out.P.FailData(errc(codeModelMissing, "model %s is not on this computer", missing[0]).
 			WithHint("`trady model install "+missing[0]+"` shows how to get it"), d)
 	case len(wrong) > 0:
-		return out.P.FailData(errc(codeModelChecksumMismatch, "model %s does not have the checksum trady knows", wrong[0]).
+		return out.P.FailData(errc(codeModelChecksumMismatch, "model %s does not have the checksum Trady knows", wrong[0]).
 			WithHint("get it again: `trady model install "+wrong[0]+"` shows how"), d)
 	}
 	out.P.Print(d)
@@ -292,7 +292,7 @@ func modelInstall(c call) int {
 	}
 	m, ok := findModel(c.pos[0])
 	if !ok {
-		return c.fail(c.usage("trady knows no model %q; it knows %s", c.pos[0], modelNames()))
+		return c.fail(c.usage("Trady knows no model %q; it knows %s", c.pos[0], modelNames()))
 	}
 	dry := c.on("--dry-run")
 	if isAgent() && !dry {
@@ -300,7 +300,7 @@ func modelInstall(c call) int {
 	}
 	dir, err := modelsDir()
 	if err != nil {
-		return c.fail(errc(codeNoFolder, "cannot find trady's home folder: %v", err))
+		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", err))
 	}
 	target := filepath.Join(dir, m.File)
 	if dry {
@@ -319,7 +319,7 @@ func modelInstall(c call) int {
 		return c.fail(e)
 	}
 	if os.Getenv("TRADY_WHISPER_MODEL") != "" {
-		d.Note = "TRADY_WHISPER_MODEL is set, so trady uses that file in place of this one"
+		d.Note = "TRADY_WHISPER_MODEL is set, so Trady uses that file in place of this one"
 	}
 	out.P.Print(d)
 	return 0
@@ -401,7 +401,7 @@ func copyChecked(src, dst string, size int64, want string) (string, error) {
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(in, size+1))
 	if err == nil && n != size {
-		err = fmt.Errorf("%s changed while trady read it", src)
+		err = fmt.Errorf("%s changed while Trady read it", src)
 	}
 	if err == nil {
 		err = tmp.Sync()

@@ -32,7 +32,7 @@ func TestCheckTableCatches(t *testing.T) {
 		cmds []*command
 		want string
 	}{
-		{"a verb outside the list", []*command{fixture("source delete", tierChange)}, `verb "delete" is not in trady's verb list`},
+		{"a verb outside the list", []*command{fixture("source delete", tierChange)}, `verb "delete" is not in Trady's verb list`},
 		{"a first word outside the list", []*command{fixture("project create", tierChange)}, `"project" is not a top-level name`},
 		{"no tier", []*command{fixture("source add", "")}, "no tier"},
 		{"a read verb as a change", []*command{fixture("source list", tierChange)}, "only looks"},

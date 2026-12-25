@@ -1,5 +1,5 @@
 name: Suggest a feature
-description: A task you want trady to do for you or your AI agent
+description: A task you want Trady to do for you or your AI agent
 labels: [enhancement]
 body:
   - type: textarea
@@ -19,12 +19,12 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could trady help?
+      label: How could Trady help?
       description: Optional. A command you imagine, like `trady moment create ep1 --scorer loudness`.
   - type: checkboxes
     id: rules
     attributes:
-      label: Does it fit trady?
+      label: Does it fit Trady?
       description: See [CONTRIBUTING.md](https://github.com/sgnd/trady/blob/main/CONTRIBUTING.md).
       options:
         - label: It is local-first media work (sources, projects, moments, clips, captions) on the user's machine

@@ -202,9 +202,9 @@ func place(tmp, path string, replace bool) error {
 	fi, err := os.Lstat(path)
 	switch {
 	case err == nil && !fi.Mode().IsRegular():
-		return fmt.Errorf("%s is not a regular file, so trady does not write over it", path)
+		return fmt.Errorf("%s is not a regular file, so Trady does not write over it", path)
 	case err == nil && !replace:
-		return fmt.Errorf("%s is there already, so trady does not write over it", path)
+		return fmt.Errorf("%s is there already, so Trady does not write over it", path)
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
@@ -220,7 +220,7 @@ func place(tmp, path string, replace bool) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, fs.ErrExist):
-		return fmt.Errorf("%s is there already, so trady does not write over it", path)
+		return fmt.Errorf("%s is there already, so Trady does not write over it", path)
 	}
 	// a file system without hard links
 	return os.Rename(tmp, path)

@@ -1,6 +1,6 @@
 # Captions
 
-trady burns captions into clips. The speech is turned into text on your
+Trady burns captions into clips. The speech is turned into text on your
 machine by [whisper.cpp](https://github.com/ggml-org/whisper.cpp). No audio
 or text leaves the machine.
 
@@ -12,7 +12,7 @@ or text leaves the machine.
 | `whisper-cli` | Turns speech into timed text | `trady engine test whisper-cli` |
 | A whisper model file | The speech model whisper-cli uses | `trady model test` |
 
-trady does not download anything. You install the tools and the model.
+Trady does not download anything. You install the tools and the model.
 
 `trady engine list` and `trady model list` show what is found and what is
 missing; `trady doctor` sums them up. `trady engine install NAME` and
@@ -31,7 +31,7 @@ brew install ffmpeg whisper-cpp
 
 Homebrew's `ffmpeg` is built without libass, so it cannot burn captions into
 a clip. With it, `clip create` still cuts every clip and saves its captions
-as an `.srt` file beside it. For burned-in captions trady needs an ffmpeg
+as an `.srt` file beside it. For burned-in captions Trady needs an ffmpeg
 built with libass; the Homebrew formula `ffmpeg-full` is. It is keg-only,
 so put its folder first on your `PATH`, then check:
 
@@ -41,7 +41,7 @@ export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"   # add this line to your s
 trady doctor
 ```
 
-trady uses the first `ffmpeg` on your `PATH`, and `trady doctor` says
+Trady uses the first `ffmpeg` on your `PATH`, and `trady doctor` says
 whether it can burn captions.
 
 Linux (Debian, Ubuntu): install `ffmpeg` with apt, then build whisper.cpp
@@ -62,14 +62,14 @@ and put `whisper-cli.exe` in a folder on your `PATH`.
 
 ## Get a model
 
-trady looks for the model in this order:
+Trady looks for the model in this order:
 
 1. The file named by `TRADY_WHISPER_MODEL`.
 2. `~/.trady/models/ggml-base.bin` (under `TRADY_HOME` when set).
 
-trady knows one model, `base` (`ggml-base.bin`, 147951465 bytes), with its
+Trady knows one model, `base` (`ggml-base.bin`, 147951465 bytes), with its
 SHA-256. `trady model install base` prints how to get it. Download it, then
-let trady check it and copy it into that folder:
+let Trady check it and copy it into that folder:
 
 ```bash
 curl -fL -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
@@ -82,7 +82,7 @@ download is `curl.exe`; the same line runs in cmd and in PowerShell.
 `trady model test` checks the model you have.
 
 Larger models (`ggml-small.bin`, `ggml-medium.bin`) are more accurate and
-slower. trady knows the checksum of `base` only; point
+slower. Trady knows the checksum of `base` only; point
 `TRADY_WHISPER_MODEL` at another model to use it.
 
 ## How the captions look

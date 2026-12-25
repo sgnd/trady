@@ -33,8 +33,8 @@ var (
 	flagYes       = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
 	flagStyle     = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
 	flagCaptions  = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
-	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside trady"}
-	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; trady replaces only a file it made"}
+	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
+	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; Trady replaces only a file it made"}
 )
 
 // globalFlags work on every command.
@@ -114,15 +114,15 @@ func (c *command) flag(name string) (flag, bool) {
 
 // groups are the words that stand before a verb, with what they hold.
 var groups = map[string]string{
-	"source":      "Recordings in trady's list: add, list, show, remove",
+	"source":      "Recordings in Trady's list: add, list, show, remove",
 	"transcript":  "The timed text of a recording: create, read, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
 	"style":       "Caption styles: list, show",
-	"engine":      "Programs trady runs and never ships: ffmpeg and whisper-cli",
+	"engine":      "Programs Trady runs and never ships: ffmpeg and whisper-cli",
 	"model":       "Whisper models for transcripts: list, test, install",
-	"agent":       "AI agents that use trady: install the skill",
-	"agent skill": "The trady skill for AI agents: install",
+	"agent":       "AI agents that use Trady: install the skill",
+	"agent skill": "The Trady skill for AI agents: install",
 }
 
 // commands is the table, batch 1 of the command structure spec. It is
@@ -131,13 +131,13 @@ var commands []*command
 
 func init() {
 	commands = []*command{
-		{Path: "list", Usage: []string{"trady list [--limit N]"}, Short: "List the recordings in trady's list",
+		{Path: "list", Usage: []string{"trady list [--limit N]"}, Short: "List the recordings in Trady's list",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady list", "trady list --limit 5"}, run: cmdList},
 		{Path: "status", Usage: []string{"trady status [--limit N]"}, Short: "Show the runs that go now and how the last ones ended",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady status", "trady status --limit 3"}, run: cmdStatus},
-		{Path: "version", Usage: []string{"trady version"}, Short: "Show the version of trady",
+		{Path: "version", Usage: []string{"trady version"}, Short: "Show the version of Trady",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady version"}, run: cmdVersion},
 		{Path: "schema", Usage: []string{"trady schema [COMMAND...]"}, Short: "Show every command, exit code and error code as data",
@@ -148,15 +148,15 @@ func init() {
 			Examples: []string{"trady doctor"}, run: cmdDoctor},
 
 		{Path: "source add", Usage: []string{"trady source add NAME PATH [--dry-run]", "trady source add PATH... [--dry-run]"}, Flags: []flag{flagDryRun},
-			Short: "Add a recording to trady's list", Tier: tierChange, Agent: agentMayRun,
+			Short: "Add a recording to Trady's list", Tier: tierChange, Agent: agentMayRun,
 			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4", "trady source add ep1 ./episode.mp4 --dry-run"}, run: sourceAdd},
-		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in trady's list",
+		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in Trady's list",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady source list", "trady source list --limit 10"}, run: sourceList},
 		{Path: "source show", Usage: []string{"trady source show NAME"}, Short: "Show a recording with its transcript, moments and clips",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady source show ep1"}, run: sourceShow},
-		{Path: "source remove", Usage: []string{"trady source remove NAME [--dry-run]"}, Short: "Take a recording and its records out of trady's list",
+		{Path: "source remove", Usage: []string{"trady source remove NAME [--dry-run]"}, Short: "Take a recording and its records out of Trady's list",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},
 
@@ -202,7 +202,7 @@ func init() {
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady style show highlight"}, run: styleShow},
 
-		{Path: "engine list", Usage: []string{"trady engine list"}, Short: "List the programs trady needs, found or missing",
+		{Path: "engine list", Usage: []string{"trady engine list"}, Short: "List the programs Trady needs, found or missing",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady engine list"}, run: engineList},
 		{Path: "engine test", Usage: []string{"trady engine test [NAME...]"}, Short: "Run each program once to see that it works",
@@ -224,7 +224,7 @@ func init() {
 			Examples: []string{"trady model install base", "trady model install base --from ./ggml-base.bin", "trady model install base --from ./ggml-base.bin --dry-run"}, run: modelInstall},
 
 		{Path: "agent skill install", Usage: []string{"trady agent skill install [--project] [--dry-run]"},
-			Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use trady", Tier: tierChange,
+			Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Trady", Tier: tierChange,
 			Agent:    "may run with --project or --dry-run; the home-wide install stops with NEEDS_PERSON",
 			Flags:    []flag{flagProject, flagDryRun},
 			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},
@@ -262,11 +262,11 @@ func checkTable(cmds []*command) []string {
 		typ, v := c.words()
 		first := strings.Fields(c.Path)[0]
 		if !slices.Contains(topNames, first) {
-			add("%s: %q is not a top-level name of trady", c.Path, first)
+			add("%s: %q is not a top-level name of Trady", c.Path, first)
 		}
 		vb, ok := verbs[v]
 		if !ok {
-			add("%s: the verb %q is not in trady's verb list", c.Path, v)
+			add("%s: the verb %q is not in Trady's verb list", c.Path, v)
 		}
 		switch c.Tier {
 		case tierRead, tierChange, tierSafety, tierPerson:

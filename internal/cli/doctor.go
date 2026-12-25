@@ -206,7 +206,7 @@ func oldSecretsWarning(n int) string {
 	if _, err := os.Lstat(store.Path(store.DBFile + ".v1.bak")); err == nil {
 		where = "store.db and in store.db.v1.bak"
 	}
-	return what + " still sealed in " + where + "; this trady cannot show or remove them (see docs/features/store.md)"
+	return what + " still sealed in " + where + "; this Trady cannot show or remove them (see docs/features/store.md)"
 }
 
 // passphraseWarning is doctor's warning for a store whose passphrase a
@@ -216,9 +216,9 @@ func passphraseWarning(mode, pass string) string {
 		return ""
 	}
 	return "the store's key comes from a passphrase a person made up, which can be guessed from a copy of store.db; " +
-		"to move to a key trady makes, unset TRADY_VAULT_PASS and set TRADY_HOME to a new folder (see docs/features/store.md)"
+		"to move to a key Trady makes, unset TRADY_VAULT_PASS and set TRADY_HOME to a new folder (see docs/features/store.md)"
 }
 
 // networkNote is what doctor says about the network. A test in cmd/trady
 // keeps network packages out of the binary, so this stays true.
-const networkNote = "none: trady makes no network calls; ffmpeg, ffprobe and whisper-cli run on local files"
+const networkNote = "none: Trady makes no network calls; ffmpeg, ffprobe and whisper-cli run on local files"

@@ -79,6 +79,6 @@ make build
 
 | Tool | Needed for |
 |---|---|
-| The trady binary | Everything; it is pure Go (`CGO_ENABLED=0`) and needs nothing else |
+| The Trady binary | Everything; it is pure Go (`CGO_ENABLED=0`) and needs nothing else |
 | `ffmpeg`, `ffprobe` (optional) | Reading media and cutting clips |
 | `whisper-cli` and a model (optional) | Captions and moment scoring; see [captions.md](captions.md) |

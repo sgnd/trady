@@ -234,9 +234,9 @@ func groupHelp(group string) helpList {
 
 func rootHelp() helpList {
 	h := helpList{
-		About: "trady: short captioned clips from long recordings, made on this computer",
+		About: "Trady: short captioned clips from long recordings, made on this computer",
 		footer: `Every command takes -o json|text and --help. ` + "`trady schema`" + ` prints them all as data.
-State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM; trady makes no network calls.
+State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM; Trady makes no network calls.
 AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.`,
 	}
 	for _, c := range commands {

@@ -1,6 +1,6 @@
 # Privacy
 
-trady makes no network calls. Your recordings, transcripts and clips
+Trady makes no network calls. Your recordings, transcripts and clips
 stay on your machine.
 
 ## What runs
@@ -8,7 +8,7 @@ stay on your machine.
 | Program | What it does | Network |
 |---|---|---|
 | `trady` | Keeps records in the sealed store under `~/.trady`; runs itself again as the worker of a long run | None: the binary has no network code |
-| `ffprobe`, `ffmpeg` | Read and cut local media files | trady gives them local paths only, read through the file protocol only (`-protocol_whitelist file`) |
+| `ffprobe`, `ffmpeg` | Read and cut local media files | Trady gives them local paths only, read through the file protocol only (`-protocol_whitelist file`) |
 | `whisper-cli` | Turns local audio into text with a local model file | None |
 | `/usr/bin/security` (macOS) | Keeps the store key in the keychain | None |
 
@@ -24,7 +24,7 @@ allowed: on Windows, `golang.org/x/sys/windows` (used for file locks, the job ob
 imports `net` for socket types and opens no connection. A future feature that needs the network, such as the
 paid cloud sync, must be opt-in and must change that test on purpose.
 
-## What trady does not do
+## What Trady does not do
 
 - It does not download tools or models. `trady engine install` and
   `trady model install` print the command; you run it. `trady model

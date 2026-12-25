@@ -40,7 +40,7 @@ func Stop(pid int, hard bool) error {
 		return os.ErrProcessDone
 	}
 	if pid == 1 {
-		return errors.New("run: process ID 1 is not a worker; trady does not stop it")
+		return errors.New("run: process ID 1 is not a worker; Trady does not stop it")
 	}
 	return stop(pid, hard)
 }

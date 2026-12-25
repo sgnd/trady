@@ -38,10 +38,10 @@ import (
 const Format = 2
 
 var (
-	ErrNewerFormat = errors.New("sealdb: store made by a newer trady; update trady")
+	ErrNewerFormat = errors.New("sealdb: store made by a newer Trady; update Trady")
 	ErrNotFound    = errors.New("sealdb: record not found")
 	ErrReadOnly    = errors.New("sealdb: change inside a read step")
-	ErrTampered    = errors.New("sealdb: store was changed outside trady")
+	ErrTampered    = errors.New("sealdb: store was changed outside Trady")
 	ErrWrongKey    = errors.New("sealdb: the key does not open this store")
 	// ErrNotSynced: the change is in the store file and counts, but the
 	// folder that holds it did not sync, so a power cut may still lose it.

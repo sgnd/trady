@@ -1,5 +1,5 @@
 name: Bug report
-description: A trady command did not work as expected
+description: A Trady command did not work as expected
 labels: [bug]
 body:
   - type: markdown
@@ -9,7 +9,7 @@ body:
     id: what
     attributes:
       label: What happened?
-      description: The trady command you ran, and its output. An AI agent can paste this for you.
+      description: The Trady command you ran, and its output. An AI agent can paste this for you.
       render: text
     validations:
       required: true

@@ -56,7 +56,7 @@ func sourceAdd(c call) int {
 		}
 		_, err = inventory.GetSource(c.ctx, e.name)
 		if err == nil || taken[e.name] {
-			return c.fail(errc(codeSourceExists, "a recording named %q is in trady's list already", e.name).
+			return c.fail(errc(codeSourceExists, "a recording named %q is in Trady's list already", e.name).
 				WithHint("give it another name: `trady source add NAME " + shellQuote(abs) + "`"))
 		}
 		if !isNotFound(err) {
@@ -85,7 +85,7 @@ func sourceAdd(c call) int {
 		}
 		s, err := inventory.AddSource(c.ctx, e.name, e.path, probe)
 		if errors.Is(err, inventory.ErrConflict) {
-			return c.fail(errc(codeSourceExists, "a recording named %q is in trady's list already", e.name))
+			return c.fail(errc(codeSourceExists, "a recording named %q is in Trady's list already", e.name))
 		}
 		if err != nil {
 			return c.fail(storeErr(err))
@@ -283,7 +283,7 @@ func sourceRemove(c call) int {
 		}
 		_, terr := inventory.GetTranscript(c.ctx, s.ID)
 		out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
-			note: fmt.Sprintf("would remove %s from trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
+			note: fmt.Sprintf("would remove %s from Trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
 				out.SafeText(s.Name), terr == nil, len(moments), len(clips))})
 		return 0
 	}
@@ -291,6 +291,6 @@ func sourceRemove(c call) int {
 		return c.fail(sourceErr(s.Name, err))
 	}
 	out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
-		note: "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from trady's list; files on disk are untouched"})
+		note: "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list; files on disk are untouched"})
 	return 0
 }

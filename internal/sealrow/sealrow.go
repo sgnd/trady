@@ -35,7 +35,7 @@ const (
 )
 
 var (
-	ErrNewerFormat = errors.New("sealrow: row written by a newer trady; update trady")
+	ErrNewerFormat = errors.New("sealrow: row written by a newer Trady; update Trady")
 	ErrOpen        = errors.New("sealrow: row does not open (wrong key, damaged, or moved)")
 )
 

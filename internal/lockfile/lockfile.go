@@ -13,7 +13,7 @@ import (
 )
 
 // ErrBusy means another process held the lock until the wait ended.
-var ErrBusy = errors.New("held by another trady process")
+var ErrBusy = errors.New("held by another Trady process")
 
 // poll is how often Lock tries again.
 const poll = 50 * time.Millisecond

@@ -1,8 +1,8 @@
 # Local store
 
-Data directory: `~/.trady` (override with `TRADY_HOME`). trady makes it
+Data directory: `~/.trady` (override with `TRADY_HOME`). Trady makes it
 open to your own user only: mode 0700, and on Windows an access list with
-your account alone, which what trady makes in it inherits. A folder that
+your account alone, which what Trady makes in it inherits. A folder that
 is there already is left as it is. `trady doctor` warns when other users of
 the computer may open it, and says what to do.
 
@@ -10,15 +10,15 @@ the computer may open it, and says what to do.
 |------|------|
 | `store.db` | Sealed-row store (AES-256-GCM via `sealrow` / `sealdb`; pure Go file backend) |
 | `store.key` | Master key when not using keychain or passphrase |
-| `store.lock` | Held while one trady process reads or writes `store.db`; another waits up to 30 seconds, then stops with `STORE_BUSY` |
-| `store.db.v<N>.bak` | The version N store, kept when trady upgraded it |
+| `store.lock` | Held while one Trady process reads or writes `store.db`; another waits up to 30 seconds, then stops with `STORE_BUSY` |
+| `store.db.v<N>.bak` | The version N store, kept when Trady upgraded it |
 | `runs/` | One folder per long run (0700) with its log (0600); see [clips.md](clips.md#long-runs) |
 | `models/` | Whisper models that `trady model install --from` checked and copied in (0600) |
 | `exports/` | Default clip export directory under the home |
 
 ## Key modes
 
-trady picks the first that applies when it creates the store:
+Trady picks the first that applies when it creates the store:
 
 | Mode | When | Notes |
 |---|---|---|
@@ -30,9 +30,9 @@ trady picks the first that applies when it creates the store:
 
 ### The keychain key
 
-trady never replaces a keychain item. When the keychain already holds a
+Trady never replaces a keychain item. When the keychain already holds a
 store key for this home but the home has no `store.db` (the file was
-moved, or a backup has not brought it back), trady makes no new store and
+moved, or a backup has not brought it back), Trady makes no new store and
 stops with `STORE_KEY_EXISTS`: a new key would mean the old store and its
 `.bak` copies never open again. Put the `store.db` back, or, to start a
 new store on purpose, remove the item first; the message names it:
@@ -54,26 +54,26 @@ openssl rand -hex 32
 ```
 
 Keep it in a password manager: without it the store does not open.
-trady passes `TRADY_VAULT_PASS` only to its own worker of a long run;
+Trady passes `TRADY_VAULT_PASS` only to its own worker of a long run;
 ffmpeg, ffprobe, whisper-cli and the macOS `security` tool run without it.
 
-A store that an older trady made with a passphrase a person chose still
+A store that an older Trady made with a passphrase a person chose still
 opens. `trady doctor` warns about it, because a copy of `store.db` can be
-opened by guessing that passphrase. trady has no command that moves such
-a store to a new key. To start a store with a key trady makes,
+opened by guessing that passphrase. Trady has no command that moves such
+a store to a new key. To start a store with a key Trady makes,
 unset `TRADY_VAULT_PASS` and set `TRADY_HOME` to a new folder; the records
 of the old store stay in the old folder.
 
 ## Version
 
 `store.db` keeps the version of its records in its meta, as `version`.
-`trady schema` prints the version this trady writes (`store_version`).
+`trady schema` prints the version this Trady writes (`store_version`).
 
 The file itself has a format too (`format`). Format 2 keeps an HMAC over
-the meta and the list of records, so a change made outside trady is
+the meta and the list of records, so a change made outside Trady is
 refused with `STORE_DAMAGED` ([SECURITY.md](../../SECURITY.md) says what
-is noticed and what is not). A format 1 file, from a trady before this
-check, opens as it is; the first change trady writes turns it into
+is noticed and what is not). A format 1 file, from a Trady before this
+check, opens as it is; the first change Trady writes turns it into
 format 2.
 
 | Version | Records |
@@ -82,43 +82,43 @@ format 2.
 | 2 | Moments, clips and jobs hang on their source. There are no projects. |
 | 3 | The jobs are runs, each with a run ID: what its worker does and how it ended. |
 
-The first time a newer trady opens an older store, it brings the records
+The first time a newer Trady opens an older store, it brings the records
 to its own version in one write, and keeps the old file beside it first
 (`store.db.v1.bak` for a version 1 store, mode 0600).
 
 Keep `store.db.v1.bak` if you may go back to v0.0.1, or need the secrets
 v0.0.1 stored in it (below); delete it otherwise. A `store.db.v2.bak`
-comes from a build of trady that was never released, and you may delete
+comes from a build of Trady that was never released, and you may delete
 it once the new version works. A
-store from a newer trady is refused with `STORE_NEWER` before its key is
+store from a newer Trady is refused with `STORE_NEWER` before its key is
 looked for, and the file is left as it was.
 
 ## Secrets kept by v0.0.1
 
 The `secret` commands are gone. The upgrade does not delete the secrets
 v0.0.1 stored: they stay sealed in `store.db`, where no command of this
-trady reads them, and in `store.db.v1.bak`. `trady doctor` says how many
+Trady reads them, and in `store.db.v1.bak`. `trady doctor` says how many
 are left and whether `store.db.v1.bak` is there; it names none of them.
 To read one, go back to v0.0.1 as below and run
 `trady secret show NAME --reveal`.
 
-This trady has no command that removes them; a command for a person to
+This Trady has no command that removes them; a command for a person to
 remove them from `store.db` is coming soon. Deleting `store.db.v1.bak`
 removes that copy, and also the way back to v0.0.1.
 
 ## Going back to v0.0.1
 
-v0.0.1 refuses a store this trady has written ("store made by a newer
+v0.0.1 refuses a store this Trady has written ("store made by a newer
 trady"). To go back:
 
-1. Stop every trady that is running.
+1. Stop every Trady that is running.
 2. Copy `store.db.v1.bak` over `store.db` in the same folder. The key does
    not change in an upgrade, so `store.key`, the keychain entry or the
    passphrase still opens it.
 3. Install v0.0.1.
 
-What this trady did after the upgrade (new moments, clips and runs) is not
-in the copy. The next newer trady upgrades the store again.
+What this Trady did after the upgrade (new moments, clips and runs) is not
+in the copy. The next newer Trady upgrades the store again.
 
 On macOS the store key goes to the keychain through `security -i`, so it is
 never on a command line.

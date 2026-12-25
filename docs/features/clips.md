@@ -84,23 +84,23 @@ whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)).
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
-create` replaces a clip that a clip record says trady made, and the `.srt`
-beside it when the record says trady wrote that `.srt`, also one that a
+create` replaces a clip that a clip record says Trady made, and the `.srt`
+beside it when the record says Trady wrote that `.srt`, also one that a
 stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 
-ffmpeg cuts each clip into a new folder of trady's own beside it
-(`.trady-cut-*`), and trady then moves the clip and its `.srt` into place.
-trady never writes through a link: a link at either name makes the clip
+ffmpeg cuts each clip into a new folder of Trady's own beside it
+(`.trady-cut-*`), and Trady then moves the clip and its `.srt` into place.
+Trady never writes through a link: a link at either name makes the clip
 fail with a note that says so, and the link stays as it was. A regular file
 that comes to either name during the run stays as it is and the clip
-fails, except with `--overwrite` where the run replaces a clip trady made:
+fails, except with `--overwrite` where the run replaces a clip Trady made:
 there that file is replaced.
 
 The `.trady-cut-*` folder is removed after the cut, also after a failed
 cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
-one, with a partial clip in it. trady does not remove such a folder later,
+one, with a partial clip in it. Trady does not remove such a folder later,
 since another run into the same folder may be using it: remove it by hand
 when no `clip create` runs there.
 
@@ -108,7 +108,7 @@ when no `clip create` runs there.
 
 Transcribing and cutting take minutes, longer than an AI agent's tool call
 waits. So `transcript create` and `clip create` start a run: a worker
-process, trady itself, that keeps going when the command ends.
+process, Trady itself, that keeps going when the command ends.
 
 ```bash
 trady clip create ep1 --wait 0          # start it and return at once
