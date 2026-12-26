@@ -59,42 +59,63 @@ func ModelPath() string {
 	return p
 }
 
-// Transcribe turns the audio of src into timed text with whisper.cpp.
-// Nothing leaves the machine: ffmpeg and whisper.cpp both run locally.
-func Transcribe(ctx context.Context, src string) ([]inventory.Segment, string, error) {
+// Transcription is what one run of whisper.cpp made.
+type Transcription struct {
+	Segments []inventory.Segment
+	Model    string // the model file's name
+	// Language is the language of the speech: the one asked for, else the
+	// one whisper.cpp found; "" when neither is known.
+	Language string
+}
+
+// Transcribe turns the audio of src into timed text with whisper.cpp, in
+// the language lang (a code ValidLanguage accepts; "" or auto lets
+// whisper.cpp find it). Nothing leaves the machine: ffmpeg and whisper.cpp
+// both run locally.
+func Transcribe(ctx context.Context, src, lang string) (Transcription, error) {
+	if lang != "" && !ValidLanguage(lang) {
+		return Transcription{}, fmt.Errorf("whisper.cpp knows no language %q", lang)
+	}
 	ffmpeg, _ := LookPath()
 	if ffmpeg == "" {
-		return nil, "", fmt.Errorf("ffmpeg not found in PATH")
+		return Transcription{}, fmt.Errorf("ffmpeg not found in PATH")
 	}
 	whisper := WhisperPath()
 	if whisper == "" {
-		return nil, "", fmt.Errorf("whisper-cli not found in PATH")
+		return Transcription{}, fmt.Errorf("whisper-cli not found in PATH")
 	}
 	model := ModelPath()
 	if model == "" {
-		return nil, "", fmt.Errorf("whisper model not found (set TRADY_WHISPER_MODEL or put %s in TRADY_HOME/models)", DefaultModel)
+		return Transcription{}, fmt.Errorf("whisper model not found (set TRADY_WHISPER_MODEL or put %s in TRADY_HOME/models)", DefaultModel)
 	}
 	dir, err := os.MkdirTemp("", "trady-transcribe-")
 	if err != nil {
-		return nil, "", err
+		return Transcription{}, err
 	}
 	defer os.RemoveAll(dir)
 
 	wav := filepath.Join(dir, "audio.wav")
 	args := append(append([]string{"-y"}, input(src)...), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav)
 	if err := run(ctx, "", ffmpeg, args...); err != nil {
-		return nil, "", err
+		return Transcription{}, err
 	}
 	base := filepath.Join(dir, "out")
-	if err := run(ctx, "", whisper, "-m", model, "-f", wav, "-l", "auto", "-ml", "1", "-sow", "-oj", "-of", base); err != nil {
-		return nil, "", err
+	if err := run(ctx, "", whisper, whisperArgs(model, wav, lang, base)...); err != nil {
+		return Transcription{}, err
 	}
 	b, err := os.ReadFile(base + ".json")
 	if err != nil {
-		return nil, "", fmt.Errorf("whisper output: %w", err)
+		return Transcription{}, fmt.Errorf("whisper output: %w", err)
 	}
 	segs, err := ParseWhisperJSON(b)
-	return segs, filepath.Base(model), err
+	if err != nil {
+		return Transcription{}, err
+	}
+	t := Transcription{Segments: segs, Model: filepath.Base(model), Language: lang}
+	if lang == "" || lang == AutoLanguage {
+		t.Language = whisperLanguage(b)
+	}
+	return t, nil
 }
 
 // ParseWhisperJSON reads the JSON file that whisper-cli writes with -oj.

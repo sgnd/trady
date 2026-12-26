@@ -75,7 +75,7 @@ func TestClipCreateSilentMomentGetsNoLibassNote(t *testing.T) {
 	fakeFFmpegWithLibass(t)
 	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend", Words: []inventory.Word{
 		{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}}}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
 		t.Fatal(err)
 	}
 	pickWindow(t, p, 5, 40)    // speech
@@ -243,7 +243,7 @@ func TestBurnedRunRemovesTheOldSRT(t *testing.T) {
 	fakeFFmpegWithLibass(t)
 	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend", Words: []inventory.Word{
 		{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}}}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
 		t.Fatal(err)
 	}
 	pickWindow(t, src, 5, 40)
@@ -279,7 +279,7 @@ func TestOverwriteKeepsAPersonsSRT(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
 	segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend"}}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
 		t.Fatal(err)
 	}
 	pickWindow(t, src, 5, 40)

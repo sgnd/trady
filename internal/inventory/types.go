@@ -74,9 +74,13 @@ type Word struct {
 
 // Transcript is the timed text of a source, made locally by whisper.cpp.
 type Transcript struct {
-	ID        string    `json:"id"`
-	SourceID  string    `json:"source_id"`
-	Model     string    `json:"model"`
+	ID       string `json:"id"`
+	SourceID string `json:"source_id"`
+	Model    string `json:"model"`
+	// Language is the code of the language of the speech: the one given
+	// with --language, else the one whisper.cpp found. Empty when neither
+	// is known, as in a transcript made before Trady kept it.
+	Language  string    `json:"language,omitempty"`
 	Segments  []Segment `json:"segments"`
 	CreatedAt time.Time `json:"created_at"`
 }

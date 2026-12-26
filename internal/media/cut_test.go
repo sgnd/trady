@@ -408,7 +408,7 @@ func TestRecordingIsReadAsALocalFileOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TRADY_WHISPER_MODEL", model)
-	if _, _, err := Transcribe(context.Background(), media); err != nil {
+	if _, err := Transcribe(context.Background(), media, ""); err != nil {
 		t.Fatal(err)
 	}
 	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)

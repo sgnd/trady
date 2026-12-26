@@ -30,7 +30,7 @@ func TestTeaserPicksTheStrongestWindow(t *testing.T) {
 		wordsSeg(w("so", 4.0, 4.4), w("we", 4.4, 4.8), w("went", 4.8, 5.2), w("home", 5.2, 5.6), w("today.", 5.6, 6.0)),
 		wordsSeg(w("never", 10.0, 10.5), w("trust", 10.5, 11.0), w("the", 11.0, 11.2), w("plan?", 11.2, 12.0)),
 	}
-	got, ok := Teaser(segs, 0, 30)
+	got, ok := Teaser(segs, "", 0, 30)
 	if want := (Span{9.8, 12.0}); !ok || !sameSpan(got, want) {
 		t.Errorf("Teaser = %v, %v; want %v", got, ok, want)
 	}
@@ -41,10 +41,10 @@ func TestTeaserPicksTheStrongestWindow(t *testing.T) {
 func TestTeaserSkipsTheMomentsFirstSeconds(t *testing.T) {
 	strong := wordsSeg(w("never", 0.5, 0.9), w("trust", 0.9, 1.5), w("the", 1.5, 1.8), w("plan?", 1.8, 2.8))
 	plain := wordsSeg(w("we", 20.0, 20.5), w("went", 20.5, 21.0), w("home", 21.0, 21.6), w("today.", 21.6, 22.4))
-	if got, ok := Teaser([]inventory.Segment{strong, plain}, 0, 30); !ok || !sameSpan(got, Span{19.8, 22.4}) {
+	if got, ok := Teaser([]inventory.Segment{strong, plain}, "", 0, 30); !ok || !sameSpan(got, Span{19.8, 22.4}) {
 		t.Errorf("with a later window: %v, %v; want 19.8 to 22.4", got, ok)
 	}
-	if got, ok := Teaser([]inventory.Segment{strong}, 0, 10); !ok || !sameSpan(got, Span{0.3, 2.8}) {
+	if got, ok := Teaser([]inventory.Segment{strong}, "", 0, 10); !ok || !sameSpan(got, Span{0.3, 2.8}) {
 		t.Errorf("only early words: %v, %v; want 0.3 to 2.8", got, ok)
 	}
 }
@@ -53,7 +53,7 @@ func TestTeaserSkipsTheMomentsFirstSeconds(t *testing.T) {
 // used, and the lead-in stops at the moment's start.
 func TestTeaserStaysInTheMoment(t *testing.T) {
 	segs := []inventory.Segment{wordsSeg(w("and", 9.5, 10.05), w("never", 10.1, 10.6), w("trust", 10.6, 11.0), w("it?", 11.0, 12.3))}
-	if got, ok := Teaser(segs, 10, 30); !ok || !sameSpan(got, Span{10.0, 12.3}) {
+	if got, ok := Teaser(segs, "", 10, 30); !ok || !sameSpan(got, Span{10.0, 12.3}) {
 		t.Errorf("Teaser = %v, %v; want 10 to 12.3", got, ok)
 	}
 }
@@ -71,7 +71,7 @@ func TestTeaserNone(t *testing.T) {
 		"words before start": {wordsSeg(w("never", 1, 2), w("trust", 2, 3.5))},
 	}
 	for name, segs := range cases {
-		if got, ok := Teaser(segs, 4, 30); ok {
+		if got, ok := Teaser(segs, "", 4, 30); ok {
 			t.Errorf("%s: Teaser = %v, want none", name, got)
 		}
 	}
@@ -93,7 +93,7 @@ func TestTeaserWindowProperty(t *testing.T) {
 			at += d + r.Float64()*r.Float64()*2
 		}
 		segs := []inventory.Segment{wordsSeg(ws...)}
-		got, ok := Teaser(segs, start, end)
+		got, ok := Teaser(segs, "", start, end)
 		if !ok {
 			continue
 		}
@@ -118,7 +118,7 @@ func TestTeaserTieGoesToTheEarlier(t *testing.T) {
 		wordsSeg(w("never", 10.0, 11.0), w("again?", 11.0, 12.2)),
 		wordsSeg(w("never", 20.0, 21.0), w("again?", 21.0, 22.2)),
 	}
-	if got, ok := Teaser(segs, 0, 30); !ok || !sameSpan(got, Span{9.8, 12.2}) {
+	if got, ok := Teaser(segs, "", 0, 30); !ok || !sameSpan(got, Span{9.8, 12.2}) {
 		t.Errorf("Teaser = %v, %v; want 9.8 to 12.2", got, ok)
 	}
 }

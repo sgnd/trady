@@ -40,6 +40,7 @@ var (
 	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; 3 when not given; turns --heading on"}
+	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
 )
 
@@ -167,10 +168,10 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},
 
-		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--wait DURATION] [--dry-run]"),
+		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--language CODE] [--wait DURATION] [--dry-run]"),
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
-			Flags: runFlags, Engines: []string{"ffmpeg", "whisper-cli"},
-			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
+			Flags: append([]flag{flagLanguage}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
+			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},

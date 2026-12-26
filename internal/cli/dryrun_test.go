@@ -40,7 +40,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
 	fakeWhisper(t)
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Why is this the biggest mistake?"}}); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Why is this the biggest mistake?"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, at := range []float64{10, 100, 200, 300} {

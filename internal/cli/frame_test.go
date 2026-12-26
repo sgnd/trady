@@ -107,7 +107,7 @@ func TestClipCreateFrameRun(t *testing.T) {
 	fakeFFmpegWithLibass(t)
 	segs := []inventory.Segment{{StartSec: 12, EndSec: 14, Text: "Hello there", Words: []inventory.Word{
 		{Text: "Hello", StartSec: 12, EndSec: 13}, {Text: "there.", StartSec: 13, EndSec: 14}}}}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
 		t.Fatal(err)
 	}
 	to := filepath.Join(t.TempDir(), "out")

@@ -156,12 +156,17 @@ func TestTranscribeReal(t *testing.T) {
 		}
 		t.Skip("whisper-cli, a model or TRADY_TEST_SPEECH missing")
 	}
-	segs, model, err := Transcribe(context.Background(), speech)
+	tr, err := Transcribe(context.Background(), speech, "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// whisper.cpp says in its JSON which language it found
+	if !ValidLanguage(tr.Language) {
+		t.Errorf("language %q: want the code whisper.cpp found", tr.Language)
+	}
+	model := tr.Model
 	var text strings.Builder
-	for _, s := range segs {
+	for _, s := range tr.Segments {
 		text.WriteString(strings.ToLower(s.Text) + " ")
 	}
 	if model == "" || !strings.Contains(text.String(), "clip") {

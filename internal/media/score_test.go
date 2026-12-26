@@ -31,7 +31,7 @@ func TestScoreMomentsPicksTheLivelyPart(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		lines = append(lines, "And then we had some lunch.")
 	}
-	ms := ScoreMoments("p", talk(lines...), 1, nil)
+	ms := ScoreMoments("p", talk(lines...), "", 1, nil)
 	if len(ms) != 1 {
 		t.Fatalf("got %d moments", len(ms))
 	}
@@ -53,7 +53,7 @@ func TestScoreMomentsNoOverlap(t *testing.T) {
 	for i := 0; i < 60; i++ {
 		lines = append(lines, "Why is this the secret rule everyone gets wrong?")
 	}
-	ms := ScoreMoments("p", talk(lines...), 5, nil)
+	ms := ScoreMoments("p", talk(lines...), "", 5, nil)
 	if len(ms) != 5 {
 		t.Fatalf("got %d moments", len(ms))
 	}
@@ -65,11 +65,11 @@ func TestScoreMomentsNoOverlap(t *testing.T) {
 }
 
 func TestScoreMomentsEmpty(t *testing.T) {
-	if ms := ScoreMoments("p", nil, 3, nil); len(ms) != 0 {
+	if ms := ScoreMoments("p", nil, "", 3, nil); len(ms) != 0 {
 		t.Fatalf("no transcript: got %d", len(ms))
 	}
 	// too short for a clip
-	if ms := ScoreMoments("p", talk("Hello.", "Bye."), 3, nil); len(ms) != 0 {
+	if ms := ScoreMoments("p", talk("Hello.", "Bye."), "", 3, nil); len(ms) != 0 {
 		t.Fatalf("10s transcript: got %d", len(ms))
 	}
 }
@@ -120,7 +120,7 @@ func TestScoreMomentsStartsWithALeadIn(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			ms := ScoreMoments("p", c.segs, 3, nil)
+			ms := ScoreMoments("p", c.segs, "", 3, nil)
 			if len(ms) != 1 {
 				t.Fatalf("got %d moments, want 1: %+v", len(ms), ms)
 			}
@@ -184,7 +184,7 @@ func TestScoreMomentsEdgesOnTouchingSegments(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			ms := ScoreMoments("p", touching(c.lastWord), 3, c.quiet)
+			ms := ScoreMoments("p", touching(c.lastWord), "", 3, c.quiet)
 			if len(ms) != 1 {
 				t.Fatalf("got %d moments, want 1: %+v", len(ms), ms)
 			}
@@ -207,7 +207,7 @@ func TestScoreMomentsSharedPauseNoOverlap(t *testing.T) {
 	for i := 1; i < 60; i++ {
 		spans = append(spans, Span{float64(i*5) - 0.2, float64(i*5) + 0.1})
 	}
-	ms := ScoreMoments("p", talk(lines...), 5, quietAt(spans...))
+	ms := ScoreMoments("p", talk(lines...), "", 5, quietAt(spans...))
 	if len(ms) != 5 {
 		t.Fatalf("got %d moments", len(ms))
 	}
