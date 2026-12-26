@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.4.0 - 2026-12-27
+
 ### Added
 
 - `trady moment create --signals LIST` scores moments with optional local signals besides the words, joined by commas: `words` (the transcript, the default), `loudness` (loud peaks such as laughter, shouting and applause, from one ffmpeg run with `ebur128`), `chat` (spikes in a chat file) and `scene` (changes of the picture, from one ffmpeg run with `scdet`). Each signal is read per second, turned into a part from 0 to 1 against the recording's own usual level, and adds up to 15 (loudness), 20 (chat) or 10 (scene) points to a window's word score. No model and no network.
