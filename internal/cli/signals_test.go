@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,7 +19,8 @@ import (
 // fakeFFmpegSignals puts an ffmpeg on PATH that writes each run's
 // arguments as one line to the file it returns, and prints what ebur128
 // and scdet would: a 300-second recording at -30 LUFS, 20 LU louder in
-// second 201, and one change of the picture at 250.2 s.
+// second 201, and one change of the picture at 250.2 s. With FAKE_QUIET
+// set, scdet prints nothing.
 func fakeFFmpegSignals(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -30,7 +32,7 @@ func fakeFFmpegSignals(t *testing.T) string {
 		"printf '%s\\n' \"$*\" >> \"$FAKE_LOG\"\n" +
 		"case \"$*\" in\n" +
 		"*ebur128*) i=0; while [ $i -lt 300 ]; do m=-30; [ $i -eq 201 ] && m=-10; echo \"[Parsed_ebur128_0 @ 0x1] t: $i.5  TARGET:-23 LUFS    M: $m S:-120.7\"; i=$((i+1)); done >&2 ;;\n" +
-		"*scdet*) echo '[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 50, lavfi.scd.time: 250.2' >&2 ;;\n" +
+		"*scdet*) [ -n \"$FAKE_QUIET\" ] || echo '[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 50, lavfi.scd.time: 250.2' >&2 ;;\n" +
 		"esac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "ffmpeg"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -299,5 +301,43 @@ func TestWordsNoteNamesTheSignals(t *testing.T) {
 		if got := wordsNote(c.lang, c.sig); got != c.want {
 			t.Errorf("%q %+v: got %q\nwant %q", c.lang, c.sig, got, c.want)
 		}
+	}
+}
+
+// A scene run that prints no score is a note, never a scene signal of
+// zeros.
+func TestMomentCreateNotesASceneRunThatGaveNothing(t *testing.T) {
+	_, _ = withFlatTranscript(t)
+	fakeFFmpegSignals(t)
+	t.Setenv("FAKE_QUIET", "1")
+	code, env := trady(t, "moment", "create", "ep1", "--signals", "words,scene")
+	d := dataOf(env)
+	if code != 0 || !slices.Equal(strs(d["signal_notes"]), []string{"scene not used: ffmpeg gave no scene score for the recording"}) {
+		t.Fatalf("exit %d, notes %q", code, strs(d["signal_notes"]))
+	}
+	if got := strs(d["signals"]); !slices.Equal(got, []string{"words"}) {
+		t.Errorf("signals %v, want words", got)
+	}
+}
+
+// Messages after the recording ends do not count, and a recording that
+// claims to be very long gives a chat signal of at most 48 hours.
+func TestChatSignalKeepsToTheRecording(t *testing.T) {
+	counts := make([]float64, 501)
+	counts[10], counts[500] = 3, 40
+	parts, err := chatSignal(media.ChatCounts{PerSecond: counts}, 300)
+	if err != nil || len(parts) != 300 || parts[10] == 0 {
+		t.Fatalf("got %d seconds, %v at 10, %v; want 300 and the message at 10", len(parts), parts[min(10, len(parts)-1)], err)
+	}
+	late := make([]float64, 501)
+	late[500] = 40
+	if _, err := chatSignal(media.ChatCounts{PerSecond: late}, 300); err != errNoChat {
+		t.Errorf("only a message after the end: %v, want errNoChat", err)
+	}
+	if parts, err := chatSignal(media.ChatCounts{PerSecond: counts}, 1e12); err != nil || len(parts) != 48*3600 {
+		t.Errorf("a 1e12 s recording: %d seconds, %v; want 48 hours", len(parts), err)
+	}
+	if parts, err := chatSignal(media.ChatCounts{PerSecond: counts}, math.NaN()); err != nil || len(parts) != 501 {
+		t.Errorf("a length that is not a number: %d seconds, %v; want the chat's own 501", len(parts), err)
 	}
 }

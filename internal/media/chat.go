@@ -64,7 +64,9 @@ func ReadChat(path string) (ChatCounts, error) {
 // { is yt-dlp's live_chat.json, else text.
 //
 // In live_chat.json each line is one replay action; each chat item it adds
-// (addChatItemAction) is one message, at videoOffsetTimeMsec.
+// (addChatItemAction) is one message, at videoOffsetTimeMsec: inside the
+// action in a chat replay, or beside it on the line when yt-dlp saved the
+// chat while the stream was live.
 //
 // In text, each line is one message: its time in seconds (12.5) or as
 // [H:]MM:SS (1:02:03), maybe in brackets ([0:01:23]), then a tab or a space
@@ -146,7 +148,8 @@ func parseChat(r io.Reader, limit int64) (ChatCounts, error) {
 
 // ytDlpLine is the part of a live_chat.json line Trady reads: the time and
 // how many chat items it adds. Every other field, the names and the text
-// among them, is skipped as it is decoded.
+// among them, is skipped as it is decoded. A chat replay has the time in
+// the action; a chat saved live has it on the line.
 type ytDlpLine struct {
 	Replay *struct {
 		Actions []struct {
@@ -154,6 +157,7 @@ type ytDlpLine struct {
 		} `json:"actions"`
 		Offset json.RawMessage `json:"videoOffsetTimeMsec"`
 	} `json:"replayChatItemAction"`
+	Offset json.RawMessage `json:"videoOffsetTimeMsec"`
 }
 
 // ytDlpChatLine gives the time, in seconds, of each message a line of
@@ -164,7 +168,11 @@ func ytDlpChatLine(line string) ([]float64, bool) {
 	if json.Unmarshal([]byte(line), &l) != nil || l.Replay == nil {
 		return nil, false
 	}
-	ms, err := strconv.ParseFloat(strings.Trim(string(l.Replay.Offset), `"`), 64)
+	offset := l.Replay.Offset
+	if len(offset) == 0 {
+		offset = l.Offset
+	}
+	ms, err := strconv.ParseFloat(strings.Trim(string(offset), `"`), 64)
 	if err != nil || math.IsNaN(ms) || math.IsInf(ms, 0) {
 		return nil, false
 	}

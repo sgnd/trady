@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -133,21 +134,22 @@ func TestFFmpegArgsOfSignals(t *testing.T) {
 	if got := loudnessArgs("/r/a b.mp4"); !slices.Equal(got, want) {
 		t.Errorf("loudness: got %q\nwant %q", got, want)
 	}
-	want = []string{"-hide_banner", "-nostats", "-protocol_whitelist", "file", "-i", "/r/a b.mp4", "-an", "-sn", "-dn", "-vf", "scdet=threshold=10", "-f", "null", "-"}
+	want = []string{"-hide_banner", "-nostats", "-protocol_whitelist", "file", "-i", "/r/a b.mp4", "-an", "-sn", "-dn", "-vf", "scdet=threshold=0", "-f", "null", "-"}
 	if got := sceneArgs("/r/a b.mp4"); !slices.Equal(got, want) {
 		t.Errorf("scene: got %q\nwant %q", got, want)
 	}
 }
 
-// Only ebur128's own lines count: a tag of the recording that ffmpeg
-// prints with the same words does not.
+// Only ebur128's own lines count, under either name ffmpeg logs a filter
+// by: a tag of the recording that ffmpeg prints with the same words does
+// not.
 func TestParseLoudness(t *testing.T) {
 	stderr := strings.Join([]string{
 		"    comment         : t: 1.5 M: 0.0",
 		"[Parsed_ebur128_0 @ 0x1] t: 0.0999773  TARGET:-23 LUFS    M:-120.7 S:-120.7     I: -70.0 LUFS       LRA:   0.0 LU",
 		"[Parsed_ebur128_0 @ 0x1] t: 0.499977   TARGET:-23 LUFS    M: -21.8 S:-120.7     I: -21.8 LUFS       LRA:   0.0 LU",
 		"[Parsed_ebur128_0 @ 0x1] t: 0.899977   TARGET:-23 LUFS    M: -25.0 S:-120.7     I: -21.8 LUFS       LRA:   0.0 LU",
-		"[Parsed_ebur128_0 @ 0x1] t: 2.1        TARGET:-23 LUFS    M: -30.5 S:-120.7     I: -21.8 LUFS       LRA:   0.0 LU",
+		"[ebur128 @ 0x2] t: 2.1        TARGET:-23 LUFS    M: -30.5 S:-120.7     I: -21.8 LUFS       LRA:   0.0 LU",
 		"[Parsed_ebur128_0 @ 0x1] t: 2.2        TARGET:-23 LUFS    M: nan S:-120.7",
 		"[Parsed_ebur128_0 @ 0x1] t: -4         TARGET:-23 LUFS    M: -10 S:-120.7",
 		"[Parsed_ebur128_0 @ 0x1] t: 900000     TARGET:-23 LUFS    M: -10 S:-120.7",
@@ -161,10 +163,14 @@ func TestParseLoudness(t *testing.T) {
 	}
 }
 
+// scdet's lines count as ffmpeg 9 names the filter ([Parsed_scdet_0 @])
+// and as ffmpeg 6.1 to 8 do ([scdet @], scdet logging with its own
+// context); a tag line does not.
 func TestParseScenes(t *testing.T) {
 	stderr := strings.Join([]string{
 		"    title           : lavfi.scd.score: 99, lavfi.scd.time: 1",
-		"[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 33.048, lavfi.scd.time: 3",
+		"[scdet @ 0x5633f965e100] lavfi.scd.score: 0.000, lavfi.scd.time: 0",
+		"[scdet @ 0x5633f965e100] lavfi.scd.score: 33.048, lavfi.scd.time: 3",
 		"[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 12.5, lavfi.scd.time: 3.52",
 		"[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 150, lavfi.scd.time: 4",
 		"[Parsed_scdet_0 @ 0x1] lavfi.scd.score: 20, lavfi.scd.time: -1",
@@ -327,6 +333,22 @@ func TestParseChatYtDlp(t *testing.T) {
 	}
 }
 
+// yt-dlp saves a chat it reads while the stream is live with the time on
+// the line, beside the action, and "None" before it knows the time.
+func TestParseChatYtDlpSavedLive(t *testing.T) {
+	line := func(offset string) string {
+		return `{"replayChatItemAction": {"actions": [{"addChatItemAction": {"item": {"liveChatTextMessageRenderer": {"authorName": {"simpleText": "Bob"}}}}}]}, "videoOffsetTimeMsec": ` + offset + `, "isLive": true}`
+	}
+	file := strings.Join([]string{line(`"None"`), line(`"2100"`), line(`"2900"`), line(`"65000"`)}, "\n")
+	got, err := parseChat(strings.NewReader(file), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Format != ChatYtDlp || got.Messages != 3 || got.Skipped != 1 || got.PerSecond[2] != 2 || got.PerSecond[65] != 1 {
+		t.Errorf("got format %q, %d messages, %d skipped, %v", got.Format, got.Messages, got.Skipped, got.PerSecond)
+	}
+}
+
 func TestParseChatText(t *testing.T) {
 	file := strings.Join([]string{
 		"# exported chat",
@@ -411,5 +433,42 @@ func TestPeakMomentsEndWithTheRecording(t *testing.T) {
 	ms := PeakMoments("p", Signals{Parts: map[Signal][]float64{SignalLoudness: spike(600, 595)}}, 599.5, 1)
 	if len(ms) != 1 || ms[0].StartSec != 569.5 || ms[0].EndSec != 599.5 {
 		t.Errorf("got %+v; want 569.5 to 599.5", ms)
+	}
+}
+
+func TestSignalSeconds(t *testing.T) {
+	for _, c := range []struct {
+		in   float64
+		want int
+	}{{0, 0}, {-5, 0}, {math.NaN(), 0}, {math.Inf(1), 0}, {14.2, 15}, {599.5, 600}, {600, 600}, {1e12, maxSignalSeconds}} {
+		if got := SignalSeconds(c.in); got != c.want {
+			t.Errorf("%v: got %d, want %d", c.in, got, c.want)
+		}
+	}
+}
+
+// allocated is how many bytes fn allocates.
+func allocated(fn func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	fn()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// A recording that claims to be very long costs no more than its signals:
+// without a signal nothing is allocated for its length, and with one the
+// seconds looked at are the signal's own.
+func TestPeakMomentsStaySmallForAHugeDuration(t *testing.T) {
+	var none, one []inventory.Moment
+	if n := allocated(func() { none = PeakMoments("p", Signals{}, 1e12, 5) }); none != nil || n > 1<<20 {
+		t.Errorf("no signal: %+v, %d bytes; want nil and almost nothing", none, n)
+	}
+	sig := Signals{Parts: map[Signal][]float64{SignalLoudness: spike(600, 200)}}
+	if n := allocated(func() { one = PeakMoments("p", sig, 1e8, 5) }); len(one) != 1 || one[0].StartSec != 180 || n > 1<<20 {
+		t.Errorf("1e8 s: %+v, %d bytes; want one moment at 180 and under 1 MiB", one, n)
+	}
+	if got := PeakMoments("p", sig, math.NaN(), 5); len(got) != 1 || got[0].EndSec != 210 {
+		t.Errorf("a length that is not a number: %+v; want the moment at 180 to 210", got)
 	}
 }

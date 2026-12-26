@@ -22,6 +22,9 @@ var (
 	ErrNoSound   = errors.New("ffmpeg could not read the sound of the recording")
 	ErrNoPicture = errors.New("ffmpeg could not read the picture of the recording")
 	ErrSilent    = errors.New("the recording has no sound above silence")
+	// ffmpeg ran but printed nothing Trady reads: never silent zeros
+	ErrNoLoudness = errors.New("ffmpeg gave no loudness reading for the recording")
+	ErrNoScenes   = errors.New("ffmpeg gave no scene score for the recording")
 )
 
 // Loudness reads the loudness signal of the recording src in one ffmpeg
@@ -33,6 +36,9 @@ func Loudness(ctx context.Context, src string) ([]float64, error) {
 	if err != nil {
 		return nil, signalErr(ErrNoSound, err)
 	}
+	if len(lufs) == 0 {
+		return nil, ErrNoLoudness
+	}
 	parts := loudnessParts(lufs)
 	if parts == nil {
 		return nil, ErrSilent
@@ -41,13 +47,16 @@ func Loudness(ctx context.Context, src string) ([]float64, error) {
 }
 
 // SceneChanges reads the scene signal of the recording src in one ffmpeg
-// run: scdet's score of each change of the picture over its threshold of
-// 10, the highest of each second, as parts (sceneParts).
+// run: scdet's scene score of every frame, the highest of each second, as
+// parts (sceneParts). A run that gives no score at all is ErrNoScenes.
 func SceneChanges(ctx context.Context, src string) ([]float64, error) {
 	var scores []float64
 	err := ffmpegLines(ctx, sceneArgs(src), func(r io.Reader) { scores = parseScenes(r) })
 	if err != nil {
 		return nil, signalErr(ErrNoPicture, err)
+	}
+	if len(scores) == 0 {
+		return nil, ErrNoScenes
 	}
 	return sceneParts(scores), nil
 }
@@ -68,11 +77,14 @@ func loudnessArgs(src string) []string {
 	return append(args, "-vn", "-sn", "-dn", "-af", "ebur128", "-f", "null", "-")
 }
 
-// sceneArgs are ffmpeg's arguments that print the scene score of each
-// change of src's picture over 10, and decode nothing else.
+// sceneArgs are ffmpeg's arguments that print the scene score of every
+// frame of src's picture, and decode nothing else. scdet prints a frame
+// whose score reaches its threshold; at 0 that is every frame (ffmpeg 6.1
+// on; before 6.1 a frame with a score of exactly 0 is left out), so a run
+// that read the picture always prints scores.
 func sceneArgs(src string) []string {
 	args := append([]string{"-hide_banner", "-nostats"}, input(src)...)
-	return append(args, "-an", "-sn", "-dn", "-vf", "scdet=threshold=10", "-f", "null", "-")
+	return append(args, "-an", "-sn", "-dn", "-vf", "scdet=threshold=0", "-f", "null", "-")
 }
 
 // ffmpegLines runs ffmpeg with args and hands its stderr to read as it
@@ -122,7 +134,7 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 func parseLoudness(r io.Reader) []float64 {
 	var lufs []float64
 	_ = eachLine(r, func(line []byte, err error) error {
-		if err != nil || !bytes.HasPrefix(line, []byte("[Parsed_ebur128_")) {
+		if err != nil || !filterLine(line, "ebur128") {
 			return nil
 		}
 		s := string(line)
@@ -147,7 +159,7 @@ func parseLoudness(r io.Reader) []float64 {
 func parseScenes(r io.Reader) []float64 {
 	var scores []float64
 	_ = eachLine(r, func(line []byte, err error) error {
-		if err != nil || !bytes.HasPrefix(line, []byte("[Parsed_scdet_")) {
+		if err != nil || !filterLine(line, "scdet") {
 			return nil
 		}
 		s := string(line)
@@ -164,6 +176,15 @@ func parseScenes(r io.Reader) []float64 {
 		return nil
 	})
 	return scores
+}
+
+// filterLine says whether line is one the filter printed itself. ffmpeg
+// names the filter in its log as [Parsed_scdet_0 @ 0x...] or, where the
+// filter logs with its own context (scdet up to ffmpeg 8), as
+// [scdet @ 0x...]. A tag of the recording is printed indented, so it
+// cannot start a line this way.
+func filterLine(line []byte, filter string) bool {
+	return bytes.HasPrefix(line, []byte("[Parsed_"+filter+"_")) || bytes.HasPrefix(line, []byte("["+filter+" @ "))
 }
 
 // numberAfter is the finite number after key in line, before the next

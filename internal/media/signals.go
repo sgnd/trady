@@ -167,7 +167,8 @@ func ChatParts(counts []float64) []float64 {
 }
 
 // sceneParts turns the highest scene score of each second (scdet's, 0 to
-// 100) into parts: 10 (scdet's threshold) or less is 0, 40 or more is 1.
+// 100) into parts: 10 or less (the small changes of a moving picture) is
+// 0, 40 or more (a cut, a new scene) is 1.
 func sceneParts(scores []float64) []float64 {
 	parts := make([]float64, len(scores))
 	for i, s := range scores {
@@ -191,15 +192,20 @@ const (
 // is the signal that adds the most points to it. A recording shorter than
 // a clip (minClip) has none.
 func PeakMoments(sourceID string, sig Signals, durationSec float64, most int) []inventory.Moment {
-	n := int(math.Ceil(durationSec))
-	if durationSec <= 0 {
-		for _, p := range sig.Parts {
-			n = max(n, len(p))
-		}
+	if len(sig.Local()) == 0 {
+		return nil
 	}
-	total := durationSec
-	if total <= 0 {
+	// the peaks are in the signals, so their seconds are all there is to
+	// look at, whatever length the recording claims
+	n := 0
+	for _, p := range sig.Parts {
+		n = max(n, min(len(p), maxSignalSeconds))
+	}
+	total := float64(SignalSeconds(durationSec))
+	if total == 0 {
 		total = float64(n)
+	} else {
+		total = min(durationSec, total) // the end of a recording that is not a whole number of seconds long
 	}
 	if total < minClip {
 		return nil
@@ -248,6 +254,16 @@ func PeakMoments(sourceID string, sig Signals, durationSec float64, most int) []
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].StartSec < out[b].StartSec })
 	return out
+}
+
+// SignalSeconds is how many seconds of a recording of durationSec a
+// signal covers: the seconds it starts, at most 48 hours, and 0 for a
+// length that is unknown, not a number or not finite.
+func SignalSeconds(durationSec float64) int {
+	if !(durationSec > 0) || math.IsInf(durationSec, 0) {
+		return 0
+	}
+	return int(min(math.Ceil(durationSec), maxSignalSeconds))
 }
 
 // clock writes a second of a recording as M:SS, or H:MM:SS from an hour.

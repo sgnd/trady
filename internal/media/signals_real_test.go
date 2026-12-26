@@ -72,9 +72,14 @@ func TestSignalsOnATenMinuteRecording(t *testing.T) {
 			t.Fatalf("loudness: %v at %d s, away from the burst", p, i)
 		}
 	}
+	// scdet scores every frame, so the scene signal covers the recording;
+	// a run that read nothing fails here, not with zeros
+	if len(scene) < 599 || len(scene) > 601 || scene[sampleCut] <= 0.5 {
+		t.Fatalf("scene: %d seconds, %v at the cut; want 600 and over 0.5", len(scene), scene[min(sampleCut, len(scene)-1)])
+	}
 	for i, p := range scene {
-		if (i == sampleCut) != (p > 0.5) {
-			t.Fatalf("scene: %v at %d s; want over 0.5 only at the cut", p, i)
+		if i != sampleCut && p > 0 {
+			t.Fatalf("scene: %v at %d s, away from the cut", p, i)
 		}
 	}
 

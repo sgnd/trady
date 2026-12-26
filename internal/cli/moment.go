@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -206,11 +205,12 @@ func scoredBy(moments []inventory.Moment) []media.Signal {
 var errNoChat = errors.New("the chat file holds no message within the recording")
 
 // chatSignal is the chat signal of a recording of durationSec seconds
-// (unknown when 0): the messages after its end do not count.
+// (unknown when 0): the messages after its end do not count, and it covers
+// at most 48 hours (media.SignalSeconds), whatever length the recording
+// claims.
 func chatSignal(chat media.ChatCounts, durationSec float64) ([]float64, error) {
 	counts := chat.PerSecond
-	if durationSec > 0 {
-		n := int(math.Ceil(durationSec))
+	if n := media.SignalSeconds(durationSec); n > 0 {
 		counts = append(make([]float64, 0, n), counts[:min(len(counts), n)]...)
 		for len(counts) < n {
 			counts = append(counts, 0)
@@ -226,7 +226,7 @@ func chatSignal(chat media.ChatCounts, durationSec float64) ([]float64, error) {
 // signalWhy is why a signal could not be read, in words for the note:
 // what ffmpeg said stays out.
 func signalWhy(err error) string {
-	for _, known := range []error{media.ErrNoFFmpeg, media.ErrNoSound, media.ErrNoPicture, media.ErrSilent, errNoChat} {
+	for _, known := range []error{media.ErrNoFFmpeg, media.ErrNoSound, media.ErrNoPicture, media.ErrSilent, media.ErrNoLoudness, media.ErrNoScenes, errNoChat} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
