@@ -31,7 +31,7 @@ var (
 	flagProject     = flag{"--project", "", "the project in the current folder instead of the home folder"}
 	flagDryRun      = flag{"--dry-run", "", "show what would change, and change nothing"}
 	flagYes         = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
-	flagStyle       = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
+	flagStyle       = flag{"--style", "STYLE", "the caption style: a name `trady style list` shows, or a style file (a path ending in .json, or with a / in it); highlight when not given"}
 	flagCaptions    = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
 	flagFrame       = flag{"--frame", "MODE", "original (the recording's own frame), crop (vertical 9:16, 1080x1920, the middle of the picture) or blur (vertical 9:16, the whole picture over a blurred copy of itself); original when not given"}
 	flagFrom        = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
@@ -39,7 +39,7 @@ var (
 	flagSidecar     = flag{"--sidecar", "MODE", "on (a .json beside each clip that says what it is: the recording, the times, the moment, the frame and the captions) or off; on when not given"}
 	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
-	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; 3 when not given; turns --heading on"}
+	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
 	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
@@ -127,7 +127,7 @@ var groups = map[string]string{
 	"transcript":  "The timed text of a recording: create, read, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
-	"style":       "Caption styles: list, show",
+	"style":       "Caption styles, built in or in a file you change: list, show, export",
 	"engine":      "Programs Trady runs and never ships: ffmpeg and whisper-cli",
 	"model":       "Whisper models for transcripts: list, test, install",
 	"agent":       "AI agents that use Trady: install the skill, start the MCP server",
@@ -197,10 +197,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style STYLE] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
 			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --style karaoke", "trady clip create ep1 --style ./brand.json", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},
@@ -208,9 +208,12 @@ func init() {
 		{Path: "style list", Usage: []string{"trady style list"}, Short: "List the caption styles",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady style list"}, run: styleList},
-		{Path: "style show", Usage: []string{"trady style show NAME"}, Short: "Show how a caption style looks: font, size, colours, place",
+		{Path: "style show", Usage: []string{"trady style show STYLE"}, Short: "Show how a caption style looks: font, size, colours, place, heading",
 			Tier: tierRead, Agent: agentMayRun,
-			Examples: []string{"trady style show highlight"}, run: styleShow},
+			Examples: []string{"trady style show highlight", "trady style show ./brand.json"}, run: styleShow},
+		{Path: "style export", Usage: []string{"trady style export STYLE --to FILE [--dry-run]"}, Short: "Write a caption style to a new file that you can change",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagTo, flagDryRun},
+			Examples: []string{"trady style export highlight --to ./brand.json", "trady style export karaoke --to ./big.json --dry-run"}, run: styleExport},
 
 		{Path: "engine list", Usage: []string{"trady engine list"}, Short: "List the programs Trady needs, found or missing",
 			Tier: tierRead, Agent: agentMayRun,

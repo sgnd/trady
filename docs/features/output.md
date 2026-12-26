@@ -26,7 +26,9 @@ A command that starts or follows a long run prints the run in `data`:
 `next_from` while it may still write, and `result`, the command's own
 result. In text, the log shows as it comes.
 
-`clip create` gives in its result, and in its `--dry-run` data, `frame`
+`clip create` gives in its result, and in its `--dry-run` data, `style`
+(the caption style's name) with `style_file` (the absolute path of the
+style file of `--style`; none for a built-in style), `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
 clip when it is known, `heading` and `teaser` (`on` or `off`), with
 `heading_note` when some clips got no heading because their moment has
@@ -85,7 +87,7 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `moment`, `title`, `category`, `score`, `picked` | The moment the clip was cut from, as `moment list` shows it; `picked` is true for a moment picked with `moment add` |
 | `start_sec`, `end_sec` | Where the clip starts and ends in the recording, in seconds |
 | `frame`, `width`, `height` | The clip's frame and size; no size when the recording's size is not known |
-| `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), and `srt`, the file name of the `.srt` beside the clip when Trady wrote one |
+| `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), `srt`, the file name of the `.srt` beside the clip when Trady wrote one, and `style_file`, the file name of the style file without its folder when the style came from one |
 | `heading` | Only when the clip was cut with a heading: `text` as given, `start_sec` and `end_sec` (when it comes and goes, in seconds from the clip's start; it comes where the moment starts, after a teaser) and `burned` (it is in the picture) |
 | `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
 | `text` | The words spoken in the moment, from the transcript; empty without a transcript |
@@ -114,7 +116,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STYLE_INVALID`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |

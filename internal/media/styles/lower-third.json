@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "lower-third",
+  "about": "plain white words, up to five a line, no colour change, at the bottom left; the heading on a blue bar",
+  "font": "Arial",
+  "size_percent": 5,
+  "bold": false,
+  "capitals": false,
+  "text": "#FFFFFF",
+  "spoken": "#FFFFFF",
+  "highlight": "none",
+  "outline": "#000000",
+  "outline_width": "normal",
+  "box": "",
+  "position": "bottom-left",
+  "margin_percent": 10,
+  "words_per_line": 5,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 4.5,
+    "bold": true,
+    "text": "#FFFFFF",
+    "box": "#1F4E8C",
+    "for_sec": 4,
+    "fade_ms": 300
+  }
+}

@@ -434,6 +434,9 @@ func TestMCPArgumentErrors(t *testing.T) {
 		{"engine_test", `{"names": "ffmpeg"}`, "list of strings"},
 		{"source_add", `{"name": "ep2", "path": "ep2.mp4"}`, "absolute path"},
 		{"clip_create", `{"name": "ep1", "to": "clips"}`, "absolute path"},
+		{"clip_create", `{"name": "ep1", "style": "brand.json"}`, "absolute path"},
+		{"style_show", `{"name": "./brand.json"}`, "absolute path"},
+		{"style_export", `{"name": "highlight", "to": "brand.json"}`, "absolute path"},
 	} {
 		var args map[string]any
 		_ = json.Unmarshal([]byte(tc.args), &args)
@@ -539,6 +542,9 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"style_list", nil, []string{"style", "list"}},
 		{"style_show", map[string]any{"name": "highlight"}, []string{"style", "show", "highlight"}},
 		{"style_show", map[string]any{"name": "nosuch"}, []string{"style", "show", "nosuch"}},
+		{"style_export", map[string]any{"name": "karaoke", "to": filepath.Join(to, "big.json"), "dry_run": true},
+			[]string{"style", "export", "karaoke", "--to", filepath.Join(to, "big.json"), "--dry-run"}},
+		{"clip_create", map[string]any{"name": "ep1", "style": "boxed", "dry_run": true}, []string{"clip", "create", "ep1", "--style", "boxed", "--dry-run"}},
 		{"engine_list", nil, []string{"engine", "list"}},
 		{"engine_test", map[string]any{"names": []string{"ffmpeg"}}, []string{"engine", "test", "ffmpeg"}},
 		{"model_list", nil, []string{"model", "list"}},

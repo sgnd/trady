@@ -10,6 +10,18 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Added
+
+- Four more built-in caption styles: `karaoke` (big white capitals, two a line, each word turns green the moment it is spoken, in the middle), `boxed` (dark words on a white box that fill with red), `lower-third` (plain white words at the bottom left, the heading on a blue bar) and `minimal` (small plain words with a thin outline). `trady clip create NAME --style karaoke` picks one; `highlight` stays the default.
+- Style files: a caption style is a small JSON file that sets the look of the captions and of the heading, and how long the heading stands (`heading.for_sec`) and fades (`heading.fade_ms`). The built-in styles are such files inside Trady. `trady style export NAME --to FILE` writes one to a new file (never over a file); `trady style show FILE` checks a file; `trady clip create NAME --style FILE` cuts with it. A value of `--style` that ends in `.json`, or holds a `/` or `\`, is a file. A file is read strictly: one regular file of at most 64 KiB holding one JSON object, every key there once and spelt as shown, no other key, each value in its range, and a font is a font name, never a path. A broken file stops with the new error code `STYLE_INVALID` (exit 2) before a run starts; a missing one with `FILE_NOT_FOUND` (exit 3). The example and every key are in `docs/features/captions.md`.
+- The result and `--dry-run` of `clip create` name the style file in `style_file`, and the clip's sidecar `.json` names it, without its folder, in `captions.style_file` (its contract stays 1).
+- The MCP server serves `style_export`; a style file given to a tool is an absolute path.
+
+### Changed
+
+- `trady style list` and `trady style show` give every key of a style file: besides the keys they gave, `format`, `bold`, `capitals`, `highlight`, `outline_width`, `box` and `heading`. `style show` takes a style file as well as a name, and gives `file` for one. The value word of `--style` is `STYLE` in the help and `trady schema` (it was `NAME`).
+- Without `--style` your clips are cut as before: `highlight` draws the same captions and the same heading, byte for byte. Without `--heading-for`, the heading stands for the style's `heading.for_sec`, which is 3 seconds in `highlight`, as before.
+
 ## v1.4.0 - 2026-12-27
 
 ### Added

@@ -62,10 +62,13 @@ type sidecarTeaser struct {
 }
 
 type sidecarCaptions struct {
-	Mode   string `json:"mode"`          // burn, file or off, as asked
-	Style  string `json:"style"`         // the caption style
-	Burned bool   `json:"burned"`        // the captions are in the picture
-	SRT    string `json:"srt,omitempty"` // the .srt's file name, in this folder
+	Mode  string `json:"mode"`  // burn, file or off, as asked
+	Style string `json:"style"` // the caption style
+	// StyleFile is the file name of the style file it came from, without
+	// its folder; none for a built-in style
+	StyleFile string `json:"style_file,omitempty"`
+	Burned    bool   `json:"burned"`        // the captions are in the picture
+	SRT       string `json:"srt,omitempty"` // the .srt's file name, in this folder
 }
 
 // sidecarPath is the path of the .json beside the clip at clipPath.
@@ -76,7 +79,7 @@ func sidecarPath(clipPath string) string {
 // sidecarJSON is the sidecar of the clip at path, cut from moment m of src,
 // with its heading and its teaser when it has them.
 func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame media.Frame, width, height int,
-	mode string, style media.Style, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span) ([]byte, error) {
+	mode string, style media.Style, styleFile string, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span) ([]byte, error) {
 	sc := clipSidecar{
 		Contract: sidecarContract, Version: Version, Clip: filepath.Base(path), Source: src.Name,
 		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked, Signals: m.Signals,
@@ -90,6 +93,9 @@ func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame me
 	}
 	if srt != "" {
 		sc.Captions.SRT = filepath.Base(srt)
+	}
+	if styleFile != "" {
+		sc.Captions.StyleFile = filepath.Base(styleFile)
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

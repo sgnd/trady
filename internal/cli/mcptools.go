@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
 )
 
@@ -40,13 +41,15 @@ type toolArg struct {
 	list     bool // more than one word: an array of strings
 	required bool
 	path     bool // a path on this computer, which must be absolute
+	// styleFile: a style name, or a style file whose path must be absolute
+	styleFile bool
 }
 
 var (
 	argName    = toolArg{name: "name", word: "NAME", meaning: "the recording's name in Trady's list", required: true}
 	argItem    = toolArg{name: "item", word: "ITEM", meaning: "the ID of one moment, as moment_list shows it; or give picked or all"}
 	argPath    = toolArg{name: "path", word: "PATH", meaning: "the absolute path of the video or audio file", required: true, path: true}
-	argStyle   = toolArg{name: "name", word: "NAME", meaning: "the caption style's name, as style_list shows them", required: true}
+	argStyle   = toolArg{name: "name", word: "STYLE", meaning: "the caption style: a name style_list shows, or the absolute path of a style file (ending in .json)", required: true, styleFile: true}
 	argEngines = toolArg{name: "names", word: "NAME...", meaning: "the programs to test (ffmpeg, whisper-cli); every one when not given", list: true}
 	argModels  = toolArg{name: "names", word: "NAME...", meaning: "the models to test; every one when not given", list: true}
 	argCommand = toolArg{name: "command", word: "COMMAND...", meaning: "the words of commands, such as [\"moment\", \"add\"]; every command when not given", list: true}
@@ -70,6 +73,7 @@ var toolArgs = map[string][]toolArg{
 	"clip create":       {argName},
 	"clip list":         {argName},
 	"style show":        {argStyle},
+	"style export":      {argStyle},
 	"engine test":       {argEngines},
 	"model test":        {argModels},
 }
@@ -254,9 +258,9 @@ func (t mcpTool) argv(in map[string]json.RawMessage) ([]string, *out.Error) {
 			}
 			vals = []string{v}
 		}
-		if a.path {
+		if a.path || a.styleFile {
 			for _, v := range vals {
-				if !filepath.IsAbs(v) {
+				if !filepath.IsAbs(v) && (a.path || media.IsStyleFile(v)) {
 					return nil, out.Usage("%s: %s %q is not an absolute path; the server's working folder is not yours", t.name(), a.name, v).WithHint(toolHint)
 				}
 			}
@@ -302,7 +306,7 @@ func flagWords(f flag, raw json.RawMessage) ([]string, error) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return nil, fmt.Errorf("%s is a string", name)
 	}
-	if isPathFlag(f) && !filepath.IsAbs(v) {
+	if (isPathFlag(f) || f.Name == flagStyle.Name && media.IsStyleFile(v)) && !filepath.IsAbs(v) {
 		return nil, fmt.Errorf("%s %q is not an absolute path; the server's working folder is not yours", name, v)
 	}
 	return []string{f.Name + "=" + v}, nil
