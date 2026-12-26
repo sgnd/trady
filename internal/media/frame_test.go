@@ -198,8 +198,9 @@ func TestCutVerticalReal(t *testing.T) {
 // (sample aspect 4:3, shown as 16:9) into both vertical frames. Its picture
 // is a white disc, round when its pixels are shown 4:3 wide, in the middle.
 // In the clip the disc must be as wide as it is high: a picture whose pixels
-// were taken as square comes out squeezed, 3/4 as wide as high. Same skip
-// rule as TestCutVerticalReal.
+// were taken as square comes out squeezed, 3/4 as wide as high. It is cut
+// without captions, so nothing is drawn over the disc. Same skip rule as
+// TestCutVerticalReal.
 func TestCutVerticalRealWidePixels(t *testing.T) {
 	cutVerticalReal(t, []string{"1440x1080"}, "setsar=4/3")
 }
@@ -235,11 +236,17 @@ func cutVerticalReal(t *testing.T, sizes []string, sar string) {
 			clip := filepath.Join(dir, "out", size+"-"+string(f)+".mp4")
 			w, h := f.Size(0, 0)
 			caps := Captions{ASS: ASS(segs, 0.5, 2, w, h, DefaultStyle.ForFrame(f)), Burn: true}
+			if sar != "" {
+				// burned captions would cover the disc where it crosses
+				// the caption band (in crop it reaches y 1440), and cut
+				// the white run the disc is measured by
+				caps = Captions{}
+			}
 			res, err := Cut(context.Background(), src, 0.5, 2, clip, f, caps, false)
 			if err != nil {
 				t.Fatalf("%s %s: %v", size, f, err)
 			}
-			if !res.Burned && os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
+			if caps.Burn && !res.Burned && os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
 				t.Fatalf("%s %s: CI's ffmpeg has libass: captions must be burned in", size, f)
 			}
 			got, err := Probe(context.Background(), clip)
