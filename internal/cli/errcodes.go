@@ -60,12 +60,14 @@ const (
 	codeHeadingUnsupported     = "HEADING_UNSUPPORTED"
 	codeNoFolder               = "NO_FOLDER"
 	codeWriteFailed            = "WRITE_FAILED"
+	codeChatInvalid            = "CHAT_INVALID"
 )
 
 var errorCodes = []errorCode{
 	{codeUsage, out.ExitUsage, "a command, flag or argument is wrong", out.UsageHint},
 	{codeFrameUnsupported, out.ExitUsage, "the recording has no picture, so it cannot be cut in a vertical frame", "cut it in its own frame with `--frame original`"},
 	{codeHeadingUnsupported, out.ExitUsage, "the recording has no picture, so its clips cannot get a heading", "cut it without --heading, --heading-text and --heading-for"},
+	{codeChatInvalid, out.ExitUsage, "the chat file of --chat is larger than 1 GiB, or none of its lines is a chat message in a form Trady reads", "give yt-dlp's live_chat.json, or a text file with one message a line that starts with its time (12.5 or 0:01:23); see docs/features/clips.md#signals"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file Trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},

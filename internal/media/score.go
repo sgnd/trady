@@ -33,8 +33,12 @@ const search = 1.5
 // first word and ends leadIn before the next segment's first word (see
 // windowStart and windowEnd). With quiet, each kept window then moves its
 // edges into the silence of the audio around them (quietStart, quietEnd).
+// With local signals (sig), each window also gets the points of their
+// parts in it (Signals.windowParts), and without the words (sig.NoWords)
+// it starts from baseScore; the moments then name what each signal added.
+// The zero Signals scores by the words alone, as before signals came.
 // Without segments it returns nil.
-func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most int, quiet Quiet) []inventory.Moment {
+func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most int, quiet Quiet, sig Signals) []inventory.Moment {
 	cues := cuesFor(lang)
 	type cand struct {
 		start, end float64
@@ -42,6 +46,7 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 		score      float64
 		cat        string
 		i, j       int
+		signals    []inventory.MomentSignal
 	}
 	var cands []cand
 	for i := range segs {
@@ -60,7 +65,18 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 			}
 			t := strings.TrimSpace(text.String())
 			score, cat := scoreText(t, dur, cues)
-			cands = append(cands, cand{start, end, t, score, cat, i, j})
+			var signals []inventory.MomentSignal
+			if sig.extra() {
+				if sig.NoWords {
+					score = baseScore
+				} else {
+					signals = append(signals, inventory.MomentSignal{Signal: string(SignalWords), Points: round(score-baseScore, 10)})
+				}
+				parts, points := sig.windowParts(start, end)
+				signals = append(signals, parts...)
+				score += points
+			}
+			cands = append(cands, cand{start, end, t, score, cat, i, j, signals})
 		}
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score > cands[b].score })
@@ -100,6 +116,7 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 			Score:    clamp(int(c.score), 1, 99),
 			StartSec: c.start,
 			EndSec:   c.end,
+			Signals:  c.signals,
 		})
 	}
 	return out
@@ -177,7 +194,7 @@ func lastWordStart(seg inventory.Segment) float64 {
 func scoreText(text string, dur float64, cues cueList) (float64, string) {
 	lower := strings.ToLower(text)
 	words := strings.Fields(lower)
-	score := 40.0
+	score := baseScore
 	best, bestHits := "story", 0
 	for _, cat := range categories {
 		hits := 0

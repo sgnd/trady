@@ -1,6 +1,7 @@
 package media
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -106,7 +107,7 @@ func TestScoreMomentsEnglishUnchanged(t *testing.T) {
 		{SourceID: "p", Title: "And then we had some lunch.", Category: "story", Score: 69, StartSec: 119.75, EndSec: 140},
 	}
 	for _, lang := range []string{"", "auto", "en"} {
-		if got := ScoreMoments("p", talk(lines...), lang, 3, nil); !slices.Equal(got, want) {
+		if got := ScoreMoments("p", talk(lines...), lang, 3, nil, Signals{}); !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: moments\n%+v\nwant\n%+v", lang, got, want)
 		}
 	}
@@ -160,14 +161,14 @@ func TestScoreMomentsIndonesian(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		lines = append(lines, "Kami minum teh di teras rumah nenek.")
 	}
-	ms := ScoreMoments("p", talk(lines...), "id", 1, nil)
+	ms := ScoreMoments("p", talk(lines...), "id", 1, nil, Signals{})
 	if len(ms) != 1 || ms[0].StartSec > 60 || ms[0].EndSec < 79.75 {
 		t.Fatalf("id: moments %+v; want one over the cue words, 60 to 79.75 s", ms)
 	}
 	if ms[0].Category == "story" {
 		t.Errorf("id: moment %+v has no category from its cue words", ms[0])
 	}
-	neutral := ScoreMoments("p", talk(lines...), "de", 1, nil)
+	neutral := ScoreMoments("p", talk(lines...), "de", 1, nil, Signals{})
 	if len(neutral) != 1 || neutral[0].Score >= ms[0].Score {
 		t.Errorf("no list: moments %+v; want one that scores below %d", neutral, ms[0].Score)
 	}

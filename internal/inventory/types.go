@@ -44,6 +44,16 @@ type Moment struct {
 	StartSec float64 `json:"start_sec"`
 	EndSec   float64 `json:"end_sec"`
 	Picked   bool    `json:"picked,omitempty"` // set by a person or an agent with `moment add`, not scored
+	// Signals say what each signal added to the score, when `moment create
+	// --signals` named more than the words; none for the words alone.
+	Signals []MomentSignal `json:"signals,omitempty"`
+}
+
+// MomentSignal is what one signal added to the score of a scored moment.
+type MomentSignal struct {
+	Signal string   `json:"signal"`         // words, loudness, chat or scene
+	Part   *float64 `json:"part,omitempty"` // how strong it is in the moment, 0 to 1; none for the words
+	Points float64  `json:"points"`         // what it added to the score
 }
 
 type Clip struct {
