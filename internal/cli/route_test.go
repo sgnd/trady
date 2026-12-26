@@ -287,6 +287,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"model", "test"}, "checksum matches"},
 		{[]string{"model", "install", "base"}, "trady model install base --from ggml-base.bin"},
 		{[]string{"agent", "skill", "install", "--dry-run"}, "would create"},
+		{[]string{"agent", "mcp", "start", "--dry-run"}, "source_add         trady source add"},
 	}
 	covered := map[string]bool{}
 	for _, r := range rows {

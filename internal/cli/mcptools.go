@@ -1,0 +1,319 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sgnd/trady/internal/out"
+)
+
+// The tools of the MCP server are the commands of the table. A tool's
+// input schema comes from its command's flags and words, and a call runs
+// the command through runCommand, the way the command line does, so its
+// result is the command's own JSON envelope.
+
+// mcpHidden are the commands an agent may run that the server does not
+// serve: the server itself, and the skill install, which writes into a
+// folder for an agent that is not connected over MCP.
+var mcpHidden = map[string]bool{"agent mcp start": true, "agent skill install": true}
+
+// mcpWait is how long a tool that starts or follows a long run waits when
+// the call gives no wait: less than the minute of the command line, so the
+// answer comes before an MCP client gives up on the call.
+const mcpWait = 30 * time.Second
+
+// toolArg is one word a command takes after its path, as a property of
+// its tool.
+type toolArg struct {
+	name     string // the property
+	word     string // the word in the command's usage
+	meaning  string
+	list     bool // more than one word: an array of strings
+	required bool
+	path     bool // a path on this computer, which must be absolute
+}
+
+var (
+	argName    = toolArg{name: "name", word: "NAME", meaning: "the recording's name in Trady's list", required: true}
+	argItem    = toolArg{name: "item", word: "ITEM", meaning: "the ID of one moment, as moment_list shows it; or give picked or all"}
+	argPath    = toolArg{name: "path", word: "PATH", meaning: "the absolute path of the video or audio file", required: true, path: true}
+	argStyle   = toolArg{name: "name", word: "NAME", meaning: "the caption style's name, as style_list shows them", required: true}
+	argEngines = toolArg{name: "names", word: "NAME...", meaning: "the programs to test (ffmpeg, whisper-cli); every one when not given", list: true}
+	argModels  = toolArg{name: "names", word: "NAME...", meaning: "the models to test; every one when not given", list: true}
+	argCommand = toolArg{name: "command", word: "COMMAND...", meaning: "the words of commands, such as [\"moment\", \"add\"]; every command when not given", list: true}
+)
+
+// toolArgs are the words of each served command, in the order the command
+// reads them. A command not listed takes none. `source add` takes one
+// recording a call, with its name.
+var toolArgs = map[string][]toolArg{
+	"schema":            {argCommand},
+	"source add":        {argName, argPath},
+	"source show":       {argName},
+	"source remove":     {argName},
+	"transcript create": {argName},
+	"transcript read":   {argName},
+	"transcript remove": {argName},
+	"moment create":     {argName},
+	"moment add":        {argName},
+	"moment list":       {argName},
+	"moment remove":     {argName, argItem},
+	"clip create":       {argName},
+	"clip list":         {argName},
+	"style show":        {argStyle},
+	"engine test":       {argEngines},
+	"model test":        {argModels},
+}
+
+// mcpTool is one command of the table served as a tool.
+type mcpTool struct {
+	cmd  *command
+	args []toolArg
+}
+
+func (t mcpTool) name() string { return strings.ReplaceAll(t.cmd.Path, " ", "_") }
+
+// mcpTools are the commands an AI agent may run, as tools: tier read and
+// change, without the hidden ones, in the order of the table.
+func mcpTools() []mcpTool {
+	var tools []mcpTool
+	for _, c := range commands {
+		if mcpHidden[c.Path] || c.Tier != tierRead && c.Tier != tierChange {
+			continue
+		}
+		tools = append(tools, mcpTool{cmd: c, args: toolArgs[c.Path]})
+	}
+	return tools
+}
+
+// propName is the property of a flag: --dry-run is dry_run.
+func propName(f flag) string {
+	return strings.ReplaceAll(strings.TrimPrefix(f.Name, "--"), "-", "_")
+}
+
+// isPathFlag says whether a flag's value is a path on this computer.
+func isPathFlag(f flag) bool { return f.Value == "DIR" || f.Value == "FILE" }
+
+// isRunCommand says whether the command starts a long run.
+func (t mcpTool) isRunCommand() bool {
+	_, ok := t.cmd.flag("--attach")
+	return ok
+}
+
+// toolInfo is a tool as tools/list gives it.
+type toolInfo struct {
+	Name        string          `json:"name"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	InputSchema inputSchema     `json:"inputSchema"`
+	Annotations toolAnnotations `json:"annotations"`
+}
+
+type inputSchema struct {
+	Type                 string                 `json:"type"`
+	Properties           map[string]*propSchema `json:"properties"`
+	Required             []string               `json:"required,omitempty"`
+	AdditionalProperties bool                   `json:"additionalProperties"`
+}
+
+type propSchema struct {
+	Type        string      `json:"type"`
+	Description string      `json:"description,omitempty"`
+	Items       *propSchema `json:"items,omitempty"`
+	Minimum     *float64    `json:"minimum,omitempty"`
+}
+
+type toolAnnotations struct {
+	ReadOnlyHint    bool `json:"readOnlyHint"`
+	DestructiveHint bool `json:"destructiveHint"`
+	IdempotentHint  bool `json:"idempotentHint"`
+	OpenWorldHint   bool `json:"openWorldHint"`
+}
+
+var zeroMin = 0.0 // the minimum of a count or a time in seconds
+
+// flagSchema is the property of a flag: a switch is a boolean, N a whole
+// number, SEC seconds, and any other value a string.
+func flagSchema(f flag) *propSchema {
+	p := &propSchema{Type: "string", Description: f.Meaning}
+	switch f.Value {
+	case "":
+		p.Type = "boolean"
+	case "N":
+		p.Type, p.Minimum = "integer", &zeroMin
+	case "SEC":
+		p.Type, p.Minimum = "number", &zeroMin
+	}
+	if isPathFlag(f) {
+		p.Description += "; an absolute path"
+	}
+	return p
+}
+
+func (t mcpTool) info() toolInfo {
+	s := inputSchema{Type: "object", Properties: map[string]*propSchema{}}
+	for _, a := range t.args {
+		p := &propSchema{Type: "string", Description: a.meaning}
+		if a.list {
+			p = &propSchema{Type: "array", Description: a.meaning, Items: &propSchema{Type: "string"}}
+		}
+		s.Properties[a.name] = p
+		if a.required {
+			s.Required = append(s.Required, a.name)
+		}
+	}
+	for _, f := range t.cmd.Flags {
+		s.Properties[propName(f)] = flagSchema(f)
+	}
+	_, verb := t.cmd.words()
+	d := t.cmd.Short + ". An AI agent " + t.cmd.Agent + "."
+	if t.isRunCommand() {
+		d += fmt.Sprintf(" A long run: the call waits for it as long as wait says, %s when not given. A run still going ends with RUN_WAIT_TIMEOUT and the run's ID: call this tool again with attach (the ID) and offset (next_from) to read on; status lists the runs.", mcpWait)
+	}
+	d += " The result is the JSON envelope of `trady " + t.cmd.Path + " -o json`; on an error, read error.code and error.hint."
+	return toolInfo{
+		Name: t.name(), Title: t.cmd.Short, Description: d, InputSchema: s,
+		Annotations: toolAnnotations{ReadOnlyHint: t.cmd.Tier == tierRead, DestructiveHint: verb == "remove",
+			IdempotentHint: t.cmd.Tier == tierRead, OpenWorldHint: false},
+	}
+}
+
+// argv turns the arguments of a call into the words of the command line:
+// the flags, then "--" and the words, so a word is never read as a flag.
+// An argument that does not fit the tool's input schema is a usage error.
+func (t mcpTool) argv(in map[string]json.RawMessage) ([]string, *out.Error) {
+	known := map[string]bool{}
+	for _, a := range t.args {
+		known[a.name] = true
+	}
+	flags := map[string]flag{}
+	for _, f := range t.cmd.Flags {
+		flags[propName(f)] = f
+	}
+	for k := range in {
+		if _, ok := flags[k]; !known[k] && !ok {
+			return nil, out.Usage("%s has no argument %q", t.name(), k).WithHint(toolHint)
+		}
+	}
+	var words, pos []string
+	for _, f := range t.cmd.Flags {
+		raw, ok := in[propName(f)]
+		if !ok || string(raw) == "null" {
+			continue
+		}
+		w, err := flagWords(f, raw)
+		if err != nil {
+			return nil, out.Usage("%s: %s", t.name(), err).WithHint(toolHint)
+		}
+		words = append(words, w...)
+	}
+	if _, ok := t.cmd.flag("--wait"); ok {
+		if raw, given := in["wait"]; !given || string(raw) == "null" {
+			words = append(words, "--wait="+mcpWait.String())
+		}
+	}
+	for _, a := range t.args {
+		raw, ok := in[a.name]
+		if !ok || string(raw) == "null" {
+			if a.required {
+				return nil, out.Usage("%s needs %s", t.name(), a.name).WithHint(toolHint)
+			}
+			continue
+		}
+		var vals []string
+		if a.list {
+			if err := json.Unmarshal(raw, &vals); err != nil {
+				return nil, out.Usage("%s: %s is a list of strings", t.name(), a.name).WithHint(toolHint)
+			}
+		} else {
+			var v string
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return nil, out.Usage("%s: %s is a string", t.name(), a.name).WithHint(toolHint)
+			}
+			vals = []string{v}
+		}
+		if a.path {
+			for _, v := range vals {
+				if !filepath.IsAbs(v) {
+					return nil, out.Usage("%s: %s %q is not an absolute path; the server's working folder is not yours", t.name(), a.name, v).WithHint(toolHint)
+				}
+			}
+		}
+		pos = append(pos, vals...)
+	}
+	if len(pos) > 0 {
+		words = append(append(words, "--"), pos...)
+	}
+	return words, nil
+}
+
+// toolHint is the hint of an argument that does not fit a tool.
+const toolHint = "see the tool's input schema in tools/list, or the command with `trady schema`"
+
+// flagWords are the command-line words of one flag argument.
+func flagWords(f flag, raw json.RawMessage) ([]string, error) {
+	name := propName(f)
+	switch s := flagSchema(f); s.Type {
+	case "boolean":
+		var on bool
+		if err := json.Unmarshal(raw, &on); err != nil {
+			return nil, fmt.Errorf("%s is true or false", name)
+		}
+		if on {
+			return []string{f.Name}, nil
+		}
+		return nil, nil
+	case "integer", "number":
+		var n float64
+		if err := json.Unmarshal(raw, &n); err != nil || n < 0 || math.IsInf(n, 0) {
+			return nil, fmt.Errorf("%s is a number, 0 or more", name)
+		}
+		if s.Type == "integer" {
+			if n != math.Trunc(n) || n > 1<<53 {
+				return nil, fmt.Errorf("%s is a whole number, 0 or more", name)
+			}
+			return []string{f.Name + "=" + strconv.FormatInt(int64(n), 10)}, nil
+		}
+		return []string{f.Name + "=" + strconv.FormatFloat(n, 'f', -1, 64)}, nil
+	}
+	var v string
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, fmt.Errorf("%s is a string", name)
+	}
+	if isPathFlag(f) && !filepath.IsAbs(v) {
+		return nil, fmt.Errorf("%s %q is not an absolute path; the server's working folder is not yours", name, v)
+	}
+	return []string{f.Name + "=" + v}, nil
+}
+
+// call runs the tool's command with the arguments, as an AI agent, and
+// returns its JSON envelope and exit code. A usage error is an argument
+// that does not fit the tool; the command did not run.
+func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (json.RawMessage, int, *out.Error) {
+	words, uerr := t.argv(in)
+	if uerr != nil {
+		return nil, uerr.Exit, uerr
+	}
+	var buf bytes.Buffer
+	oldP, oldAgent := out.P, isAgent
+	out.P = &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
+	isAgent = func() bool { return true }
+	defer func() { out.P, isAgent = oldP, oldAgent }()
+	code := runCommand(ctx, t.cmd, words)
+	env := bytes.TrimSpace(buf.Bytes())
+	if !json.Valid(env) || bytes.Count(env, []byte("\n")) > 0 {
+		// every command prints one envelope; anything else is a bug in Trady
+		buf.Reset()
+		code = out.P.Fail(fmt.Errorf("%s printed no single JSON envelope", t.cmd.Path))
+		env = bytes.TrimSpace(buf.Bytes())
+	}
+	return env, code, nil
+}

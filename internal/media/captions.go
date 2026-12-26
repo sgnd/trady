@@ -27,6 +27,28 @@ func SRT(segs []inventory.Segment, start, end float64) string {
 	return b.String()
 }
 
+// SpokenText is the text spoken in the window [start,end) of the source,
+// as one line of plain words: each word whose middle falls in the window,
+// or, for a segment without word times, its text when it overlaps the
+// window as SRT counts it. It returns "" when nothing is spoken there.
+func SpokenText(segs []inventory.Segment, start, end float64) string {
+	var words []string
+	for _, s := range segs {
+		if len(s.Words) == 0 {
+			if math.Min(s.EndSec, end)-math.Max(s.StartSec, start) >= 0.05 {
+				words = append(words, plainCaption(s.Text))
+			}
+			continue
+		}
+		for _, w := range s.Words {
+			if mid := (w.StartSec + w.EndSec) / 2; mid >= start && mid < end {
+				words = append(words, plainCaption(w.Text))
+			}
+		}
+	}
+	return strings.Join(strings.Fields(strings.Join(words, " ")), " ")
+}
+
 func srtTime(sec float64) string {
 	ms := int64(math.Round(sec * 1000))
 	h := ms / 3600000

@@ -199,6 +199,23 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, f 
 	return res, nil
 }
 
+// WriteFile writes data to path the way Cut writes a clip: into a new
+// folder of Trady's own beside it first (.trady-cut-*), then moved into
+// place, never through a link. A file at path is replaced only with
+// replace. The file is the owner's only (0600), as the .srt is.
+func WriteFile(path string, data []byte, replace bool) error {
+	work, err := os.MkdirTemp(filepath.Dir(path), ".trady-cut-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	tmp := filepath.Join(work, filepath.Base(path))
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return place(tmp, path, replace)
+}
+
 // afterLook runs in place between the look at path and the move; a test
 // puts a file there at that moment.
 var afterLook = func(path string) {}

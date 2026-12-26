@@ -36,6 +36,7 @@ var (
 	flagFrame     = flag{"--frame", "MODE", "original (the recording's own frame), crop (vertical 9:16, 1080x1920, the middle of the picture) or blur (vertical 9:16, the whole picture over a blurred copy of itself); original when not given"}
 	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
 	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; Trady replaces only a file it made"}
+	flagSidecar   = flag{"--sidecar", "MODE", "on (a .json beside each clip that says what it is: the recording, the times, the moment, the frame and the captions) or off; on when not given"}
 )
 
 // globalFlags work on every command.
@@ -122,8 +123,9 @@ var groups = map[string]string{
 	"style":       "Caption styles: list, show",
 	"engine":      "Programs Trady runs and never ships: ffmpeg and whisper-cli",
 	"model":       "Whisper models for transcripts: list, test, install",
-	"agent":       "AI agents that use Trady: install the skill",
+	"agent":       "AI agents that use Trady: install the skill, start the MCP server",
 	"agent skill": "The Trady skill for AI agents: install",
+	"agent mcp":   "The local MCP server for AI agents, on stdin and stdout: start",
 }
 
 // commands is the table, batch 1 of the command structure spec. It is
@@ -188,10 +190,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},
@@ -229,6 +231,10 @@ func init() {
 			Agent:    "may run with --project or --dry-run; the home-wide install stops with NEEDS_PERSON",
 			Flags:    []flag{flagProject, flagDryRun},
 			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},
+		{Path: "agent mcp start", Usage: []string{"trady agent mcp start [--dry-run]"},
+			Short: "Serve the commands as MCP tools on stdin and stdout, for an AI agent", Tier: tierChange,
+			Agent: "may run; its MCP client starts it, and it serves the commands an agent may run", Flags: []flag{flagDryRun},
+			Examples: []string{"trady agent mcp start", "trady agent mcp start --dry-run"}, run: agentMCPStart},
 	}
 }
 

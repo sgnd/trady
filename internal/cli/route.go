@@ -103,12 +103,19 @@ func route(args []string) int {
 	if cmd == nil {
 		return unknown(args)
 	}
+	return runCommand(context.Background(), cmd, args[n:])
+}
+
+// runCommand runs cmd with the words after its path: it reads them by the
+// command's flags and prints its --help or its result. The command line
+// and the MCP server both run a command through it.
+func runCommand(ctx context.Context, cmd *command, rest []string) int {
 	out.P.Reset(cmd.Path)
 	known := map[string]bool{"-h": false, "--help": false}
 	for _, f := range cmd.Flags {
 		known[f.Name] = f.Value != ""
 	}
-	pos, vals, perr := parseArgs(cmd.Path, args[n:], known)
+	pos, vals, perr := parseArgs(cmd.Path, rest, known)
 	if perr != nil {
 		return out.P.Fail(perr.WithHint("see how to use it with `trady " + cmd.Path + " --help`"))
 	}
@@ -116,7 +123,7 @@ func route(args []string) int {
 		out.P.Print(commandHelp{entryOf(cmd)})
 		return 0
 	}
-	return cmd.run(call{ctx: context.Background(), cmd: cmd, pos: pos, vals: vals})
+	return cmd.run(call{ctx: ctx, cmd: cmd, pos: pos, vals: vals})
 }
 
 // lookup finds the command whose path is the longest run of leading words.
