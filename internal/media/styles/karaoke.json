@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "karaoke",
+  "about": "big white capitals, three a line, each word turns green the moment it is spoken, in the middle",
+  "font": "Arial",
+  "size_percent": 8,
+  "bold": true,
+  "capitals": true,
+  "text": "#FFFFFF",
+  "spoken": "#3CFF6E",
+  "highlight": "jump",
+  "outline": "#000000",
+  "outline_width": "thick",
+  "box": "",
+  "position": "middle",
+  "margin_percent": 0,
+  "words_per_line": 3,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 6.5,
+    "bold": true,
+    "text": "#000000",
+    "box": "#3CFF6E",
+    "for_sec": 3,
+    "fade_ms": 150
+  }
+}

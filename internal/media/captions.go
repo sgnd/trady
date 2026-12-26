@@ -90,7 +90,7 @@ func cleanWord(s string) string {
 // plays, in order (a teaser, then the moment), as an Advanced SubStation
 // file in style st: each line shows up to the style's words per line, ends
 // at a sentence end, a pause of more than wordPause or the end of a span,
-// and every word fills with colour while it is spoken. Times are the
+// and every word turns the spoken colour as the style's highlight says. Times are the
 // clip's own: they start at 0, and each span starts where the one before
 // it ends. width and height are the video's size (0 when unknown).
 // It returns "" when no word with a time falls in a span, so the caller
@@ -146,7 +146,11 @@ func ASS(segs []inventory.Segment, parts []Span, width, height int, st Style) st
 			if k == len(line)-1 {
 				sep = ""
 			}
-			fmt.Fprintf(&text, "{\\kf%d}%s%s", int(math.Round(dur*100)), w.Text, sep)
+			word := w.Text
+			if st.Capitals {
+				word = strings.ToUpper(word)
+			}
+			fmt.Fprintf(&text, "%s%s%s", st.wordTag(int(math.Round(dur*100))), word, sep)
 		}
 		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", assTime(line[0].StartSec), assTime(line[len(line)-1].EndSec), text.String())
 		i = j

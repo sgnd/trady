@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "highlight",
+  "about": "white words that fill with yellow as each is spoken, black outline, at the bottom",
+  "font": "Arial",
+  "size_percent": 6,
+  "bold": true,
+  "capitals": false,
+  "text": "#FFFFFF",
+  "spoken": "#FFD400",
+  "highlight": "fill",
+  "outline": "#000000",
+  "outline_width": "normal",
+  "box": "",
+  "position": "bottom",
+  "margin_percent": 8,
+  "words_per_line": 4,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 6,
+    "bold": true,
+    "text": "#FFFFFF",
+    "box": "#000000",
+    "for_sec": 3,
+    "fade_ms": 200
+  }
+}

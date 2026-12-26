@@ -89,11 +89,11 @@ func (f Frame) lineCaptionStyle() string {
 	return "FontSize=18,Outline=2,MarginV=40"
 }
 
-// ForFrame is the style s as it stands in frame f: in a vertical frame no
-// lower than verticalMarginPercent above the bottom. The size needs no
-// change, since it is a share of the shorter side.
+// ForFrame is the style s as it stands in frame f: captions at the bottom
+// stand, in a vertical frame, no lower than verticalMarginPercent above
+// it. The size needs no change, since it is a share of the shorter side.
 func (s Style) ForFrame(f Frame) Style {
-	if f.vertical() && s.Position != "top" {
+	if f.vertical() && (s.Position == "bottom" || s.Position == "bottom-left") {
 		s.MarginPercent = math.Max(s.MarginPercent, verticalMarginPercent)
 	}
 	return s

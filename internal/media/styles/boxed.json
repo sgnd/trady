@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "boxed",
+  "about": "dark words on a white box that fill with red as each is spoken, at the bottom",
+  "font": "Arial",
+  "size_percent": 5.5,
+  "bold": true,
+  "capitals": false,
+  "text": "#111111",
+  "spoken": "#E0245E",
+  "highlight": "fill",
+  "outline": "#FFFFFF",
+  "outline_width": "normal",
+  "box": "#FFFFFF",
+  "position": "bottom",
+  "margin_percent": 8,
+  "words_per_line": 4,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 5.5,
+    "bold": true,
+    "text": "#111111",
+    "box": "#FFFFFF",
+    "for_sec": 3,
+    "fade_ms": 200
+  }
+}

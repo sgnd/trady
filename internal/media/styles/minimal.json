@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "minimal",
+  "about": "small plain white words with a thin outline, up to six a line, at the bottom",
+  "font": "Arial",
+  "size_percent": 4.5,
+  "bold": false,
+  "capitals": false,
+  "text": "#FFFFFF",
+  "spoken": "#FFFFFF",
+  "highlight": "none",
+  "outline": "#000000",
+  "outline_width": "thin",
+  "box": "",
+  "position": "bottom",
+  "margin_percent": 6,
+  "words_per_line": 6,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 4.5,
+    "bold": false,
+    "text": "#FFFFFF",
+    "box": "#000000",
+    "for_sec": 2.5,
+    "fade_ms": 400
+  }
+}
