@@ -34,7 +34,7 @@ there stops with `FILE_NOT_FOUND`, and nothing is added.
 | `source` | Path of a local media file, plus duration and size when ffprobe is installed |
 | `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
-| `clip` | The file of one moment, named before its cut starts, and whether it was rendered or why its cut failed |
+| `clip` | The file of one moment, named before its cut starts, the `.srt` and `.json` Trady wrote beside it, and whether it was rendered or why its cut failed |
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
@@ -82,22 +82,29 @@ exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 is there but a cut fails, it fails with `RENDER_FAILED` (exit 1). With
 whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)). `--frame` cuts
-vertical 9:16 clips ([Vertical clips](#vertical-clips)).
+vertical 9:16 clips ([Vertical clips](#vertical-clips)). Beside each clip
+goes a `.json` that says what it is: the recording, the times, the
+moment, the frame, the captions and the words spoken
+([output.md](output.md#clip-sidecar)); `--sidecar off` writes none.
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip that a clip record says Trady made, and the `.srt`
-beside it when the record says Trady wrote that `.srt`, also one that a
+and `.json` beside it when the record says Trady wrote them, also one that a
 stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write.
 
 ffmpeg cuts each clip into a new folder of Trady's own beside it
-(`.trady-cut-*`), and Trady then moves the clip and its `.srt` into place.
-Trady never writes through a link: a link at either name makes the clip
-fail with a note that says so, and the link stays as it was. A regular file
-that comes to either name during the run stays as it is and the clip
-fails, except with `--overwrite` where the run replaces a clip Trady made:
-there that file is replaced.
+(`.trady-cut-*`), and Trady then moves the clip, its `.srt` and its `.json`
+into place. With `--sidecar off` and `--overwrite`, a `.json` Trady wrote
+beside a clip it cuts again goes, since it says what the old cut was.
+Trady never writes through a link: a link at the clip's or the `.srt`'s
+name makes the clip fail with a note that says so, and the link stays as it
+was. A regular file that comes to either name during the run stays as it
+is and the clip fails, except with `--overwrite` where the run replaces a
+clip Trady made: there that file is replaced. A link or a file that comes
+to the `.json`'s name the same way stays too; the clip stays cut, with a
+note that its `.json` was not written.
 
 The `.trady-cut-*` folder is removed after the cut, also after a failed
 cut or a `--stop`. A hard stop (the process killed, a power cut) can leave

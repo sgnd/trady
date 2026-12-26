@@ -23,6 +23,7 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 8. `transcript create` and `clip create` start a long run and wait `--wait` (1m). Exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs:
    come back with the hint's `--attach ID --offset N`; never start it again. `trady status` lists the runs.
 9. Every command that changes something takes `--dry-run`: use it to see what would change before you change it.
+10. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON. The same rules hold.
 
 ## Commands
 
@@ -42,7 +43,7 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with captions (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--overwrite`); a long run
+- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--sidecar on|off`, `--overwrite`); a long run
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
@@ -53,5 +54,6 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
 - `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
+- `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it (`docs/features/mcp.md`)
 
 Run `trady TYPE VERB --help` or `trady schema TYPE VERB` for the flags of each.
