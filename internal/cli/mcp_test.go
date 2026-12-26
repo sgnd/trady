@@ -378,6 +378,9 @@ func toolNamed(t *testing.T, name string) mcpTool {
 // argv puts the flags first and the words after "--", so a word is never
 // read as a flag, and a long run waits mcpWait unless the call says.
 func TestToolArgv(t *testing.T) {
+	// absolute on this system: /tmp/... here, C:\...\ on Windows
+	to := filepath.Join(t.TempDir(), "out")
+	media := filepath.Join(t.TempDir(), "ep2.mp4")
 	cases := []struct {
 		tool string
 		args string
@@ -390,12 +393,12 @@ func TestToolArgv(t *testing.T) {
 		{"moment_remove", `{"name": "-x", "all": true, "yes": false}`, []string{"--all", "--", "-x"}},
 		{"clip_create", `{"name": "ep1"}`, []string{"--wait=30s", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "wait": "0"}`, []string{"--wait=0", "--", "ep1"}},
-		{"clip_create", `{"name": "ep1", "to": "/abs/out", "wait": null}`, []string{"--to=/abs/out", "--wait=30s", "--", "ep1"}},
+		{"clip_create", `{"name": "ep1", "to": ` + mustJSON(t, to) + `, "wait": null}`, []string{"--to=" + to, "--wait=30s", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "attach": "x", "offset": 12}`, []string{"--attach=x", "--offset=12", "--wait=30s", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "attach": "x", "stop": true}`, []string{"--attach=x", "--stop", "--", "ep1"}},
 		{"transcript_create", `{"name": "ep1", "attach": "x", "remove": true, "dry_run": true}`, []string{"--attach=x", "--remove", "--dry-run", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "attach": "x", "stop": false}`, []string{"--attach=x", "--wait=30s", "--", "ep1"}},
-		{"source_add", `{"name": "ep2", "path": "/media/ep2.mp4"}`, []string{"--", "ep2", "/media/ep2.mp4"}},
+		{"source_add", `{"name": "ep2", "path": ` + mustJSON(t, media) + `}`, []string{"--", "ep2", media}},
 		{"schema", `{"command": ["moment", "add"]}`, []string{"--", "moment", "add"}},
 	}
 	for _, tc := range cases {
