@@ -243,7 +243,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
 	fakeWhisper(t)
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Why is this the biggest mistake?"}}); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Why is this the biggest mistake?"}}); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
@@ -332,13 +332,17 @@ func writeFile(t *testing.T, path, body string) {
 
 // fakeWhisper puts a whisper-cli on PATH that writes one spoken line, and a
 // model file where trady looks for it. Call it after fakeFFmpegWithLibass.
+// With FAKE_WHISPER_ARGS set it writes its arguments there, one a line;
+// with FAKE_WHISPER_LANG set its JSON says it found that language.
 func fakeWhisper(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
 		"if [ \"$1\" = -h ]; then echo 'usage: whisper-cli [options] file0'; exit 0; fi\n" +
+		"[ -n \"$FAKE_WHISPER_ARGS\" ] && { : > \"$FAKE_WHISPER_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_WHISPER_ARGS\"; done; }\n" +
 		"while [ $# -gt 0 ]; do [ \"$1\" = -of ] && base=$2; shift; done\n" +
-		"printf '{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' > \"$base.json\"\n"
+		"res=; [ -n \"$FAKE_WHISPER_LANG\" ] && res=\"\\\"result\\\":{\\\"language\\\":\\\"$FAKE_WHISPER_LANG\\\"},\"\n" +
+		"printf '{%s\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' \"$res\" > \"$base.json\"\n"
 	writeFile(t, bin+"/whisper-cli", script)
 	if err := os.Chmod(bin+"/whisper-cli", 0o755); err != nil {
 		t.Fatal(err)

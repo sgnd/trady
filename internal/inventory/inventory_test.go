@@ -72,7 +72,7 @@ func TestRemoveSourceRemovesItsRecords(t *testing.T) {
 		if err := AddRun(ctx, Run{ID: name + "-run", Kind: "clip create", SourceID: s.ID}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := SaveTranscript(ctx, s.ID, "m", nil); err != nil {
+		if _, err := SaveTranscript(ctx, s.ID, "m", "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,11 +140,11 @@ func TestTranscript(t *testing.T) {
 	if _, err := GetTranscript(ctx, s.ID); !errors.Is(err, sealdb.ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
-	first, err := SaveTranscript(ctx, s.ID, "m1", []Segment{{StartSec: 0, EndSec: 1, Text: "a"}})
+	first, err := SaveTranscript(ctx, s.ID, "m1", "", []Segment{{StartSec: 0, EndSec: 1, Text: "a"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := SaveTranscript(ctx, s.ID, "m2", []Segment{{StartSec: 0, EndSec: 2, Text: "b"}})
+	second, err := SaveTranscript(ctx, s.ID, "m2", "id", []Segment{{StartSec: 0, EndSec: 2, Text: "b"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestTranscript(t *testing.T) {
 		t.Fatal("saving again should replace, not add")
 	}
 	got, err := GetTranscript(ctx, s.ID)
-	if err != nil || got.Model != "m2" || got.Segments[0].Text != "b" {
+	if err != nil || got.Model != "m2" || got.Language != "id" || got.Segments[0].Text != "b" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	if err := RemoveTranscript(ctx, s.ID); err != nil {

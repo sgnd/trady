@@ -48,7 +48,7 @@ func TestTranscriptReadAndRemove(t *testing.T) {
 	if c, _, hint := errorOf(env); code != out.ExitNotFound || c != codeTranscriptNotFound || !strings.Contains(hint, "trady transcript create ep1") {
 		t.Errorf("read with none: exit %d %v", code, env)
 	}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	code, env = trady(t, "transcript", "read", "ep1")
@@ -60,5 +60,123 @@ func TestTranscriptReadAndRemove(t *testing.T) {
 	}
 	if code, _ := trady(t, "transcript", "remove", "ep1"); code != out.ExitNotFound {
 		t.Errorf("second remove: exit %d", code)
+	}
+}
+
+// --language takes auto or a code whisper.cpp knows; anything else is a
+// usage error and starts no run.
+func TestTranscriptCreateRefusesAnUnknownLanguage(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	for _, lang := range []string{"xx", "ID", "indonesian", "id;rm", "-l"} {
+		code, env := trady(t, "transcript", "create", "ep1", "--language", lang)
+		if c, msg, _ := errorOf(env); code != out.ExitUsage || c != codeUsage || !strings.Contains(msg, "--language") {
+			t.Errorf("--language %q: exit %d %s %q; want a usage error that names --language", lang, code, c, msg)
+		}
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("a refused --language started %d runs", len(runs))
+	}
+}
+
+// whisperArgsOf runs `transcript create ep1` with args and returns the
+// arguments whisper-cli got and the result of the run.
+func whisperArgsOf(t *testing.T, args ...string) ([]string, map[string]any) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "args")
+	t.Setenv("FAKE_WHISPER_ARGS", file)
+	code, env := trady(t, append([]string{"transcript", "create", "ep1"}, args...)...)
+	if code != 0 {
+		t.Fatalf("%v: exit %d %v", args, code, env)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"), resultOf(env)
+}
+
+// langArg is the value after -l in whisper-cli's arguments.
+func langArg(args []string) string {
+	for i, a := range args {
+		if a == "-l" && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+// The language goes to whisper-cli as its own argument and is kept in the
+// transcript: the one given, else the one whisper.cpp found; a whisper.cpp
+// that says none leaves it out, as before.
+func TestTranscriptCreateLanguage(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	cases := []struct {
+		args            []string
+		found, l, saved string
+	}{
+		{[]string{"--language", "id"}, "en", "id", "id"},
+		{nil, "id", "auto", "id"},
+		{[]string{"--language", "auto"}, "en", "auto", "en"},
+		{nil, "", "auto", ""},
+	}
+	for _, c := range cases {
+		t.Setenv("FAKE_WHISPER_LANG", c.found)
+		args, res := whisperArgsOf(t, c.args...)
+		if got := langArg(args); got != c.l {
+			t.Errorf("%v: whisper-cli got -l %q (%q), want %q", c.args, got, args, c.l)
+		}
+		if got, _ := res["language"].(string); got != c.saved {
+			t.Errorf("%v: result language %q, want %q", c.args, got, c.saved)
+		}
+		tr, err := inventory.GetTranscript(ctx, src.ID)
+		if err != nil || tr.Language != c.saved {
+			t.Errorf("%v: saved language %q (%v), want %q", c.args, tr.Language, err, c.saved)
+		}
+		_, env := trady(t, "transcript", "read", "ep1")
+		if got, _ := dataOf(env)["language"].(string); got != c.saved {
+			t.Errorf("%v: transcript read language %q, want %q", c.args, got, c.saved)
+		}
+	}
+}
+
+// A language Trady has no cue words for is transcribed all the same; the
+// result says its moments are scored without cue words.
+func TestTranscriptCreateNotesALanguageWithoutCueWords(t *testing.T) {
+	withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	_, res := whisperArgsOf(t, "--language", "de")
+	if note, _ := res["note"].(string); !strings.Contains(note, "without cue words") || !strings.Contains(note, "en and id") {
+		t.Errorf("de: note %q, want one that says moments are scored without cue words", note)
+	}
+	_, res = whisperArgsOf(t, "--language", "id")
+	if note, ok := res["note"]; ok {
+		t.Errorf("id: note %q, want none", note)
+	}
+}
+
+// A dry run names the language and keeps it in the run's flags; without
+// --language the plan is as before.
+func TestTranscriptCreateDryRunNamesTheLanguage(t *testing.T) {
+	withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	code, env := trady(t, "transcript", "create", "ep1", "--language", "id", "--dry-run")
+	d := dataOf(env)
+	flags, _ := d["flags"].(map[string]any)
+	if code != 0 || flags["--language"] != "id" {
+		t.Errorf("--language id --dry-run: exit %d %v", code, env)
+	}
+	code, stdout, _ := tradyText(t, "transcript", "create", "ep1", "--language", "id", "--dry-run")
+	if code != 0 || !strings.Contains(stdout, "in the language id") {
+		t.Errorf("--dry-run text %q, want the language", stdout)
+	}
+	code, env = trady(t, "transcript", "create", "ep1", "--dry-run")
+	if _, ok := dataOf(env)["flags"]; code != 0 || ok {
+		t.Errorf("--dry-run without --language: exit %d %v; want no flags", code, env)
 	}
 }

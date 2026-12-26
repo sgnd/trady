@@ -463,10 +463,10 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	// a run started before --heading and --teaser existed has neither
 	head := headingOf(flags)
 	teaserOn := flags["--teaser"] == modeOn
-	segs, from, newTranscript := captionsFor(ctx, src, log)
+	segs, lang, from, newTranscript := captionsFor(ctx, src, log)
 	// moments scored before this transcript existed do not come from it
 	log.step(ctx, "choosing moments")
-	moments, selection, err := chooseMoments(ctx, src, segs, newTranscript)
+	moments, selection, err := chooseMoments(ctx, src, segs, lang, newTranscript)
 	if err != nil {
 		return failed(storeErr(err))
 	}
@@ -510,7 +510,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		var teaser *media.Span
 		var notes []string
 		if teaserOn {
-			if t, ok := media.Teaser(segs, m.StartSec, m.EndSec); ok {
+			if t, ok := media.Teaser(segs, lang, m.StartSec, m.EndSec); ok {
 				parts = append([]media.Span{t}, parts...)
 				teaser = &t
 			} else {
@@ -736,27 +736,28 @@ func srtNote(caps media.Captions, res media.CutResult) string {
 	return ""
 }
 
-// captionsFor returns the source's transcript, making it first when
-// whisper.cpp and a model are on this machine. from says where the text
-// came from, or why there is none, and made says the transcript is new.
-func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs []inventory.Segment, from string, made bool) {
+// captionsFor returns the source's transcript and its language, making it
+// first, in the language whisper.cpp finds, when whisper.cpp and a model
+// are on this machine. from says where the text came from, or why there is
+// none, and made says the transcript is new.
+func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs []inventory.Segment, lang, from string, made bool) {
 	if t, err := inventory.GetTranscript(ctx, src.ID); err == nil {
-		return t.Segments, "from the saved transcript", false
+		return t.Segments, t.Language, "from the saved transcript", false
 	}
 	if media.WhisperPath() == "" || media.ModelPath() == "" {
-		return nil, "install whisper-cli and a model for captions (see `trady doctor`)", false
+		return nil, "", "install whisper-cli and a model for captions (see `trady doctor`)", false
 	}
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
-	segs, model, err := media.Transcribe(tctx, src.Path)
+	tr, err := media.Transcribe(tctx, src.Path, "")
 	if err != nil {
-		return nil, "transcription failed: " + err.Error(), false
+		return nil, "", "transcription failed: " + err.Error(), false
 	}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, model, segs); err != nil {
-		return nil, "could not save the transcript: " + err.Error(), false
+	if _, err := inventory.SaveTranscript(ctx, src.ID, tr.Model, tr.Language, tr.Segments); err != nil {
+		return nil, "", "could not save the transcript: " + err.Error(), false
 	}
-	return segs, "from a new transcript", true
+	return tr.Segments, tr.Language, "from a new transcript", true
 }
 
 // captionsNote says how the captions of a run are made: burned in or saved

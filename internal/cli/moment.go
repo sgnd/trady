@@ -28,13 +28,14 @@ func titleProblem(title string) string {
 }
 
 // scoreMoments replaces the scored moments of src (and every clip) with new
-// ones: the best windows of the transcript, else evenly spaced windows. The
-// picked moments stay. The note says which way they were made.
-func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string, error) {
+// ones: the best windows of the transcript in the language lang, else
+// evenly spaced windows. The picked moments stay. The note says which way
+// they were made.
+func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string) ([]inventory.Moment, string, error) {
 	if err := inventory.ClearSuggested(ctx, src.ID); err != nil {
 		return nil, "", err
 	}
-	made, note := scored(ctx, src, segs)
+	made, note := scored(ctx, src, segs, lang)
 	moments := []inventory.Moment{}
 	for _, m := range made {
 		saved, err := inventory.AddMoment(ctx, m)
@@ -47,17 +48,23 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 }
 
 // scored are the moments a scoring of src would save, and how it made
-// them: the best windows of the transcript, with their edges in the
-// silences of the recording, else evenly spaced windows.
-func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment) ([]inventory.Moment, string) {
+// them: the best windows of the transcript in the language lang, with their
+// edges in the silences of the recording, else evenly spaced windows.
+func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string) ([]inventory.Moment, string) {
 	if len(segs) == 0 {
 		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript, or no speech in it)"
 	}
-	made := media.ScoreMoments(src.ID, segs, media.MomentCount(src.DurationSec), quietIn(ctx, src))
+	made := media.ScoreMoments(src.ID, segs, lang, media.MomentCount(src.DurationSec), quietIn(ctx, src))
 	if len(made) == 0 {
 		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)"
 	}
-	return made, "scored from the transcript"
+	switch {
+	case !media.HasCueWords(lang):
+		return made, "scored from the transcript " + strings.Replace(noCueWords(lang), "moments are scored ", "", 1)
+	case lang == "" || lang == media.AutoLanguage || lang == "en":
+		return made, "scored from the transcript"
+	}
+	return made, "scored from the transcript, with the cue words for " + lang
 }
 
 // quietIn reads the silences of src's recording for the edges of scored
@@ -74,8 +81,8 @@ func quietIn(ctx context.Context, src inventory.Source) media.Quiet {
 
 // chooseMoments returns the moments `clip create` cuts: the picked ones
 // when there are any; else the scored ones already saved, unless rescore;
-// else new scored ones. The note says which.
-func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, rescore bool) ([]inventory.Moment, string, error) {
+// else new ones scored from segs in the language lang. The note says which.
+func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string, rescore bool) ([]inventory.Moment, string, error) {
 	existing, err := inventory.ListMoments(ctx, src.ID)
 	if err != nil {
 		return nil, "", err
@@ -94,7 +101,7 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	case len(scored) > 0 && !rescore:
 		return scored, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
 	}
-	return scoreMoments(ctx, src, segs)
+	return scoreMoments(ctx, src, segs, lang)
 }
 
 func momentCreate(c call) int {
@@ -106,8 +113,9 @@ func momentCreate(c call) int {
 		return c.fail(err)
 	}
 	var segs []inventory.Segment
+	lang := ""
 	if t, err := inventory.GetTranscript(c.ctx, src.ID); err == nil {
-		segs = t.Segments
+		segs, lang = t.Segments, t.Language
 	} else if !isNotFound(err) {
 		return c.fail(storeErr(err))
 	}
@@ -117,7 +125,7 @@ func momentCreate(c call) int {
 		if err != nil {
 			return c.fail(storeErr(err))
 		}
-		made, note := scored(c.ctx, src, segs)
+		made, note := scored(c.ctx, src, segs, lang)
 		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, dryRun: true}
 		for _, m := range existing {
 			if m.Picked {
@@ -128,7 +136,7 @@ func momentCreate(c call) int {
 		out.P.Print(d)
 		return 0
 	}
-	moments, note, err := scoreMoments(c.ctx, src, segs)
+	moments, note, err := scoreMoments(c.ctx, src, segs, lang)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}

@@ -47,38 +47,56 @@ func transcriptCreate(c call) int {
 	if werr != nil {
 		return c.fail(werr)
 	}
+	var flags map[string]string
+	if v := c.vals["--language"]; v != "" {
+		if !media.ValidLanguage(v) {
+			return c.fail(c.usage("--language is auto or a language code whisper.cpp knows, such as en or id, not %q", v))
+		}
+		flags = map[string]string{"--language": v}
+	}
 	if err := transcriptEngines(src.Name); err != nil {
 		return c.fail(err)
 	}
 	if c.on("--dry-run") {
 		what := "makes the transcript of " + out.SafeText(src.Name) + " with " + filepath.Base(media.ModelPath())
+		if v := flags["--language"]; v != "" && v != media.AutoLanguage {
+			what += " in the language " + v
+		}
 		if _, err := inventory.GetTranscript(c.ctx, src.ID); err == nil {
 			what += ", in place of the one it has"
 		}
-		return planRun(c, src, nil, what)
+		return planRun(c, src, flags, what)
 	}
-	return startRun(c, src, nil, wait)
+	return startRun(c, src, flags, wait)
 }
 
 // transcriptWork transcribes the recording of a run of `transcript
 // create` and saves the transcript in place of an older one.
-func transcriptWork(ctx context.Context, src inventory.Source, _ map[string]string, log *runLog) workResult {
+func transcriptWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
+	// a run started before --language existed has none: auto
+	lang := flags["--language"]
+	if lang != "" && !media.ValidLanguage(lang) {
+		return failed(errc(codeError, "the run names an unknown language %q", lang))
+	}
 	if err := transcriptEngines(src.Name); err != nil {
 		return failed(err)
 	}
 	log.step(ctx, "transcribing %s with %s", out.SafeText(src.Name), filepath.Base(media.ModelPath()))
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
-	segs, model, err := media.Transcribe(tctx, src.Path)
+	tr, err := media.Transcribe(tctx, src.Path, lang)
 	if err != nil {
 		return failed(err)
 	}
-	t, err := inventory.SaveTranscript(ctx, src.ID, model, segs)
+	t, err := inventory.SaveTranscript(ctx, src.ID, tr.Model, tr.Language, tr.Segments)
 	if err != nil {
 		return failed(storeErr(err))
 	}
-	d := transcriptCreateData{Source: src.Name, Model: t.Model, SegmentCount: len(t.Segments),
+	d := transcriptCreateData{Source: src.Name, Model: t.Model, Language: t.Language, SegmentCount: len(t.Segments),
 		Next: "trady transcript read " + shellQuote(src.Name)}
+	if !media.HasCueWords(t.Language) {
+		d.Note = noCueWords(t.Language)
+	}
 	for _, s := range t.Segments {
 		d.WordCount += len(s.Words)
 	}
@@ -90,14 +108,31 @@ func transcriptWork(ctx context.Context, src inventory.Source, _ map[string]stri
 type transcriptCreateData struct {
 	Source       string `json:"source"`
 	Model        string `json:"model"`
+	Language     string `json:"language,omitempty"` // given with --language, else found by whisper.cpp
 	SegmentCount int    `json:"segment_count"`
 	WordCount    int    `json:"word_count"` // words with their own time, for word-by-word captions
+	Note         string `json:"note,omitempty"`
 	Next         string `json:"next"`
 }
 
 func (d transcriptCreateData) Text() string {
-	return fmt.Sprintf("transcript of %s: %d segments, %d timed words (%s)\nnext: %s",
-		out.SafeText(d.Source), d.SegmentCount, d.WordCount, d.Model, d.Next)
+	lang := ""
+	if d.Language != "" {
+		lang = " in " + d.Language
+	}
+	s := fmt.Sprintf("transcript of %s%s: %d segments, %d timed words (%s)",
+		out.SafeText(d.Source), lang, d.SegmentCount, d.WordCount, d.Model)
+	if d.Note != "" {
+		s += "\nnote: " + d.Note
+	}
+	return s + "\nnext: " + d.Next
+}
+
+// noCueWords says that moments of a transcript in lang are scored without
+// cue words, and which languages have them.
+func noCueWords(lang string) string {
+	return "moments are scored without cue words: Trady has cue words for " +
+		strings.Join(media.CueLanguages(), " and ") + ", not for " + out.SafeText(lang)
 }
 
 func transcriptRead(c call) int {

@@ -97,8 +97,9 @@ func RemoveSource(ctx context.Context, idOrName string) error {
 	return deleteID(ctx, s.ID)
 }
 
-// SaveTranscript stores the transcript of a source, replacing an older one.
-func SaveTranscript(ctx context.Context, sourceID, model string, segs []Segment) (Transcript, error) {
+// SaveTranscript stores the transcript of a source in the language lang
+// ("" when it is not known), replacing an older one.
+func SaveTranscript(ctx context.Context, sourceID, model, lang string, segs []Segment) (Transcript, error) {
 	id := ""
 	if old, err := GetTranscript(ctx, sourceID); err == nil {
 		id = old.ID
@@ -108,7 +109,7 @@ func SaveTranscript(ctx context.Context, sourceID, model string, segs []Segment)
 			return Transcript{}, err
 		}
 	}
-	t := Transcript{ID: id, SourceID: sourceID, Model: model, Segments: segs, CreatedAt: time.Now().UTC()}
+	t := Transcript{ID: id, SourceID: sourceID, Model: model, Language: lang, Segments: segs, CreatedAt: time.Now().UTC()}
 	_, err := putJSON(ctx, TypeTranscript, id, t)
 	return t, err
 }

@@ -22,17 +22,18 @@ const teaserLead = 0.2
 // start in while a later window fits: the clip plays them right after it.
 const teaserSkip = 3.0
 
-// Teaser chooses the teaser of the moment [start,end): the 2 to 3 seconds
-// of its spoken words that score highest by the rules moments are scored
-// with (scoreText: cue words, a question or an exclamation, a number,
-// lively speech). A window starts teaserLead before a word, never before
+// Teaser chooses the teaser of the moment [start,end) of a transcript in
+// the language lang: the 2 to 3 seconds of its spoken words that score
+// highest by the rules moments are scored with (scoreText: cue words, a
+// question or an exclamation, a number, lively speech). A window starts teaserLead before a word, never before
 // the moment, and ends at the end of the same or a later word; it uses
 // only words wholly in the moment, with times. A window that starts in the
 // moment's first teaserSkip seconds is taken only when no later one fits.
 // On a tie the earlier window wins. The edges are whole milliseconds. It
 // returns false when no window fits: no words with times in the moment, or
 // none that make 2 to 3 seconds.
-func Teaser(segs []inventory.Segment, start, end float64) (Span, bool) {
+func Teaser(segs []inventory.Segment, lang string, start, end float64) (Span, bool) {
+	cues := cuesFor(lang)
 	var words []inventory.Word
 	for _, s := range segs {
 		for _, w := range s.Words {
@@ -60,7 +61,7 @@ func Teaser(segs []inventory.Segment, start, end float64) (Span, bool) {
 			if d < teaserMin {
 				continue
 			}
-			score, _ := scoreText(strings.TrimSpace(text.String()), d)
+			score, _ := scoreText(strings.TrimSpace(text.String()), d, cues)
 			b := &late
 			if from < start+teaserSkip {
 				b = &early

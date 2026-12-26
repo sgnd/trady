@@ -25,7 +25,7 @@ func withSpeech(t *testing.T) (inventory.Source, inventory.Moment, string) {
 			{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}},
 		{StartSec: 50, EndSec: 52, Text: "Later words.", Words: []inventory.Word{{Text: "Later", StartSec: 50, EndSec: 51}, {Text: "words.", StartSec: 51, EndSec: 52}}},
 	}
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", segs); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
 		t.Fatal(err)
 	}
 	m, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "The plan & why", Category: "picked", Score: 100, StartSec: 5, EndSec: 40, Picked: true})

@@ -298,18 +298,18 @@ func TestPickedMomentsReplaceScoring(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	segs := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "Honestly, why is this the biggest mistake?"}, {StartSec: 30, EndSec: 60, Text: "Because nobody checks the first step."}}
 
-	got, how, err := chooseMoments(ctx, src, segs, false)
+	got, how, err := chooseMoments(ctx, src, segs, "", false)
 	if err != nil || len(got) == 0 || how == "" || got[0].Picked {
 		t.Fatalf("without picks: %+v %q %v", got, how, err)
 	}
-	again, how, err := chooseMoments(ctx, src, segs, false)
+	again, how, err := chooseMoments(ctx, src, segs, "", false)
 	if err != nil || len(again) != len(got) || again[0].ID != got[0].ID || !strings.Contains(how, "earlier scoring") {
 		t.Fatalf("a second run does not reuse the saved moments: %+v %q %v", again, how, err)
 	}
 	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 100, EndSec: 140, Picked: true}); err != nil {
 		t.Fatal(err)
 	}
-	got, how, err = chooseMoments(ctx, src, segs, true)
+	got, how, err = chooseMoments(ctx, src, segs, "", true)
 	if err != nil || len(got) != 1 || got[0].Title != "mine" || !got[0].Picked {
 		t.Fatalf("with a pick: %+v %v", got, err)
 	}
@@ -343,11 +343,45 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 // speech holds no window to score.
 func TestScoredNoteSaysWhyItFellBack(t *testing.T) {
 	src := inventory.Source{ID: "s", DurationSec: 600}
-	if _, how := scored(context.Background(), src, nil); how != "evenly spaced windows (no transcript, or no speech in it)" {
+	if _, how := scored(context.Background(), src, nil, ""); how != "evenly spaced windows (no transcript, or no speech in it)" {
 		t.Errorf("no transcript: note %q", how)
 	}
 	speech := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "and then we talked"}}
-	if _, how := scored(context.Background(), src, speech); how != "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)" {
+	if _, how := scored(context.Background(), src, speech, ""); how != "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)" {
 		t.Errorf("speech without a full stop: note %q", how)
+	}
+}
+
+// Moments are scored with the cue words of the transcript's language, and
+// the selection note says so; English and a transcript without a language
+// read as before.
+func TestMomentCreateScoresInTheTranscriptsLanguage(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	segs := []inventory.Segment{
+		{StartSec: 0, EndSec: 10, Text: "Jujur saja, rahasianya sangat sederhana."},
+		{StartSec: 10, EndSec: 20, Text: "Langkah pertama itu kunci yang paling penting."},
+	}
+	cases := map[string]string{
+		"":   "scored from the transcript",
+		"en": "scored from the transcript",
+		"id": "scored from the transcript, with the cue words for id",
+		"de": "scored from the transcript without cue words: Trady has cue words for en and id, not for de",
+	}
+	scores := map[string]float64{}
+	for lang, want := range cases {
+		if _, err := inventory.SaveTranscript(ctx, src.ID, "test", lang, segs); err != nil {
+			t.Fatal(err)
+		}
+		code, env := trady(t, "moment", "create", "ep1")
+		d := dataOf(env)
+		ms, _ := d["moments"].([]any)
+		if code != 0 || d["selection"] != want || len(ms) != 1 {
+			t.Errorf("%q: exit %d, selection %q, %d moments; want %q and one moment", lang, code, d["selection"], len(ms), want)
+			continue
+		}
+		scores[lang], _ = ms[0].(map[string]any)["score"].(float64)
+	}
+	if scores["id"] <= scores["de"] || scores["en"] != scores["de"] || scores[""] != scores["en"] {
+		t.Errorf("scores %v; want id above de, and en, de and no language alike on Indonesian speech", scores)
 	}
 }

@@ -1,6 +1,7 @@
 package media
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -24,23 +25,17 @@ const leadIn = 0.25
 // before a window's first word and after its last one.
 const search = 1.5
 
-// Words that often mark a moment worth sharing, by category.
-var cues = map[string][]string{
-	"hot take":      {"wrong", "never", "always", "honestly", "truth", "overrated", "underrated", "mistake", "stop", "hate", "unpopular"},
-	"informational": {"how", "why", "step", "tip", "learn", "because", "means", "percent", "number", "first", "second"},
-	"story":         {"when i", "i was", "remember", "then", "suddenly", "happened", "story", "years ago", "one day"},
-	"quotable":      {"secret", "key", "best", "worst", "most", "everyone", "nobody", "simple", "rule"},
-}
-
-// ScoreMoments picks up to most moments from a transcript. It runs locally
-// and needs no model: it builds windows on sentence edges, scores each by
-// cue words, questions, numbers and how dense the speech is, and keeps the
+// ScoreMoments picks up to most moments from a transcript in the language
+// lang. It runs locally and needs no model: it builds windows on sentence
+// edges, scores each by the cue words of lang (cuesFor), questions,
+// numbers and how dense the speech is, and keeps the
 // best windows that do not overlap. A window starts leadIn before its
 // first word and ends leadIn before the next segment's first word (see
 // windowStart and windowEnd). With quiet, each kept window then moves its
 // edges into the silence of the audio around them (quietStart, quietEnd).
 // Without segments it returns nil.
-func ScoreMoments(sourceID string, segs []inventory.Segment, most int, quiet Quiet) []inventory.Moment {
+func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most int, quiet Quiet) []inventory.Moment {
+	cues := cuesFor(lang)
 	type cand struct {
 		start, end float64
 		text       string
@@ -64,7 +59,7 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, most int, quiet Qui
 				continue
 			}
 			t := strings.TrimSpace(text.String())
-			score, cat := scoreText(t, dur)
+			score, cat := scoreText(t, dur, cues)
 			cands = append(cands, cand{start, end, t, score, cat, i, j})
 		}
 	}
@@ -177,15 +172,17 @@ func lastWordStart(seg inventory.Segment) float64 {
 	return seg.Words[len(seg.Words)-1].StartSec
 }
 
-func scoreText(text string, dur float64) (float64, string) {
+// scoreText scores a window of text that lasts dur seconds, and names its
+// category: the one with the most cue words, story when it has none.
+func scoreText(text string, dur float64, cues cueList) (float64, string) {
 	lower := strings.ToLower(text)
 	words := strings.Fields(lower)
 	score := 40.0
 	best, bestHits := "story", 0
-	for _, cat := range []string{"hot take", "informational", "story", "quotable"} {
+	for _, cat := range categories {
 		hits := 0
-		for _, cue := range cues[cat] {
-			hits += countPhrase(words, cue)
+		for _, cue := range cues.words[cat] {
+			hits += countPhrase(words, cue, cues.endings)
 		}
 		score += float64(min(hits, 4)) * 6
 		if hits > bestHits {
@@ -207,13 +204,15 @@ func scoreText(text string, dur float64) (float64, string) {
 	return score, best
 }
 
-func countPhrase(words []string, phrase string) int {
+// countPhrase counts phrase in words. A word matches its cue word as it
+// is, or with one of endings after it.
+func countPhrase(words []string, phrase string, endings []string) int {
 	p := strings.Fields(phrase)
 	n := 0
 	for i := 0; i+len(p) <= len(words); i++ {
 		ok := true
 		for k, w := range p {
-			if strings.TrimFunc(words[i+k], notLetter) != w {
+			if !cueMatch(strings.TrimFunc(words[i+k], notLetter), w, endings) {
 				ok = false
 				break
 			}
@@ -223,6 +222,14 @@ func countPhrase(words []string, phrase string) int {
 		}
 	}
 	return n
+}
+
+func cueMatch(word, cue string, endings []string) bool {
+	if word == cue {
+		return true
+	}
+	rest, ok := strings.CutPrefix(word, cue)
+	return ok && slices.Contains(endings, rest)
 }
 
 func notLetter(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }

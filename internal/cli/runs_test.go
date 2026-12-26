@@ -384,7 +384,7 @@ func TestOldRunsAreSwept(t *testing.T) {
 // with SOURCE_BUSY, a dry run too, and the records stay.
 func TestRecordsWaitForTheirRun(t *testing.T) {
 	ctx, src := withRecording(t, 600)
-	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", []inventory.Segment{{StartSec: 1, EndSec: 2, Text: "hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	pickWindow(t, src, 10, 40)
