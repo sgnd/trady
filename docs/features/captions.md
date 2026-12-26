@@ -91,7 +91,10 @@ Captions are word by word, in a style. The built-in style `highlight`
 shows up to four words a line, and every word fills with colour while it
 is spoken: white text that turns yellow, with a black outline, at the
 bottom of the picture. The size follows the video, so vertical and
-horizontal clips both read well. `trady style list` lists the styles and
+horizontal clips both read well. In a vertical clip (`clip create --frame
+crop` or `blur`) the captions stand a quarter of the height above the
+bottom, clear of the buttons a phone app lays over the lower part; a style
+that stands higher keeps its own place. `trady style list` lists the styles and
 `trady style show highlight` its values; `clip create --style NAME`
 picks one. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.

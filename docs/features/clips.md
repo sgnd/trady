@@ -81,7 +81,8 @@ exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 (exit 3); `trady engine install ffmpeg` shows how to install it. If ffmpeg
 is there but a cut fails, it fails with `RENDER_FAILED` (exit 1). With
 whisper.cpp and a model, captions are burned in; `--style` and
-`--captions` change how ([captions.md](captions.md)).
+`--captions` change how ([captions.md](captions.md)). `--frame` cuts
+vertical 9:16 clips ([Vertical clips](#vertical-clips)).
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip that a clip record says Trady made, and the `.srt`
@@ -103,6 +104,40 @@ cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
 one, with a partial clip in it. Trady does not remove such a folder later,
 since another run into the same folder may be using it: remove it by hand
 when no `clip create` runs there.
+
+## Vertical clips
+
+`clip create --frame MODE` says which picture each clip gets:
+
+| Mode | Clip |
+|---|---|
+| `original` (default) | The recording's own size and shape |
+| `crop` | Vertical 9:16, 1080x1920: the picture fills the frame, and what sticks out on the sides is cut off evenly |
+| `blur` | Vertical 9:16, 1080x1920: the whole picture in the middle, over a blurred copy of itself that fills the frame |
+
+```bash
+trady clip create ep1 --frame crop
+trady clip create ep1 --frame blur --dry-run   # shows the ffmpeg filter
+```
+
+Both vertical modes are one ffmpeg filter and need no model: `crop` keeps
+the middle of the picture, so a speaker at the edge can fall outside it;
+`blur` keeps everything. These are the filters `--dry-run` shows:
+
+| Mode | ffmpeg `-vf` |
+|---|---|
+| `crop` | `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1` |
+| `blur` | `split[back][front];[back]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[blurred];[front]scale=1080:1920:force_original_aspect_ratio=decrease[sharp];[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1` |
+
+Captions are drawn on the vertical picture, after the frame is made. In a
+vertical clip they stand a quarter of the height above the bottom, clear
+of the buttons a phone app lays over the lower part
+([captions.md](captions.md#how-the-captions-look)).
+
+A recording that ffprobe read and found no picture in (audio only) has no
+vertical frame: `--frame crop` or `blur` stops with `FRAME_UNSUPPORTED`
+(exit 2) before a run starts. The result of a run, and of `--dry-run`,
+names the frame and the size of the clips (`frame`, `width`, `height`).
 
 ## Long runs
 

@@ -12,6 +12,8 @@ changes go into one release; not every merge gets a tag.
 
 ### Added
 
+- `trady clip create NAME --frame crop|blur` cuts vertical 9:16 clips at 1080x1920 with one ffmpeg filter, without a model: `crop` fills the frame from the middle of the picture, and `blur` puts the whole picture over a blurred copy of itself. Captions are drawn on the vertical picture, a quarter of the height above the bottom. `--frame original`, the default, keeps the recording's frame as before. The result and `--dry-run` name the frame and the clip size, and `--dry-run` shows the ffmpeg filter. A recording without a picture stops with the new error code `FRAME_UNSUPPORTED` (exit 2).
+
 - `brew install sgnd/tap/trady` on macOS and Linux. The release workflow writes the formula from the `checksums.txt` of every release that is the highest version, checks it, and pushes it to sgnd/homebrew-tap.
 - `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`, on Windows amd64 and arm64. The release workflow writes the manifest from the same `checksums.txt`, checks it, and pushes it to sgnd/scoop-bucket, whose own check installs it with Scoop on Windows and runs it.
 
