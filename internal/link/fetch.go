@@ -113,10 +113,44 @@ func Fetch(ctx context.Context, r Request) (Result, error) {
 	}
 	res, err := fetch(ctx, r)
 	if err != nil {
-		_ = os.RemoveAll(r.Dir)
+		if rerr := removeFolder(r.Dir); rerr != nil {
+			return Result{}, notRemoved(err, r.Dir, rerr)
+		}
 		return Result{}, err
 	}
 	return res, nil
+}
+
+// removeAll, removeTries and removeWait remove a failed fetch's folder;
+// tests replace them.
+var (
+	removeAll   = os.RemoveAll
+	removeTries = 20
+	removeWait  = 100 * time.Millisecond
+)
+
+// removeFolder removes dir, trying again for a short while: on Windows a
+// file stays in use for a moment after the process that held it ended.
+func removeFolder(dir string) error {
+	var err error
+	for i := 0; i < removeTries; i++ {
+		if err = removeAll(dir); err == nil {
+			return nil
+		}
+		time.Sleep(removeWait)
+	}
+	return err
+}
+
+// notRemoved adds to a fetch's error that its folder is still on disk,
+// naming it, so it is never left without a word.
+func notRemoved(err error, dir string, rerr error) error {
+	left := fmt.Sprintf("; Trady could not remove its folder %s: %v", dir, rerr)
+	var fe *FetchError
+	if errors.As(err, &fe) {
+		return &FetchError{Reason: fe.Reason + left, Output: fe.Output}
+	}
+	return fmt.Errorf("%w%s", err, left)
 }
 
 func fetch(ctx context.Context, r Request) (_ Result, err error) {

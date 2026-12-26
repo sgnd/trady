@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -65,6 +66,7 @@ func (t *tree) kill() error {
 	t.mu.Lock()
 	if t.job != 0 {
 		_ = windows.TerminateJobObject(t.job, 1)
+		waitEmpty(t.job)
 	}
 	t.mu.Unlock()
 	if t.cmd.Process == nil {
@@ -74,4 +76,23 @@ func (t *tree) kill() error {
 		return err
 	}
 	return nil
+}
+
+// basicAccounting is JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.
+type basicAccounting struct {
+	TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime int64
+	TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
+}
+
+// waitEmpty waits, at most 5 seconds, until no process of the job runs:
+// TerminateJobObject only starts the end of each process, and a process
+// that still runs holds its files and its working folder.
+func waitEmpty(job windows.Handle) {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		var info basicAccounting
+		if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
+			uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil || info.ActiveProcesses == 0 {
+			return
+		}
+	}
 }

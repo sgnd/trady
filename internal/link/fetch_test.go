@@ -253,6 +253,23 @@ func TestFetchFailureEndsTheTree(t *testing.T) {
 	childStopped(t, bin)
 }
 
+// A folder that cannot be removed after a failed fetch is never left
+// without a word: the error names it.
+func TestFetchNamesAFolderItCannotRemove(t *testing.T) {
+	oldRemove, oldWait := removeAll, removeWait
+	removeAll = func(string) error { return errors.New("the file is in use") }
+	removeWait = time.Millisecond
+	t.Cleanup(func() { removeAll, removeWait = oldRemove, oldWait })
+	_, err, dir, _ := fetchWith(t, linktest.Fake{Exit: 1}, false, testLimits)
+	reason, _ := reasonOf(t, err)
+	if !strings.Contains(reason, "yt-dlp failed") || !strings.Contains(reason, "could not remove its folder "+dir) || !strings.Contains(reason, "in use") {
+		t.Errorf("reason %q does not name the folder left on disk", reason)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("the folder: %v", err)
+	}
+}
+
 // A download that grows past the folder cap is stopped while it runs.
 func TestFetchFolderCap(t *testing.T) {
 	lim := testLimits
