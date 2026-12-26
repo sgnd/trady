@@ -62,7 +62,9 @@ windows. The `selection` field in the result says which and why.
 The cue words follow the language of the transcript. Trady has its own
 lists for English (`en`) and Indonesian (`id`): words of strong opinion
 and contrast, question words, steps and numbers, the words a story starts
-with, and emphasis. An Indonesian word also counts with the particle
+with, and superlatives. Indonesian words that plain talk uses all the
+time (`tapi`, `terus`, `banget`, `sekali` and the like) are not cue
+words. An Indonesian word also counts with the particle
 `-nya`, `-lah`, `-kah` or `-pun` on it (`rahasianya` counts as
 `rahasia`). A transcript in another language is scored by the rules that
 need no words (questions, exclamations, numbers, speech pace), and
