@@ -122,12 +122,15 @@ trady clip create ep1 --frame blur --dry-run   # shows the ffmpeg filter
 
 Both vertical modes are one ffmpeg filter and need no model: `crop` keeps
 the middle of the picture, so a speaker at the edge can fall outside it;
-`blur` keeps everything. These are the filters `--dry-run` shows:
+`blur` keeps everything. Both first make the pixels square
+(`scale=iw*sar:ih`), so a recording stored with wide pixels, such as
+1440x1080 shown as 16:9, keeps its shape. These are the filters
+`--dry-run` shows:
 
 | Mode | ffmpeg `-vf` |
 |---|---|
-| `crop` | `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1` |
-| `blur` | `split[back][front];[back]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[blurred];[front]scale=1080:1920:force_original_aspect_ratio=decrease[sharp];[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1` |
+| `crop` | `scale=iw*sar:ih,setsar=1,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1` |
+| `blur` | `scale=iw*sar:ih,setsar=1,split[back][front];[back]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[blurred];[front]scale=1080:1920:force_original_aspect_ratio=decrease[sharp];[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1` |
 
 Captions are drawn on the vertical picture, after the frame is made. In a
 vertical clip they stand a quarter of the height above the bottom, clear

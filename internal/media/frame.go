@@ -57,15 +57,20 @@ func (f Frame) Size(width, height int) (int, int) {
 // off what sticks out on both sides (or top and bottom) evenly.
 const fill = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
 
+// squarePixels makes the pixels square first: a recording stored with wide
+// or narrow pixels (1440x1080 shown as 16:9) is scaled to the shape it is
+// shown in, so the frame's own scale keeps that shape.
+const squarePixels = "scale=iw*sar:ih,setsar=1,"
+
 // Filter is the ffmpeg video filter that makes frame f, "" for the
-// recording's own. setsar=1 keeps the pixels square, so players show
-// 1080x1920 as 9:16.
+// recording's own. The last setsar=1 keeps the pixels square, so players
+// show 1080x1920 as 9:16.
 func (f Frame) Filter() string {
 	switch f {
 	case FrameCrop:
-		return fill + ",setsar=1"
+		return squarePixels + fill + ",setsar=1"
 	case FrameBlur:
-		return "split[back][front];" +
+		return squarePixels + "split[back][front];" +
 			"[back]" + fill + ",boxblur=20:2[blurred];" +
 			"[front]scale=1080:1920:force_original_aspect_ratio=decrease[sharp];" +
 			"[blurred][sharp]overlay=(W-w)/2:(H-h)/2,setsar=1"
