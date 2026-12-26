@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sgnd/trady/internal/out"
@@ -181,14 +182,23 @@ func (t mcpTool) info() toolInfo {
 	d += " The result is the JSON envelope of `trady " + t.cmd.Path + " -o json`; on an error, read error.code and error.hint."
 	return toolInfo{
 		Name: t.name(), Title: t.cmd.Short, Description: d, InputSchema: s,
-		Annotations: toolAnnotations{ReadOnlyHint: t.cmd.Tier == tierRead, DestructiveHint: verb == "remove",
+		Annotations: toolAnnotations{ReadOnlyHint: t.cmd.Tier == tierRead, DestructiveHint: t.destructive(verb),
 			IdempotentHint: t.cmd.Tier == tierRead, OpenWorldHint: false},
 	}
 }
 
+// destructive says whether the tool can take away something that was
+// there: a remove, or a command that replaces files with --overwrite.
+func (t mcpTool) destructive(verb string) bool {
+	_, overwrite := t.cmd.flag("--overwrite")
+	return verb == "remove" || overwrite
+}
+
 // argv turns the arguments of a call into the words of the command line:
 // the flags, then "--" and the words, so a word is never read as a flag.
-// An argument that does not fit the tool's input schema is a usage error.
+// A call that starts a run or reads one waits mcpWait unless it says;
+// --stop and --remove take no wait. An argument that does not fit the
+// tool's input schema is a usage error.
 func (t mcpTool) argv(in map[string]json.RawMessage) ([]string, *out.Error) {
 	known := map[string]bool{}
 	for _, a := range t.args {
@@ -204,6 +214,7 @@ func (t mcpTool) argv(in map[string]json.RawMessage) ([]string, *out.Error) {
 		}
 	}
 	var words, pos []string
+	readsRun := true // --stop and --remove end or clear a run; they do not wait for one
 	for _, f := range t.cmd.Flags {
 		raw, ok := in[propName(f)]
 		if !ok || string(raw) == "null" {
@@ -214,8 +225,11 @@ func (t mcpTool) argv(in map[string]json.RawMessage) ([]string, *out.Error) {
 			return nil, out.Usage("%s: %s", t.name(), err).WithHint(toolHint)
 		}
 		words = append(words, w...)
+		if len(w) > 0 && (f.Name == "--stop" || f.Name == "--remove") {
+			readsRun = false
+		}
 	}
-	if _, ok := t.cmd.flag("--wait"); ok {
+	if _, ok := t.cmd.flag("--wait"); ok && readsRun {
 		if raw, given := in["wait"]; !given || string(raw) == "null" {
 			words = append(words, "--wait="+mcpWait.String())
 		}
@@ -294,26 +308,42 @@ func flagWords(f flag, raw json.RawMessage) ([]string, error) {
 	return []string{f.Name + "=" + v}, nil
 }
 
+// callMu makes calls one at a time: a call swaps the package's printer
+// and its agent switch, which every command reads.
+var callMu sync.Mutex
+
 // call runs the tool's command with the arguments, as an AI agent, and
-// returns its JSON envelope and exit code. A usage error is an argument
-// that does not fit the tool; the command did not run.
-func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (json.RawMessage, int, *out.Error) {
+// returns its JSON envelope and exit code. An argument that does not fit
+// the tool is a USAGE envelope, and the command does not run. A command
+// that panics gives an ERROR envelope; the server goes on.
+func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (envelope json.RawMessage, code int) {
+	callMu.Lock()
+	defer callMu.Unlock()
+	var buf bytes.Buffer
+	p := &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
+	oldP, oldAgent := out.P, isAgent
+	out.P, isAgent = p, func() bool { return true }
+	defer func() { out.P, isAgent = oldP, oldAgent }()
+	fail := func(err error) (json.RawMessage, int) {
+		buf.Reset()
+		code := p.Fail(err)
+		return bytes.TrimSpace(buf.Bytes()), code
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			envelope, code = fail(errc(codeError, "Trady failed inside %s: %v", t.cmd.Path, r))
+		}
+	}()
+	p.Reset(t.cmd.Path)
 	words, uerr := t.argv(in)
 	if uerr != nil {
-		return nil, uerr.Exit, uerr
+		return fail(uerr)
 	}
-	var buf bytes.Buffer
-	oldP, oldAgent := out.P, isAgent
-	out.P = &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
-	isAgent = func() bool { return true }
-	defer func() { out.P, isAgent = oldP, oldAgent }()
-	code := runCommand(ctx, t.cmd, words)
-	env := bytes.TrimSpace(buf.Bytes())
-	if !json.Valid(env) || bytes.Count(env, []byte("\n")) > 0 {
+	code = runCommand(ctx, t.cmd, words)
+	envelope = bytes.TrimSpace(buf.Bytes())
+	if !json.Valid(envelope) || bytes.Count(envelope, []byte("\n")) > 0 {
 		// every command prints one envelope; anything else is a bug in Trady
-		buf.Reset()
-		code = out.P.Fail(fmt.Errorf("%s printed no single JSON envelope", t.cmd.Path))
-		env = bytes.TrimSpace(buf.Bytes())
+		return fail(fmt.Errorf("%s printed no single JSON envelope", t.cmd.Path))
 	}
-	return env, code, nil
+	return envelope, code
 }

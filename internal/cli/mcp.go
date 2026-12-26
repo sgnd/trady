@@ -236,6 +236,8 @@ func (s *mcpServer) handle(ctx context.Context, line []byte) error {
 		return s.fail(m.ID, &rpcError{Code: rpcInvalidRequest, Message: `a request has "jsonrpc": "2.0" and a method`})
 	case !isRequest:
 		return nil // notifications/initialized, notifications/cancelled of a call that ended, and others
+	case !validID(m.ID):
+		return s.fail(nil, &rpcError{Code: rpcInvalidRequest, Message: "a request's id is a string or a number"})
 	}
 	switch m.Method {
 	case "initialize":
@@ -291,29 +293,25 @@ func (s *mcpServer) callTool(ctx context.Context, id, params json.RawMessage) er
 		}
 	}
 	type done struct {
-		env  json.RawMessage
-		exit int
-		uerr *out.Error
+		envelope json.RawMessage
+		exit     int
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	result := make(chan done, 1)
 	go func() {
-		env, exit, uerr := t.call(cctx, args)
-		result <- done{env, exit, uerr}
+		envelope, exit := t.call(cctx, args)
+		result <- done{envelope, exit}
 	}()
 	lines, cancelled := s.lines, false
 	for {
 		select {
 		case r := <-result:
-			switch {
-			case cancelled:
+			if cancelled {
 				return nil
-			case r.uerr != nil:
-				return s.fail(id, tradyRPCError(r.uerr))
 			}
-			return s.reply(id, toolResult{Content: []toolContent{{Type: "text", Text: string(r.env)}},
-				StructuredContent: r.env, IsError: r.exit != 0})
+			return s.reply(id, toolResult{Content: []toolContent{{Type: "text", Text: string(r.envelope)}},
+				StructuredContent: r.envelope, IsError: r.exit != 0})
 		case line, ok := <-lines:
 			if !ok {
 				lines = nil // the client closed stdin; the call ends on its own
@@ -336,6 +334,19 @@ func (s *mcpServer) callTool(ctx context.Context, id, params json.RawMessage) er
 			s.pending = append(s.pending, line)
 		}
 	}
+}
+
+// validID says whether id is a string or a number, as JSON-RPC wants it.
+func validID(id json.RawMessage) bool {
+	var v any
+	if json.Unmarshal(id, &v) != nil {
+		return false
+	}
+	switch v.(type) {
+	case string, float64:
+		return true
+	}
+	return false
 }
 
 // sameID says whether the requestId of a notifications/cancelled is id.

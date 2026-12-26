@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,12 +31,18 @@ type mcpClient struct {
 
 func startMCP(t *testing.T) *mcpClient {
 	t.Helper()
+	return startMCPWith(t, mcpTools())
+}
+
+// startMCPWith serves the given tools.
+func startMCPWith(t *testing.T, tools []mcpTool) *mcpClient {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	c := &mcpClient{t: t, in: inW, outs: bufio.NewScanner(outR), done: make(chan error, 1)}
 	c.outs.Buffer(make([]byte, 64*1024), 16<<20)
 	go func() {
-		err := serveMCP(context.Background(), inR, outW, mcpTools())
+		err := serveMCP(context.Background(), inR, outW, tools)
 		_ = outW.Close()
 		c.done <- err
 	}()
@@ -192,6 +199,18 @@ func TestMCPFraming(t *testing.T) {
 	if code, _, _ := rpcErrorOf(t, c.request(5, "resources/list", nil)); code != rpcMethodNotFound {
 		t.Errorf("resources/list: code %v, want %d", code, rpcMethodNotFound)
 	}
+	// JSON-RPC: an id is a string or a number; a string id is answered as it came
+	for _, id := range []string{`null`, `{"a":1}`, `[1]`, `true`} {
+		c.sendLine(`{"jsonrpc":"2.0","id":` + id + `,"method":"ping"}`)
+		m := c.recv()
+		if code, _, _ := rpcErrorOf(t, m); code != rpcInvalidRequest || m["id"] != nil {
+			t.Errorf("id %s: %v, want %d with id null", id, m, rpcInvalidRequest)
+		}
+	}
+	c.sendLine(`{"jsonrpc":"2.0","id":"a-1","method":"ping"}`)
+	if m := c.recv(); m["id"] != "a-1" || m["result"] == nil {
+		t.Errorf("a string id: %v", m)
+	}
 }
 
 // initialize answers with the version the client asked for when the server
@@ -255,6 +274,11 @@ func TestMCPToolsList(t *testing.T) {
 		want++
 		checkToolSchema(t, cmd, tool)
 	}
+	for name, destructive := range map[string]bool{"clip_create": true, "moment_remove": true, "source_remove": true, "moment_add": false, "source_list": false} {
+		if ann, _ := byName[name]["annotations"].(map[string]any); ann["destructiveHint"] != destructive {
+			t.Errorf("%s: destructiveHint %v, want %v", name, ann["destructiveHint"], destructive)
+		}
+	}
 	if len(byName) != want || want < 20 {
 		t.Errorf("%d tools, want %d (at least 20)", len(byName), want)
 	}
@@ -277,7 +301,9 @@ func checkToolSchema(t *testing.T, cmd *command, tool map[string]any) {
 		t.Errorf("%s: description %q", cmd.Path, d)
 	}
 	ann, _ := tool["annotations"].(map[string]any)
-	if ann["readOnlyHint"] != (cmd.Tier == tierRead) || ann["openWorldHint"] != false {
+	_, verb := cmd.words()
+	_, overwrite := cmd.flag("--overwrite")
+	if ann["readOnlyHint"] != (cmd.Tier == tierRead) || ann["openWorldHint"] != false || ann["destructiveHint"] != (verb == "remove" || overwrite) {
 		t.Errorf("%s: annotations %v", cmd.Path, ann)
 	}
 	for name, p := range props {
@@ -365,6 +391,10 @@ func TestToolArgv(t *testing.T) {
 		{"clip_create", `{"name": "ep1"}`, []string{"--wait=30s", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "wait": "0"}`, []string{"--wait=0", "--", "ep1"}},
 		{"clip_create", `{"name": "ep1", "to": "/abs/out", "wait": null}`, []string{"--to=/abs/out", "--wait=30s", "--", "ep1"}},
+		{"clip_create", `{"name": "ep1", "attach": "x", "offset": 12}`, []string{"--attach=x", "--offset=12", "--wait=30s", "--", "ep1"}},
+		{"clip_create", `{"name": "ep1", "attach": "x", "stop": true}`, []string{"--attach=x", "--stop", "--", "ep1"}},
+		{"transcript_create", `{"name": "ep1", "attach": "x", "remove": true, "dry_run": true}`, []string{"--attach=x", "--remove", "--dry-run", "--", "ep1"}},
+		{"clip_create", `{"name": "ep1", "attach": "x", "stop": false}`, []string{"--attach=x", "--wait=30s", "--", "ep1"}},
 		{"source_add", `{"name": "ep2", "path": "/media/ep2.mp4"}`, []string{"--", "ep2", "/media/ep2.mp4"}},
 		{"schema", `{"command": ["moment", "add"]}`, []string{"--", "moment", "add"}},
 	}
@@ -380,40 +410,72 @@ func TestToolArgv(t *testing.T) {
 	}
 }
 
-// An argument that does not fit the tool's input schema is a JSON-RPC
-// error (invalid params) with Trady's code USAGE, and nothing runs.
+// An argument that does not fit the tool's input schema is a tool result
+// with isError and the USAGE envelope of the tool's command, as MCP wants
+// for errors the model can fix; nothing runs. A tool that is not there and
+// arguments that are no object are JSON-RPC errors (invalid params).
 func TestMCPArgumentErrors(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	c := startMCP(t)
-	for i, tc := range []struct {
-		params string
-		want   string // a word of the message
+	for _, tc := range []struct {
+		tool, args string
+		want       string // a word of the message
 	}{
-		{`{"name": "nosuch", "arguments": {}}`, "no tool"},
-		{`{"name": "source_list", "arguments": {"bogus": 1}}`, "no argument"},
-		{`{"name": "source_list", "arguments": {"limit": "3"}}`, "number"},
-		{`{"name": "source_list", "arguments": {"limit": -1}}`, "0 or more"},
-		{`{"name": "source_list", "arguments": {"limit": 1.5}}`, "whole number"},
-		{`{"name": "moment_add", "arguments": {"name": "ep1", "start": 1, "end": 20, "dry_run": "yes"}}`, "true or false"},
-		{`{"name": "moment_add", "arguments": {"start": 1, "end": 20}}`, "needs name"},
-		{`{"name": "moment_add", "arguments": {"name": 5, "start": 1, "end": 20}}`, "string"},
-		{`{"name": "engine_test", "arguments": {"names": "ffmpeg"}}`, "list of strings"},
-		{`{"name": "source_add", "arguments": {"name": "ep2", "path": "ep2.mp4"}}`, "absolute path"},
-		{`{"name": "clip_create", "arguments": {"name": "ep1", "to": "clips"}}`, "absolute path"},
-		{`{"name": "source_list", "arguments": [1]}`, "object"},
+		{"source_list", `{"bogus": 1}`, "no argument"},
+		{"source_list", `{"limit": "3"}`, "number"},
+		{"source_list", `{"limit": -1}`, "0 or more"},
+		{"source_list", `{"limit": 1.5}`, "whole number"},
+		{"moment_add", `{"name": "ep1", "start": 1, "end": 20, "dry_run": "yes"}`, "true or false"},
+		{"moment_add", `{"start": 1, "end": 20}`, "needs name"},
+		{"moment_add", `{"name": 5, "start": 1, "end": 20}`, "string"},
+		{"engine_test", `{"names": "ffmpeg"}`, "list of strings"},
+		{"source_add", `{"name": "ep2", "path": "ep2.mp4"}`, "absolute path"},
+		{"clip_create", `{"name": "ep1", "to": "clips"}`, "absolute path"},
 	} {
-		var params any
-		_ = json.Unmarshal([]byte(tc.params), &params)
-		m := c.request(i+1, "tools/call", params)
-		code, tcode, exit := rpcErrorOf(t, m)
-		msg, _ := m["error"].(map[string]any)["message"].(string)
-		if code != rpcInvalidParams || tcode != codeUsage || exit != out.ExitUsage || !strings.Contains(msg, tc.want) {
-			t.Errorf("%s: code %v, %s, exit %v, %q; want %d USAGE exit 2 with %q", tc.params, code, tcode, exit, msg, rpcInvalidParams, tc.want)
+		var args map[string]any
+		_ = json.Unmarshal([]byte(tc.args), &args)
+		env := envelopeOf(t, c.callTool(tc.tool, args))
+		code, msg, hint := errorOf(env)
+		cmd := strings.ReplaceAll(tc.tool, "_", " ")
+		if code != codeUsage || env["command"] != cmd || !strings.Contains(msg, tc.want) || hint != toolHint {
+			t.Errorf("%s %s: %v; want USAGE of %s with %q", tc.tool, tc.args, env, cmd, tc.want)
+		}
+	}
+	for i, params := range []string{
+		`{"name": "nosuch", "arguments": {}}`,
+		`{"name": "source_list", "arguments": [1]}`,
+		`[1]`,
+	} {
+		var v any
+		_ = json.Unmarshal([]byte(params), &v)
+		code, tcode, _ := rpcErrorOf(t, c.request(i+1, "tools/call", v))
+		if code != rpcInvalidParams {
+			t.Errorf("%s: code %v, %s; want %d", params, code, tcode, rpcInvalidParams)
 		}
 	}
 	moments, _ := inventory.ListMoments(ctx, src.ID)
 	if len(moments) != 0 {
 		t.Errorf("a refused call added moments: %v", moments)
+	}
+}
+
+// A command that panics answers its call with an ERROR envelope and
+// isError; the server goes on, and the printer and agent switch are back.
+func TestMCPToolPanic(t *testing.T) {
+	withRecording(t, 600)
+	boom := mcpTool{cmd: &command{Path: "boom", Short: "Panic", Tier: tierRead, Agent: agentMayRun,
+		run: func(call) int { panic("a bug") }}}
+	before := out.P
+	c := startMCPWith(t, append(mcpTools(), boom))
+	env := envelopeOf(t, c.callTool("boom", nil))
+	if code, msg, _ := errorOf(env); code != codeError || !strings.Contains(msg, "a bug") || env["command"] != "boom" {
+		t.Errorf("a panic: %v", env)
+	}
+	if env := envelopeOf(t, c.callTool("version", nil)); env["ok"] != true {
+		t.Errorf("version after a panic: %v", env)
+	}
+	if out.P != before {
+		t.Error("the panic left the printer swapped")
 	}
 }
 
@@ -554,6 +616,33 @@ func TestMCPLongRun(t *testing.T) {
 	}
 }
 
+// A run started over MCP can be stopped and its record removed over MCP:
+// stop and remove take no wait, which the command refuses beside them.
+func TestMCPStopAndRemove(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	holdRuns(t)
+	c := startMCP(t)
+	env := envelopeOf(t, c.callTool("clip_create", map[string]any{"name": "ep1", "to": filepath.Join(t.TempDir(), "out"), "wait": "0"}))
+	id, _ := dataOf(env)["run"].(string)
+	if len(id) != 52 {
+		t.Fatalf("clip_create wait 0: %v", env)
+	}
+	waitRunning(t, id)
+	env = envelopeOf(t, c.callTool("clip_create", map[string]any{"name": "ep1", "attach": id, "stop": true}))
+	if env["ok"] != true || dataOf(env)["status"] != "stopped" || alive(t, id) {
+		t.Fatalf("clip_create stop: %v", env)
+	}
+	env = envelopeOf(t, c.callTool("clip_create", map[string]any{"name": "ep1", "attach": id, "remove": true}))
+	if env["ok"] != true {
+		t.Fatalf("clip_create remove: %v", env)
+	}
+	if st := envelopeOf(t, c.callTool("status", nil)); strings.Contains(mustJSON(t, st), id) {
+		t.Errorf("status still lists run %s: %v", id, st)
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -638,4 +727,25 @@ func TestAgentMCPStart(t *testing.T) {
 	if code != out.ExitError || stdout != "" || !strings.Contains(stderr, "longer than") {
 		t.Errorf("a long line: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
+}
+
+// A call swaps the package's printer, so calls run one at a time: calls
+// from many goroutines each get their own command's envelope.
+func TestMCPCallsOneAtATime(t *testing.T) {
+	withRecording(t, 600)
+	tools := []mcpTool{toolNamed(t, "version"), toolNamed(t, "source_list")}
+	var wg sync.WaitGroup
+	for i := range 16 {
+		tool := tools[i%2]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, code := tool.call(context.Background(), nil)
+			var e map[string]any
+			if json.Unmarshal(got, &e) != nil || code != 0 || e["command"] != tool.cmd.Path {
+				t.Errorf("%s: exit %d, %s", tool.name(), code, got)
+			}
+		}()
+	}
+	wg.Wait()
 }
