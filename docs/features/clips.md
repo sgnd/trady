@@ -58,6 +58,16 @@ part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
 windows. The `selection` field in the result says which and why.
+
+The cue words follow the language of the transcript. Trady has its own
+lists for English (`en`) and Indonesian (`id`): words of strong opinion
+and contrast, question words, steps and numbers, the words a story starts
+with, and emphasis. An Indonesian word also counts with the particle
+`-nya`, `-lah`, `-kah` or `-pun` on it (`rahasianya` counts as
+`rahasia`). A transcript in another language is scored by the rules that
+need no words (questions, exclamations, numbers, speech pace), and
+`selection` says it was scored without cue words. A transcript without a
+language, made before Trady kept one, is scored in English as before.
 `moment create` replaces the scored moments and the clips of the last
 scoring; picked moments stay.
 

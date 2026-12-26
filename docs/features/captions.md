@@ -99,6 +99,17 @@ that stands higher keeps its own place. `trady style list` lists the styles and
 picks one. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.
 
+whisper.cpp finds the language of the speech itself. `transcript create
+--language CODE` names it instead, as one of the codes whisper.cpp knows
+(`en`, `id`, `ms`, `ja` and 96 more; `auto` is the default). Name it when
+whisper.cpp guesses wrong, as it can on a short recording or one that
+mixes languages. Trady passes the code to whisper-cli as its own argument
+after `-l` and refuses any other value with `USAGE` (exit 2). The
+transcript keeps the language, the one given or else the one whisper.cpp
+found, in its `language` field, and moments are scored with the cue words
+of that language ([Clips](clips.md#scope)). An English-only model (a file
+ending in `.en.bin`) transcribes English only.
+
 `clip create --heading on` draws a heading over the captions in the
 same style's font and text colour ([Heading](clips.md#heading)). With
 `--teaser on` the clip opens with its teaser, and its captions run on the
@@ -114,6 +125,7 @@ blocks such as `{\an8}` are dropped.
 
 ```bash
 trady transcript create ep1     # make and save the transcript
+trady transcript create ep1 --language id   # the speech is Indonesian
 trady transcript read ep1       # show it
 trady clip create ep1           # clips get captions from the transcript
 ```

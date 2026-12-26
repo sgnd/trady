@@ -172,7 +172,7 @@ N`, `--stop` and `--remove`.
 | `trady source list` | List the recordings |
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
 | `trady source remove NAME` | Take a recording and its records out of Trady's list; files stay |
-| `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run |
+| `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
 | `trady moment create NAME` | Score the transcript and save the best moments; picks stay |
@@ -195,7 +195,8 @@ N`, `--stop` and `--remove`.
 ## Scope
 
 With a transcript, `moment create` ranks moments with simple local rules
-(cue words, questions, numbers, speech pace), not an AI judge. Without one
+(cue words in English or Indonesian, questions, numbers, speech pace), not
+an AI judge. Without one
 it uses evenly spaced windows. Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
 by word when whisper.cpp and a model are installed, in the style `highlight`: up to four words a line,

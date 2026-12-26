@@ -10,6 +10,16 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Added
+
+- `trady transcript create --language CODE` names the language of the speech instead of letting whisper.cpp find it: one of the 100 codes whisper.cpp knows, such as `en` or `id`, or `auto`, the default. Trady passes it to whisper-cli as its own argument after `-l`; any other value is a `USAGE` error (exit 2) and starts no run. `--dry-run` names the language and keeps it in the run's `flags`.
+- A transcript keeps its language in a new `language` field (in `transcript read` and the result of `transcript create`): the one given, else the one whisper.cpp found. A transcript made before this has none.
+- `moment create`, and the scoring and teasers of `clip create`, use the cue words of the transcript's language. New: an Indonesian list of Trady's own (opinion and contrast, question words, steps and numbers, story openers, emphasis; a word also counts with `-nya`, `-lah`, `-kah` or `-pun`). A language without a list is scored by the rules that need no words (questions, exclamations, numbers, speech pace): `selection` and the `note` of `transcript create` say so.
+
+### Changed
+
+- English scoring is unchanged: a transcript in English, or one without a language, gets the same moments and scores as in v1.2.0. A transcript that whisper.cpp found to be in a language other than English or Indonesian is now scored without the English cue words.
+
 ## v1.2.0 - 2026-12-26
 
 ### Added

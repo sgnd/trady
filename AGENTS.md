@@ -24,6 +24,8 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
    come back with the hint's `--attach ID --offset N`; never start it again. `trady status` lists the runs.
 9. Every command that changes something takes `--dry-run`: use it to see what would change before you change it.
 10. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON. The same rules hold.
+11. When whisper.cpp finds the wrong language (`language` in `transcript read`), run `transcript create NAME --language CODE`
+    (such as `id`), then `moment create NAME`. Cue words exist for English and Indonesian; `selection` says when none were used.
 
 ## Commands
 
