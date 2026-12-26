@@ -171,16 +171,20 @@ trady clip create ep1 --heading-text "Watch this" --heading-for all
 |---|---|
 | Text | The caption style's font and text colour, at the captions' size, bold, in a box of the style's outline colour; long text wraps onto more lines |
 | Place | The top centre: 6% of the height below the top in the recording's frame, 12% in a vertical frame, clear of the bar a phone app lays over the top |
-| Time | From the clip's first frame (the teaser's, when it has one) for `--heading-for` seconds, fading in and out over 0.2 s; never past the clip's end |
+| Time | From where the moment starts for `--heading-for` seconds, fading in and out over 0.2 s; never past the clip's end. With a teaser, the heading comes when the moment starts, after the teaser: the teaser shows none |
 
 The heading is burned in with libass, in the same ffmpeg run as the cut,
 after the frame and the captions. A scored moment's title is its first
-sentence; a moment picked with `moment add` without `--title` is titled
-`Picked moment`, and the even windows Trady falls back to are `Moment 1`
-and on, so give those a `--title` or use `--heading-text`. Markup in a
+sentence. A moment without a title of its own gets no heading from
+`--heading on`: one picked with `moment add` without `--title` (titled
+`Picked moment`), and the even windows Trady falls back to (`Moment 1`
+and on). Its clip is cut without a heading, `clip list` notes why, and
+the result's `heading_note` counts those clips; give the moment a
+`--title`, or use `--heading-text`, which every clip gets. Markup in a
 title cannot restyle the heading: style blocks such as `{\an8}` are
-dropped. When this ffmpeg has no libass, or a moment's title has no text
-left, the clip is cut without a heading, and `clip list` notes why. A
+dropped. When this ffmpeg has no libass, or a title has no text left
+once markup is dropped, the clip is cut without a heading, and
+`clip list` notes why. A
 recording that ffprobe read and found no picture in has nothing to draw
 on: `--heading` stops with `HEADING_UNSUPPORTED` (exit 2) before a run
 starts.

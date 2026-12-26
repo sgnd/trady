@@ -185,7 +185,7 @@ func momentAdd(c call) int {
 	}
 	title := strings.TrimSpace(c.vals["--title"])
 	if title == "" {
-		title = "Picked moment"
+		title = media.PickTitle
 	}
 	if p := titleProblem(title); p != "" {
 		return c.fail(c.usage("moment add: --title %s", p))

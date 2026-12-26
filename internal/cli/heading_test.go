@@ -177,7 +177,7 @@ func TestClipCreateHeadingRun(t *testing.T) {
 		!strings.Contains(string(h), "PlayResX: 1920\nPlayResY: 1080\n") {
 		t.Errorf("heading file:\n%s", h)
 	}
-	if sc := sidecarOf(t, to, m); sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "The plan & why", EndSec: 3, Burned: true}) || sc.Teaser != nil {
+	if sc := sidecarOf(t, to, m); sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "The plan & why", StartSec: 0, EndSec: 3, Burned: true}) || sc.Teaser != nil {
 		t.Errorf("sidecar heading %+v, teaser %+v", sc.Heading, sc.Teaser)
 	}
 
@@ -190,7 +190,7 @@ func TestClipCreateHeadingRun(t *testing.T) {
 		!strings.Contains(string(h), ",8,67,67,230,1\n") {
 		t.Errorf("heading file:\n%s", h)
 	}
-	if sc := sidecarOf(t, to, m); sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "Watch this", EndSec: 35, Burned: true}) {
+	if sc := sidecarOf(t, to, m); sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "Watch this", StartSec: 0, EndSec: 35, Burned: true}) {
 		t.Errorf("sidecar heading %+v", sc.Heading)
 	}
 }
@@ -198,7 +198,8 @@ func TestClipCreateHeadingRun(t *testing.T) {
 // --teaser on plays the moment's strongest 2 to 3 seconds of speech before
 // the clip, in the same ffmpeg run: "Hello there" (9.8 to 12 s) before the
 // moment 5 to 40 s. The captions run on the clip's clock, the heading
-// counts from the clip's start, and the sidecar names the teaser's span.
+// starts with the moment, 2.2 s in, and stands 3 s from there (the teaser
+// shows none), and the sidecar names the teaser's span.
 func TestClipCreateTeaserRun(t *testing.T) {
 	src, m, to := withSpeech(t)
 	rec := recordArgs(t)
@@ -220,10 +221,13 @@ func TestClipCreateTeaserRun(t *testing.T) {
 			t.Errorf("captions lack %q:\n%s", line, ass)
 		}
 	}
-	if h, _ := os.ReadFile(rec + ".heading.ass"); !strings.Contains(string(h), "0:00:00.00,0:00:03.00,Heading") {
+	if h, _ := os.ReadFile(rec + ".heading.ass"); !strings.Contains(string(h), "Dialogue: 0,0:00:02.20,0:00:05.20,Heading,") {
 		t.Errorf("heading file:\n%s", h)
 	}
 	sc := sidecarOf(t, to, m)
+	if sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "The plan & why", StartSec: 2.2, EndSec: 5.2, Burned: true}) {
+		t.Errorf("sidecar heading %+v", sc.Heading)
+	}
 	if sc.Teaser == nil || *sc.Teaser != (sidecarTeaser{StartSec: 9.8, EndSec: 12}) || sc.StartSec != 5 || sc.EndSec != 40 {
 		t.Errorf("sidecar teaser %+v, moment %v to %v", sc.Teaser, sc.StartSec, sc.EndSec)
 	}
@@ -267,5 +271,41 @@ func TestClipCreateHeadingWithoutLibass(t *testing.T) {
 	}
 	if sc := sidecarOf(t, to, m); sc.Heading == nil || sc.Heading.Burned {
 		t.Errorf("sidecar heading %+v", sc.Heading)
+	}
+}
+
+// A moment without a title of its own (a pick without --title, an even
+// window) gets no heading from --heading on: the clip is cut without one,
+// with a note, and the result counts it. --heading-text still draws one.
+func TestClipCreateHeadingSkipsPlaceholderTitles(t *testing.T) {
+	ctx, src := withVideo(t) // a pick titled "pick", 10 to 40 s
+	fakeFFmpegWithLibass(t)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: media.PickTitle, Category: "picked", Score: 100, StartSec: 50, EndSec: 70, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(t.TempDir(), "out")
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading", "on")
+	r := resultOf(env)
+	if note, _ := r["heading_note"].(string); code != 0 || !strings.Contains(note, "1 of 2 clips have no heading") {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	for _, cl := range clips {
+		raw, _ := os.ReadFile(cl.Sidecar)
+		var sc clipSidecar
+		if err := json.Unmarshal(raw, &sc); err != nil {
+			t.Fatal(err)
+		}
+		placeholder := sc.Title == media.PickTitle
+		if placeholder != strings.Contains(cl.Note, "no heading: the moment has no title of its own") || placeholder != (sc.Heading == nil) {
+			t.Errorf("clip %q: note %q, heading %+v", sc.Title, cl.Note, sc.Heading)
+		}
+	}
+	rec := recordArgs(t)
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading-text", "Watch this", "--overwrite"); code != 0 || resultOf(env)["heading_note"] != nil {
+		t.Fatalf("--heading-text: exit %d: %v", code, env)
+	}
+	if h, _ := os.ReadFile(rec + ".heading.ass"); !strings.Contains(string(h), "}Watch this\n") {
+		t.Errorf("heading file:\n%s", h)
 	}
 }

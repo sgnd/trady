@@ -44,9 +44,10 @@ type clipSidecar struct {
 }
 
 type sidecarHeading struct {
-	Text   string  `json:"text"`    // as given, before markup is dropped
-	EndSec float64 `json:"end_sec"` // when it goes, in seconds from the clip's start
-	Burned bool    `json:"burned"`  // it is in the picture
+	Text     string  `json:"text"`      // as given, before markup is dropped
+	StartSec float64 `json:"start_sec"` // when it comes, in seconds from the clip's start: where the moment starts
+	EndSec   float64 `json:"end_sec"`   // when it goes, in seconds from the clip's start
+	Burned   bool    `json:"burned"`    // it is in the picture
 }
 
 // sidecarTeaser is where the teaser is in the recording; the moment starts

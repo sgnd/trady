@@ -459,7 +459,7 @@ func TestCutTeaserReal(t *testing.T) {
 		cw, ch := c.f.Size(320, 240)
 		job := CutJob{Src: c.src, Parts: parts, Out: filepath.Join(dir, "out", c.name+".mp4"), Frame: c.f, NoPicture: c.noPicture,
 			Captions: Captions{ASS: ASS(segs, parts, cw, ch, DefaultStyle.ForFrame(c.f)), SRT: SRT(segs, parts), Burn: true},
-			Heading:  HeadingASS("Never trust it", HeadingUntil(3, 6.5), cw, ch, c.f, DefaultStyle.ForFrame(c.f))}
+			Heading:  HeadingASS("Never trust it", 2.5, 2.5+HeadingUntil(3, 4), cw, ch, c.f, DefaultStyle.ForFrame(c.f))}
 		res, err := Cut(context.Background(), job)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)

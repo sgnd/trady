@@ -417,7 +417,7 @@ func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 		}
 		out = append(out, inventory.Moment{
 			SourceID: sourceID,
-			Title:    fmt.Sprintf("Moment %d", i+1),
+			Title:    fmt.Sprintf("Moment %d", i+1), // evenTitle
 			Category: cats[i%len(cats)],
 			Score:    score,
 			StartSec: start,

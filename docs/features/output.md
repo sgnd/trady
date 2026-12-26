@@ -28,7 +28,9 @@ result. In text, the log shows as it comes.
 
 `clip create` gives in its result, and in its `--dry-run` data, `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
-clip when it is known, `heading` and `teaser` (`on` or `off`), and
+clip when it is known, `heading` and `teaser` (`on` or `off`), with
+`heading_note` when some clips got no heading because their moment has
+no title of its own, and
 `sidecar` (`on` or `off`); `--dry-run` adds `filter`, the ffmpeg video
 filter of a vertical frame, `heading_text` and `heading_for` with a
 heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
@@ -76,7 +78,7 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `start_sec`, `end_sec` | Where the clip starts and ends in the recording, in seconds |
 | `frame`, `width`, `height` | The clip's frame and size; no size when the recording's size is not known |
 | `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), and `srt`, the file name of the `.srt` beside the clip when Trady wrote one |
-| `heading` | Only when the clip was cut with a heading: `text` as given, `end_sec` (when it goes, in seconds from the clip's start) and `burned` (it is in the picture) |
+| `heading` | Only when the clip was cut with a heading: `text` as given, `start_sec` and `end_sec` (when it comes and goes, in seconds from the clip's start; it comes where the moment starts, after a teaser) and `burned` (it is in the picture) |
 | `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
 | `text` | The words spoken in the moment, from the transcript; empty without a transcript |
 

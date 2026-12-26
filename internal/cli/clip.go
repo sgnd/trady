@@ -483,7 +483,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	// this run wrote
 	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
-	rendered := 0
+	rendered, untitled := 0, 0
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -527,17 +527,25 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 		job := media.CutJob{Src: src.Path, Parts: parts, Out: path, Frame: frame, Captions: caps,
 			NoPicture: hasNoPicture(src), Replace: overwrite && made[path]}
+		// the heading stands over the moment, from where it starts in the
+		// clip (after a teaser); a title Trady gave in place of one is no heading
 		var headText string
-		var headEnd float64
-		if head.on() {
+		var headFrom, headEnd float64
+		switch {
+		case !head.on():
+		case head.Text == "" && !media.HasOwnTitle(m.Title):
+			untitled++
+			notes = append(notes, "no heading: the moment has no title of its own; give it one with `trady moment add --title`, or use --heading-text")
+		default:
 			headText = head.Text
 			if headText == "" {
 				headText = m.Title
 			}
-			headEnd = media.HeadingUntil(head.seconds(), clipLength(parts))
-			job.Heading = media.HeadingASS(headText, headEnd, width, height, frame, style)
+			headFrom = msRound(clipLength(parts[:len(parts)-1]))
+			headEnd = msRound(headFrom + media.HeadingUntil(head.seconds(), m.EndSec-m.StartSec))
+			job.Heading = media.HeadingASS(headText, headFrom, headEnd, width, height, frame, style)
 			if job.Heading == "" {
-				notes = append(notes, "no heading: the moment has no title")
+				notes = append(notes, "no heading: its text has nothing left to draw once markup is dropped")
 			}
 		}
 		pctx, cancel := media.WithTimeout(ctx)
@@ -567,7 +575,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			}
 			var sideHead *sidecarHeading
 			if job.Heading != "" {
-				sideHead = &sidecarHeading{Text: headText, EndSec: headEnd, Burned: res.Heading}
+				sideHead = &sidecarHeading{Text: headText, StartSec: headFrom, EndSec: headEnd, Burned: res.Heading}
 				if !res.Heading {
 					notes = append(notes, "heading not burned in (this ffmpeg has no libass)")
 				}
@@ -593,6 +601,10 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name,
 		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Sidecar: sidecarMode}
+	if untitled > 0 {
+		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
+			untitled, len(moments), shellQuote(src.Name))
+	}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -655,11 +667,12 @@ type clipCreateData struct {
 	Source      string      `json:"source"`
 	Style       string      `json:"style"`
 	Frame       media.Frame `json:"frame"`
-	Width       int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
-	Height      int         `json:"height,omitempty"` // of each clip
-	Heading     string      `json:"heading"`          // on: a heading at the top of each clip; `clip list` notes a clip without one
-	Teaser      string      `json:"teaser"`           // on: the moment's peak before each clip; `clip list` notes a clip without one
-	Sidecar     string      `json:"sidecar"`          // on: a .json beside each clip
+	Width       int         `json:"width,omitempty"`        // of each clip; 0 when the recording's size is unknown
+	Height      int         `json:"height,omitempty"`       // of each clip
+	Heading     string      `json:"heading"`                // on: a heading at the top of each clip; `clip list` notes a clip without one
+	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading because their moment has no title of its own
+	Teaser      string      `json:"teaser"`                 // on: the moment's peak before each clip; `clip list` notes a clip without one
+	Sidecar     string      `json:"sidecar"`                // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
 	Rendered    int         `json:"rendered"`
 	OutDir      string      `json:"out_dir"`
@@ -674,6 +687,9 @@ func (d clipCreateData) Text() string {
 		frameText(d.Frame, d.Width, d.Height))
 	if d.Heading == modeOn {
 		b.WriteString("\nheading: on")
+		if d.HeadingNote != "" {
+			b.WriteString("; " + d.HeadingNote)
+		}
 	}
 	if d.Teaser == modeOn {
 		b.WriteString("\nteaser: on")
@@ -690,6 +706,10 @@ func clipLength(parts []media.Span) float64 {
 	}
 	return sec
 }
+
+// msRound rounds sec to whole milliseconds, as the sidecar and ffmpeg
+// get times.
+func msRound(sec float64) float64 { return math.Round(sec*1000) / 1000 }
 
 // joinNotes joins the notes of a clip that are not empty.
 func joinNotes(notes []string) string {
