@@ -141,6 +141,17 @@ changed file is kept as `.bak`. The home-wide install is for a person: an agent 
 tries gets `NEEDS_PERSON`, except with `--project` or `--dry-run`. See [AGENTS.md](AGENTS.md) for
 agents that read no skills.
 
+An agent with an MCP client (Claude Desktop, Claude Code, Cursor, Codex)
+can use Trady's commands as tools instead. The client starts `trady agent
+mcp start`, which talks MCP on stdin and stdout, listens on no port, and
+gives each tool the JSON of its command:
+
+```bash
+claude mcp add trady -- trady agent mcp start
+```
+
+The config for each client is in [MCP server](docs/features/mcp.md).
+
 ## Commands
 
 A command is `trady TYPE VERB NAME [ITEM] [flags]`, where NAME is the
@@ -168,7 +179,7 @@ N`, `--stop` and `--remove`.
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
-| `trady clip create NAME` | Cut the moments into captioned clips, as a long run (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--overwrite`) |
+| `trady clip create NAME` | Cut the moments into captioned clips, as a long run, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--sidecar on\|off`, `--overwrite`) |
 | `trady clip list NAME` | List the clips of a recording |
 | `trady style list` | List the caption styles |
 | `trady style show NAME` | Show how a caption style looks: font, size, colours, place |
@@ -179,6 +190,7 @@ N`, `--stop` and `--remove`.
 | `trady model test [NAME...]` | Check each whisper model against its SHA-256 |
 | `trady model install NAME` | Show how to get a model; `--from FILE` checks a downloaded one and copies it in |
 | `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Trady |
+| `trady agent mcp start` | Serve the commands as MCP tools on stdin and stdout, for an AI agent |
 
 ## Scope
 
@@ -200,6 +212,7 @@ inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 - [Captions](docs/features/captions.md)
 - [Privacy](docs/features/privacy.md)
 - [Output](docs/features/output.md)
+- [MCP server](docs/features/mcp.md)
 - [Roadmap](docs/plan.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)

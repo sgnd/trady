@@ -28,8 +28,57 @@ result. In text, the log shows as it comes.
 
 `clip create` gives in its result, and in its `--dry-run` data, `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
-clip when it is known; `--dry-run` adds `filter`, the ffmpeg video filter
-of a vertical frame.
+clip when it is known, and `sidecar` (`on` or `off`); `--dry-run` adds
+`filter`, the ffmpeg video filter of a vertical frame.
+
+The MCP server (`trady agent mcp start`) gives each tool's result as this
+envelope too ([mcp.md](mcp.md)).
+
+## Clip sidecar
+
+`clip create` writes a JSON file beside each clip it cuts, with the clip's
+name and `.json`: `3f2a9c1d.mp4` gets `3f2a9c1d.json`. It says what the
+clip is, for a program that posts or files it, or an agent that picks one.
+`--sidecar off` writes none. The clip's record in `clip list` names it
+(`sidecar`).
+
+```json
+{
+  "contract": 1,
+  "version": "v1.1.0",
+  "clip": "3f2a9c1d.mp4",
+  "source": "ep1",
+  "moment": "3f2a9c1d0b6e4a7c8d1e2f3a4b5c6d7e",
+  "title": "Why the plan failed",
+  "category": "picked",
+  "score": 100,
+  "picked": true,
+  "start_sec": 30,
+  "end_sec": 62.5,
+  "frame": "crop",
+  "width": 1080,
+  "height": 1920,
+  "captions": { "mode": "burn", "style": "highlight", "burned": true },
+  "text": "The plan failed because nobody asked the users first."
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `contract` | The form of this file, 1. New fields may come; a field that changes its meaning raises it |
+| `version` | The Trady that wrote it |
+| `clip` | The clip's file name, in the same folder |
+| `source` | The recording's name in Trady's list |
+| `moment`, `title`, `category`, `score`, `picked` | The moment the clip was cut from, as `moment list` shows it; `picked` is true for a moment picked with `moment add` |
+| `start_sec`, `end_sec` | Where the clip starts and ends in the recording, in seconds |
+| `frame`, `width`, `height` | The clip's frame and size; no size when the recording's size is not known |
+| `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), and `srt`, the file name of the `.srt` beside the clip when Trady wrote one |
+| `text` | The words spoken in the clip, from the transcript; empty without a transcript |
+
+The file is the owner's only (mode 0600), as the `.srt` is. It goes into
+place the way the clip does, never over a file Trady did not make
+([clips.md](clips.md#scope)). A clip whose sidecar could not be written
+stays cut, with a note in `clip list` that says why.
 
 ## Errors
 

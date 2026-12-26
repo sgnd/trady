@@ -55,6 +55,13 @@ func clipCreate(c call) int {
 		}
 		mode = v
 	}
+	sidecar := sidecarOn
+	if v := c.vals["--sidecar"]; v != "" {
+		if v != sidecarOn && v != sidecarOff {
+			return c.fail(c.usage("--sidecar is on or off, not %q", v))
+		}
+		sidecar = v
+	}
 	frame, ok := media.ParseFrame(c.vals["--frame"])
 	if !ok {
 		return c.fail(c.usage("--frame is original, crop or blur, not %q", c.vals["--frame"]))
@@ -75,7 +82,7 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame)}
+	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar}
 	if c.on("--overwrite") {
 		flags["--overwrite"] = "true"
 	}
@@ -83,7 +90,7 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	targets := clipTargets(abs, moments, writesSRT(c.ctx, mode))
+	targets := clipTargets(abs, moments, writesSRT(c.ctx, mode), sidecar == sidecarOn)
 	if known {
 		made, err := madeByTrady(c.ctx, src.ID)
 		if err != nil {
@@ -97,7 +104,7 @@ func clipCreate(c call) int {
 		out.P.DryRun()
 		w, h := frame.Size(src.Width, src.Height)
 		out.P.Print(clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Frame: frame,
-			Width: w, Height: h, Filter: frame.Filter(), Moments: note, Files: targets, Queued: run.HeavyBusy()})
+			Width: w, Height: h, Filter: frame.Filter(), Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()})
 		return 0
 	}
 	return startRun(c, src, flags, wait)
@@ -113,6 +120,7 @@ type clipPlan struct {
 	Width    int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height   int         `json:"height,omitempty"` // of each clip
 	Filter   string      `json:"filter,omitempty"` // the ffmpeg video filter that makes the frame
+	Sidecar  string      `json:"sidecar"`          // on: a .json beside each clip
 	Moments  string      `json:"moments"`
 	Files    []string    `json:"files"` // the files it would write, when the moments are known now
 	Queued   bool        `json:"queued"`
@@ -202,9 +210,10 @@ func clipPath(outDir, momentID string) string {
 	return filepath.Join(outDir, shortID(momentID)+".mp4")
 }
 
-// clipTargets are the files the clips of moments are cut to, and the .srt
-// beside each when the run writes one.
-func clipTargets(outDir string, moments []inventory.Moment, srt bool) []string {
+// clipTargets are the files the clips of moments are cut to, the .srt
+// beside each when the run writes one, and the .json beside each when it
+// writes the sidecar.
+func clipTargets(outDir string, moments []inventory.Moment, srt, sidecar bool) []string {
 	targets := []string{}
 	for _, m := range moments {
 		p := clipPath(outDir, m.ID)
@@ -212,12 +221,15 @@ func clipTargets(outDir string, moments []inventory.Moment, srt bool) []string {
 		if srt {
 			targets = append(targets, media.SRTPath(p))
 		}
+		if sidecar {
+			targets = append(targets, sidecarPath(p))
+		}
 	}
 	return targets
 }
 
 // madeByTrady are the files trady made for recording sourceID, by its clip
-// records: each clip, and the .srt beside it when trady wrote that.
+// records: each clip, and the .srt and .json beside it when trady wrote them.
 func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) {
 	clips, err := inventory.ListClips(ctx, sourceID)
 	if err != nil {
@@ -226,10 +238,10 @@ func madeByTrady(ctx context.Context, sourceID string) (map[string]bool, error) 
 	return madeBy(clips), nil
 }
 
-// madeBy are the files that clips name: each clip, and the .srt beside it
-// that trady wrote. A clip names its file from the moment trady starts to
-// write it, and its .srt once trady wrote that; a person's own .srt beside
-// a clip is not trady's.
+// madeBy are the files that clips name: each clip, and the .srt and .json
+// beside it that trady wrote. A clip names its file from the moment trady
+// starts to write it, and its .srt and .json once trady wrote them; a
+// person's own file beside a clip is not trady's.
 func madeBy(clips []inventory.Clip) map[string]bool {
 	made := map[string]bool{}
 	for _, cl := range clips {
@@ -238,6 +250,9 @@ func madeBy(clips []inventory.Clip) map[string]bool {
 		}
 		if cl.SRT != "" {
 			made[cl.SRT] = true
+		}
+		if cl.Sidecar != "" {
+			made[cl.Sidecar] = true
 		}
 	}
 	return made
@@ -276,6 +291,12 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		return failed(errc(codeEngineMissing, "cutting clips needs ffmpeg, which is not installed"))
 	}
 	outDir, mode := flags["--to"], flags["--captions"]
+	// a run started before --sidecar existed has none: on, the default
+	sidecarMode := sidecarOn
+	if flags["--sidecar"] == sidecarOff {
+		sidecarMode = sidecarOff
+	}
+	sidecar := sidecarMode == sidecarOn
 	style, serr := styleNamed(flags["--style"])
 	if serr != nil {
 		return failed(serr)
@@ -300,7 +321,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	made := madeBy(last)
 	overwrite := flags["--overwrite"] == "true"
-	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode)), made, overwrite, src.Name); e != nil {
+	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode), sidecar), made, overwrite, src.Name); e != nil {
 		return failed(e)
 	}
 	// the records go to the store also after a stop: they name the files
@@ -314,15 +335,15 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
 		path := clipPath(outDir, m.ID)
-		// the .srt an earlier run wrote beside this clip stays trady's until
-		// this run replaces or removes it
-		srt := ""
+		// the .srt and .json an earlier run wrote beside this clip stay
+		// trady's until this run replaces or removes them
+		srt, side := "", ""
 		for _, old := range last {
-			if old.Path == path && old.SRT != "" {
-				srt = old.SRT
+			if old.Path == path {
+				srt, side = old.SRT, old.Sidecar
 			}
 		}
-		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, SRT: srt, Status: "pending"})
+		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, SRT: srt, Sidecar: side, Status: "pending"})
 		if err != nil {
 			return failed(storeErr(err))
 		}
@@ -362,6 +383,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 					captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
 				}
 			}
+			writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
+				return sidecarJSON(src, m, path, frame, width, height, mode, style, res.Burned, cl.SRT, segs)
+			})
 		}
 		if err := inventory.SaveClip(db, cl); err != nil {
 			return failed(storeErr(err))
@@ -374,7 +398,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name,
-		Frame: frame, Width: width, Height: height}
+		Frame: frame, Width: width, Height: height, Sidecar: sidecarMode}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -385,6 +409,36 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	return workResult{status: "partial", data: d, err: errc(codeRenderFailed, "%s", msg).
 		WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
+}
+
+// writeSidecar writes the .json beside the rendered clip cl when the run
+// writes sidecars, and records it on cl. With the sidecar off, a .json
+// that an earlier run wrote beside it goes: it says what that cut was. A
+// sidecar that cannot be written leaves the clip rendered, with a note.
+func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite bool, log *runLog, body func() ([]byte, error)) {
+	path := sidecarPath(cl.Path)
+	if !on {
+		if cl.Sidecar != "" {
+			if err := os.Remove(cl.Sidecar); err == nil || os.IsNotExist(err) {
+				cl.Sidecar = ""
+			}
+		}
+		return
+	}
+	b, err := body()
+	if err == nil {
+		err = media.WriteFile(path, b, overwrite && made[path])
+	}
+	if err != nil {
+		note := "the .json beside the clip was not written: " + err.Error()
+		if cl.Note != "" {
+			note = cl.Note + "; " + note
+		}
+		cl.Note = note
+		log.line("clip %s: %s", out.SafeText(filepath.Base(cl.Path)), out.SafeText(note))
+		return
+	}
+	cl.Sidecar = path
 }
 
 // dropClips removes the records in clips that match, and returns the
@@ -409,6 +463,7 @@ type clipCreateData struct {
 	Frame       media.Frame `json:"frame"`
 	Width       int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height      int         `json:"height,omitempty"` // of each clip
+	Sidecar     string      `json:"sidecar"`          // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
 	Rendered    int         `json:"rendered"`
 	OutDir      string      `json:"out_dir"`

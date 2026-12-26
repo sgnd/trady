@@ -40,7 +40,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with captions (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--overwrite`); a long run
+- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--sidecar on|off`, `--overwrite`); a long run
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
@@ -51,6 +51,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
 - `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
+- `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it
 
 ## Rules
 
@@ -65,4 +66,6 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 9. Every command that changes something takes `--dry-run`, which says what would change and changes nothing. Use it before a change you are unsure of.
 10. For phones, `clip create NAME --frame crop` (vertical 9:16, the middle of the picture) or `--frame blur` (the whole picture over a blurred copy). `FRAME_UNSUPPORTED` (exit 2) means the recording has no picture; cut it with `--frame original`.
 11. `clip create` never writes over a file: `FILE_EXISTS` (exit 8) means a file is where a clip would go. Add `--overwrite` only to replace clips Trady made, or give another `--to`.
-12. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
+12. Each clip gets a `.json` beside it (`3f2a9c1d.mp4`, `3f2a9c1d.json`): the recording, the times, the moment's title and score, the frame, the captions and the words spoken. Read it to pick or describe a clip; `--sidecar off` writes none.
+13. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON envelope. These rules hold there too.
+14. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

@@ -329,7 +329,7 @@ func TestClipCreateChecksAndDryRun(t *testing.T) {
 	code, env = trady(t, "clip", "create", "ep1", "--to", to, "--style", "highlight", "--captions", "file", "--dry-run")
 	files, _ := dataOf(env)["files"].([]any)
 	meta, _ := env["meta"].(map[string]any)
-	if code != 0 || meta["dry_run"] != true || len(files) != 2 || !strings.HasSuffix(files[1].(string), ".srt") {
+	if code != 0 || meta["dry_run"] != true || len(files) != 3 || !strings.HasSuffix(files[1].(string), ".srt") || !strings.HasSuffix(files[2].(string), ".json") {
 		t.Fatalf("--dry-run: exit %d, %v", code, env)
 	}
 	if _, err := os.Stat(to); !os.IsNotExist(err) {

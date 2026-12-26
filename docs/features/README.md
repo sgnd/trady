@@ -8,5 +8,6 @@
 | Captions (local transcription) | [captions.md](captions.md) |
 | Privacy | [privacy.md](privacy.md) |
 | Output, exit codes and error codes | [output.md](output.md) |
+| MCP server for AI agents | [mcp.md](mcp.md) |
 
 Design sister to [Komando](https://github.com/sgnd/komando); domain is local media clips, not servers.

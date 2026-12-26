@@ -292,6 +292,37 @@ func TestPlaceKeepsAFileThatCameAfterTheLook(t *testing.T) {
 	}
 }
 
+// WriteFile replaces a file only with replace, also one that comes to the
+// name after it looked: there the hard link refuses the name.
+func TestWriteFileKeepsAFileThatCameAfterTheLook(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clip.json")
+	afterLook = func(p string) {
+		if err := os.WriteFile(p, []byte("a person's file"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { afterLook = func(string) {} })
+	if err := WriteFile(path, []byte("{}"), false); err == nil || !strings.Contains(err.Error(), "is there already") {
+		t.Errorf("WriteFile over a file that came after the look: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "a person's file" {
+		t.Errorf("the file that came after the look holds %q", b)
+	}
+	noTemporaryFiles(t, filepath.Dir(path))
+
+	afterLook = func(string) {}
+	if err := WriteFile(path, []byte("{}"), false); err == nil {
+		t.Error("WriteFile over a file there, without replace: no error")
+	}
+	if err := WriteFile(path, []byte("{}"), true); err != nil {
+		t.Errorf("WriteFile with replace: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{}" {
+		t.Errorf("with replace the file holds %q", b)
+	}
+	noTemporaryFiles(t, filepath.Dir(path))
+}
+
 // ffmpeg and ffprobe get trady's environment without the passphrase.
 func TestOutsideProgramsGetNoPassphrase(t *testing.T) {
 	rec := fakeFFmpeg(t)
