@@ -10,6 +10,12 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Added
+
+- `trady clip create --heading on` draws the moment's title as a heading at the top of each clip for the moment's first 3 seconds (after a teaser, so the teaser shows none), in the caption style's font and colours, in a box, burned in with libass in the same ffmpeg run. `--heading-text TEXT` gives every clip the same text instead, and `--heading-for SEC` (1 to 60) or `all` says how long it stands; either turns the heading on. In a vertical frame it stands 12% of the height below the top. A moment without a title of its own (a pick without `--title`, an even fallback window) gets no heading: its clip gets a note, and the result's `heading_note` counts them. A recording without a picture stops with the new error code `HEADING_UNSUPPORTED` (exit 2). Off by default.
+- `trady clip create --teaser on` plays the moment's strongest 2 to 3 seconds of speech before each clip, chosen from the transcript's word times by the rules moments are scored with, in the same ffmpeg run (the two spans are joined with `concat`). A moment without such speech is cut without one, with a note in `clip list`. Off by default.
+- The result and `--dry-run` of `clip create` say `heading` and `teaser` (`on` or `off`); `--dry-run` adds `heading_text`, `heading_for` and the ffmpeg `graph` of a teaser. The sidecar `.json` gains `heading` (text, start, end, burned) and `teaser` (its span in the recording) when a clip has them; its contract stays 1.
+
 ## v1.1.0 - 2026-12-26
 
 ### Added

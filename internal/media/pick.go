@@ -3,6 +3,8 @@ package media
 import (
 	"fmt"
 	"math"
+	"regexp"
+	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
 )
@@ -48,4 +50,18 @@ func ValidatePick(start, end, sourceSec float64) error {
 		return fmt.Errorf("end (%.1f) is past the end of the recording (%.1f seconds)", end, sourceSec)
 	}
 	return nil
+}
+
+// PickTitle is the title of a moment picked without --title.
+const PickTitle = "Picked moment"
+
+// evenTitle is the form of the titles SuggestMoments gives its windows.
+var evenTitle = regexp.MustCompile(`^Moment [1-9][0-9]*$`)
+
+// HasOwnTitle says whether a moment's title says something about it: not
+// empty, and not one Trady gave in its place (PickTitle, or "Moment N" of
+// an even window).
+func HasOwnTitle(title string) bool {
+	t := strings.TrimSpace(title)
+	return t != "" && t != PickTitle && !evenTitle.MatchString(t)
 }

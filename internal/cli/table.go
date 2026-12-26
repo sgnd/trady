@@ -21,22 +21,26 @@ type flag struct {
 }
 
 var (
-	flagLimit     = flag{"--limit", "N", "show at most N items; 0 shows all"}
-	flagTo        = flag{"--to", "DIR", "where the result is written: a file, or a folder when the command writes many files"}
-	flagStart     = flag{"--start", "SEC", "where the moment starts, in seconds from the start of the recording"}
-	flagEnd       = flag{"--end", "SEC", "where the moment ends, in seconds from the start of the recording"}
-	flagTitle     = flag{"--title", "TEXT", "the title of the moment: plain text, at most 120 characters"}
-	flagPicked    = flag{"--picked", "", "only the moments picked with `trady moment add`"}
-	flagAll       = flag{"--all", "", "every item instead of one named item"}
-	flagProject   = flag{"--project", "", "the project in the current folder instead of the home folder"}
-	flagDryRun    = flag{"--dry-run", "", "show what would change, and change nothing"}
-	flagYes       = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
-	flagStyle     = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
-	flagCaptions  = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
-	flagFrame     = flag{"--frame", "MODE", "original (the recording's own frame), crop (vertical 9:16, 1080x1920, the middle of the picture) or blur (vertical 9:16, the whole picture over a blurred copy of itself); original when not given"}
-	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
-	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; Trady replaces only a file it made"}
-	flagSidecar   = flag{"--sidecar", "MODE", "on (a .json beside each clip that says what it is: the recording, the times, the moment, the frame and the captions) or off; on when not given"}
+	flagLimit       = flag{"--limit", "N", "show at most N items; 0 shows all"}
+	flagTo          = flag{"--to", "DIR", "where the result is written: a file, or a folder when the command writes many files"}
+	flagStart       = flag{"--start", "SEC", "where the moment starts, in seconds from the start of the recording"}
+	flagEnd         = flag{"--end", "SEC", "where the moment ends, in seconds from the start of the recording"}
+	flagTitle       = flag{"--title", "TEXT", "the title of the moment: plain text, at most 120 characters"}
+	flagPicked      = flag{"--picked", "", "only the moments picked with `trady moment add`"}
+	flagAll         = flag{"--all", "", "every item instead of one named item"}
+	flagProject     = flag{"--project", "", "the project in the current folder instead of the home folder"}
+	flagDryRun      = flag{"--dry-run", "", "show what would change, and change nothing"}
+	flagYes         = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
+	flagStyle       = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
+	flagCaptions    = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
+	flagFrame       = flag{"--frame", "MODE", "original (the recording's own frame), crop (vertical 9:16, 1080x1920, the middle of the picture) or blur (vertical 9:16, the whole picture over a blurred copy of itself); original when not given"}
+	flagFrom        = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
+	flagOverwrite   = flag{"--overwrite", "", "replace a file that is where the result goes; Trady replaces only a file it made"}
+	flagSidecar     = flag{"--sidecar", "MODE", "on (a .json beside each clip that says what it is: the recording, the times, the moment, the frame and the captions) or off; on when not given"}
+	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
+	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
+	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; 3 when not given; turns --heading on"}
+	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
 )
 
 // globalFlags work on every command.
@@ -190,10 +194,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},
