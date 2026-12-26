@@ -94,10 +94,23 @@ bottom of the picture. The size follows the video, so vertical and
 horizontal clips both read well. In a vertical clip (`clip create --frame
 crop` or `blur`) the captions stand a quarter of the height above the
 bottom, clear of the buttons a phone app lays over the lower part; a style
-that stands higher keeps its own place. `trady style list` lists the styles and
-`trady style show highlight` its values; `clip create --style NAME`
-picks one. `transcript create` asks
+that stands higher keeps its own place. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.
+
+`trady style list` lists the built-in styles, `trady style show NAME` the
+values of one, and `clip create --style NAME` picks one:
+
+| Style | How it looks |
+|---|---|
+| `highlight` (default) | White words that fill with yellow as each is spoken, black outline, four a line, at the bottom |
+| `karaoke` | Big white capitals, three a line; each word turns green the moment it is spoken; in the middle |
+| `boxed` | Dark words on a white box that fill with red as each is spoken, at the bottom |
+| `lower-third` | Plain white words, up to seven a line, no colour change, at the bottom left; the heading on a blue bar |
+| `minimal` | Small plain white words with a thin outline, up to six a line, at the bottom |
+
+A style also sets the look of the heading (`clip create --heading on`)
+and how long it stands. Your own style is a file
+([Style files](#style-files)).
 
 whisper.cpp finds the language of the speech itself. `transcript create
 --language CODE` names it instead, as one of the codes whisper.cpp knows
@@ -120,6 +133,85 @@ A transcript made by v0.0.1 has line times only. Its clips get one
 caption line per spoken segment; run `trady transcript create` again to get
 word by word. Words in a recording cannot restyle the captions: style
 blocks such as `{\an8}` are dropped.
+
+## Style files
+
+A style is a small JSON file: the template of a clip's caption and
+heading layers. The built-in styles are such files too, inside Trady,
+and are read the same way as yours. To make your own, write a built-in
+style to a file, change it, and cut with it:
+
+```bash
+trady style export highlight --to ./brand.json   # never writes over a file
+trady style show ./brand.json                    # checks it
+trady clip create ep1 --style ./brand.json
+```
+
+`--style` and `style show` read a value that ends in `.json`, or holds a
+`/` or `\`, as a file; any other value is the name of a built-in style.
+Over MCP the path of a style file is absolute. This is `highlight` as
+`style export` writes it:
+
+```json
+{
+  "format": 1,
+  "name": "highlight",
+  "about": "white words that fill with yellow as each is spoken, black outline, at the bottom",
+  "font": "Arial",
+  "size_percent": 6,
+  "bold": true,
+  "capitals": false,
+  "text": "#FFFFFF",
+  "spoken": "#FFD400",
+  "highlight": "fill",
+  "outline": "#000000",
+  "outline_width": "normal",
+  "box": "",
+  "position": "bottom",
+  "margin_percent": 8,
+  "words_per_line": 4,
+  "heading": {
+    "font": "Arial",
+    "size_percent": 6,
+    "bold": true,
+    "text": "#FFFFFF",
+    "box": "#000000",
+    "for_sec": 3,
+    "fade_ms": 200
+  }
+}
+```
+
+| Key | Values |
+|---|---|
+| `format` | `1`, the form of the file |
+| `name` | Lower-case letters, digits and `-`, at most 32, starting with a letter; the result and the clip's `.json` name the style by it |
+| `about` | One line of at most 120 characters |
+| `font`, `heading.font` | The name of an installed font, in letters, digits, spaces and `. _ -`, such as `Arial`. libass finds it among the fonts of the system and uses another when it is missing; a font is never a file path |
+| `size_percent`, `heading.size_percent` | The text height as a share of the video's shorter side: 2 to 15 |
+| `bold`, `capitals`, `heading.bold` | `true` or `false`; `capitals` writes the caption words in capital letters |
+| `text`, `spoken`, `outline`, `heading.text` | Colours as `#RRGGBB`: a word before it is spoken, while it is spoken, and around the letters |
+| `highlight` | `fill` (the word fills from left to right while it is spoken), `jump` (it turns `spoken` at once) or `none` (it stays `text`) |
+| `outline_width` | `none`, `thin`, `normal` or `thick` |
+| `box`, `heading.box` | The colour of a box behind the text as `#RRGGBB`; for the captions `""` is no box. A box is drawn in place of the outline |
+| `position` | `bottom`, `bottom-left`, `middle` or `top` |
+| `margin_percent` | How far the captions stand from their edge, as a share of the height: 0 to 45 (not used in the middle). In a vertical clip, captions at the bottom stand at least 25% above it |
+| `words_per_line` | 1 to 8; a line also ends at a sentence end, a pause, or the end of a span |
+| `heading.for_sec` | How long the heading stands when `--heading-for` does not say: 1 to 60 seconds, or `0` for the whole clip |
+| `heading.fade_ms` | How long the heading fades in and out: 0 to 1000 milliseconds |
+
+Trady reads a style file strictly, so a file someone shares can change
+how text looks and nothing else. It holds data, never code. A file over
+64 KiB, a file that is not one JSON object, a key Trady does not know, a
+missing `format`, or a value out of its range stops `clip create` and
+`style show` with `STYLE_INVALID` (exit 2) before a run starts; the
+message names the key. A path that is not there is `FILE_NOT_FOUND`
+(exit 3). Only a regular file is read. No value can add a field, a line
+or a style tag to the captions file. A run cuts with the style as
+`clip create` read it when the run started, also when the file changes
+later. The result of `clip create` and its `--dry-run` name the style
+(`style`) and the file (`style_file`); the `.json` beside each clip
+names the file without its folder ([Output](output.md#clip-sidecar)).
 
 ## Use
 

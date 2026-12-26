@@ -78,7 +78,7 @@ install`) are not served.
 | `transcript_create`, `transcript_read`, `transcript_remove` | Transcripts |
 | `moment_create`, `moment_add`, `moment_list`, `moment_remove` | Moments |
 | `clip_create`, `clip_list` | Clips |
-| `style_list`, `style_show`, `engine_list`, `engine_test`, `model_list`, `model_test` | Styles, programs and models |
+| `style_list`, `style_show`, `style_export`, `engine_list`, `engine_test`, `model_list`, `model_test` | Styles, programs and models |
 
 The arguments of a tool are its command's flags and words:
 
@@ -92,7 +92,7 @@ The arguments of a tool are its command's flags and words:
 | any other flag | its name without `--`, a string: `to`, `frame`, `wait` |
 
 `source_add` adds one recording a call: `name` and `path` are both
-needed. A path (`path`, `to`) is an absolute path: the server's working
+needed. A path (`path`, `to`, and a style file in `name` or `style`) is an absolute path: the server's working
 folder is the client's choice, not the agent's. `tools/list` gives each
 tool's input schema, and `trady schema TYPE VERB` the meaning of each
 flag.

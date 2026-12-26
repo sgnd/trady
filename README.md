@@ -179,10 +179,11 @@ N`, `--stop` and `--remove`.
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
-| `trady clip create NAME` | Cut the moments into captioned clips, as a long run, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--heading on\|off`, `--heading-text TEXT`, `--heading-for SEC\|all`, `--teaser on\|off`, `--sidecar on\|off`, `--overwrite`) |
+| `trady clip create NAME` | Cut the moments into captioned clips, as a long run, each with a `.json` beside it (`--to DIR`, `--style NAME\|FILE`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--heading on\|off`, `--heading-text TEXT`, `--heading-for SEC\|all`, `--teaser on\|off`, `--sidecar on\|off`, `--overwrite`) |
 | `trady clip list NAME` | List the clips of a recording |
 | `trady style list` | List the caption styles |
-| `trady style show NAME` | Show how a caption style looks: font, size, colours, place |
+| `trady style show NAME\|FILE` | Show how a caption style looks: font, size, colours, place, heading |
+| `trady style export NAME --to FILE` | Write a caption style to a new file that you change and use with `--style FILE` |
 | `trady engine list` | List the programs Trady needs (ffmpeg, whisper-cli), found or missing |
 | `trady engine test [NAME...]` | Run each program once to see that it works |
 | `trady engine install NAME` | Show where a program comes from and the command that installs it; Trady installs nothing |
@@ -203,7 +204,9 @@ of the picture, each read with ffmpeg or from the file, without a model
 ([Clips](docs/features/clips.md#signals)). Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
 by word when whisper.cpp and a model are installed, in the style `highlight`: up to four words a line,
-each word fills with colour while it is spoken. The edges of a scored
+each word fills with colour while it is spoken. Four more built-in styles (`karaoke`, `boxed`,
+`lower-third`, `minimal`) and your own style files change the look of the captions and the heading
+([Captions](docs/features/captions.md#style-files)). The edges of a scored
 moment move into the pauses of the recording, so a clip does not open
 inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 

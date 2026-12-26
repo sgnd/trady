@@ -242,7 +242,7 @@ names the frame and the size of the clips (`frame`, `width`, `height`).
 ## Heading
 
 `clip create --heading on` draws a heading at the top of each clip: the
-moment's title, for the first 3 seconds. `--heading-text TEXT` gives the
+moment's title, for the first 3 seconds (the style's `for_sec`). `--heading-text TEXT` gives the
 text of every clip instead (plain text, at most 120 characters), and
 `--heading-for SEC` how long it stands, 1 to 60 seconds or `all` for the
 whole clip. Either of them turns the heading on; with `--heading off`
@@ -255,9 +255,9 @@ trady clip create ep1 --heading-text "Watch this" --heading-for all
 
 | Part | How it looks |
 |---|---|
-| Text | The caption style's font and text colour, at the captions' size, bold, in a box of the style's outline colour; long text wraps onto more lines |
+| Text | The heading look of the caption style: its font, size, weight and text colour, in a box of its box colour ([style files](captions.md#style-files)); long text wraps onto more lines |
 | Place | The top centre: 6% of the height below the top in the recording's frame, 12% in a vertical frame, clear of the bar a phone app lays over the top |
-| Time | From where the moment starts for `--heading-for` seconds, fading in and out over 0.2 s; never past the clip's end. With a teaser, the heading comes when the moment starts, after the teaser: the teaser shows none |
+| Time | From where the moment starts for `--heading-for` seconds (without it, the style's `for_sec`: 3 s in `highlight`), fading in and out over the style's `fade_ms` (0.2 s in `highlight`); never past the clip's end. With a teaser, the heading comes when the moment starts, after the teaser: the teaser shows none |
 
 The heading is burned in with libass, in the same ffmpeg run as the cut,
 after the frame and the captions. A scored moment's title is its first
