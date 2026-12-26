@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.3.0 - 2026-12-27
+
 ### Added
 
 - `trady transcript create --language CODE` names the language of the speech instead of letting whisper.cpp find it: one of the 100 codes whisper.cpp knows, such as `en` or `id`, or `auto`, the default. Trady passes it to whisper-cli as its own argument after `-l`; any other value is a `USAGE` error (exit 2) and starts no run. `--dry-run` names the language and keeps it in the run's `flags`.
