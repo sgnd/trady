@@ -44,7 +44,7 @@ func fakeFFmpeg(t *testing.T) (record string) {
 func TestCutPrefersWordCaptions(t *testing.T) {
 	rec := fakeFFmpeg(t)
 	out := filepath.Join(t.TempDir(), "clip.mp4")
-	_, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", ASS: "[Script Info]\nPlayResX: 1080\n", Burn: true}, false)
+	_, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", ASS: "[Script Info]\nPlayResX: 1080\n", Burn: true}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestCutPrefersWordCaptions(t *testing.T) {
 func TestCutFallsBackToLineCaptions(t *testing.T) {
 	rec := fakeFFmpeg(t)
 	out := filepath.Join(t.TempDir(), "clip.mp4")
-	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", Burn: true}, false); err != nil {
+	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", Burn: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	args, _ := os.ReadFile(rec + ".args")
@@ -72,7 +72,7 @@ func TestCutFallsBackToLineCaptions(t *testing.T) {
 func TestCutWithoutCaptionsHasNoFilter(t *testing.T) {
 	rec := fakeFFmpeg(t)
 	out := filepath.Join(t.TempDir(), "clip.mp4")
-	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{}, false); err != nil {
+	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{}, false); err != nil {
 		t.Fatal(err)
 	}
 	args, _ := os.ReadFile(rec + ".args")
@@ -88,7 +88,7 @@ func TestCutWithoutAssFilterWritesSRT(t *testing.T) {
 	t.Setenv("FAKE_NO_ASS", "1")
 	out := filepath.Join(t.TempDir(), "clip.mp4")
 	srt := "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
-	res, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: srt, ASS: "[Script Info]\n", Burn: true}, false)
+	res, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: srt, ASS: "[Script Info]\n", Burn: true}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestFailedCutLeavesNoSRT(t *testing.T) {
 	t.Setenv("FAKE_NO_ASS", "1")
 	t.Setenv("FAKE_FAIL", "1")
 	out := filepath.Join(t.TempDir(), "clip.mp4")
-	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", ASS: "[Script Info]\n", Burn: true}, false); err == nil {
+	if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", ASS: "[Script Info]\n", Burn: true}, false); err == nil {
 		t.Fatal("the cut should fail")
 	}
 	if _, err := os.Stat(strings.TrimSuffix(out, ".mp4") + ".srt"); !os.IsNotExist(err) {
@@ -151,7 +151,7 @@ func TestCutCaptionsAsFile(t *testing.T) {
 	rec := fakeFFmpeg(t)
 	out := filepath.Join(t.TempDir(), "clip.mp4")
 	srt := "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
-	res, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: srt, ASS: "[Script Info]\n"}, false)
+	res, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: srt, ASS: "[Script Info]\n"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestCutDoesNotWriteThroughALinkAtTheClip(t *testing.T) {
 		dir := t.TempDir()
 		out := filepath.Join(dir, "clip.mp4")
 		victim := linkTo(t, out)
-		if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{}, replace); err == nil {
+		if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{}, replace); err == nil {
 			t.Errorf("replace %v: the cut went on over a link", replace)
 		}
 		leftUntouched(t, victim, out)
@@ -240,7 +240,7 @@ func TestCutDoesNotWriteThroughALinkAtTheSRT(t *testing.T) {
 		} else {
 			victim = linkTo(t, at)
 		}
-		if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{SRT: srt}, false); err == nil {
+		if _, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{SRT: srt}, false); err == nil {
 			t.Errorf("link made during the cut %v: the .srt went on over a link", during)
 		}
 		leftUntouched(t, victim, at)
@@ -258,7 +258,7 @@ func TestCutReplacesAFileOnlyWhenAllowed(t *testing.T) {
 		if err := os.WriteFile(out, []byte("old clip"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Cut(context.Background(), "in.mp4", 1, 4, out, Captions{}, replace)
+		_, err := Cut(context.Background(), "in.mp4", 1, 4, out, FrameOriginal, Captions{}, replace)
 		b, _ := os.ReadFile(out)
 		switch {
 		case replace && (err != nil || string(b) == "old clip"):
@@ -304,7 +304,7 @@ func TestOutsideProgramsGetNoPassphrase(t *testing.T) {
 	if _, err := Probe(context.Background(), media); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", Burn: true}, false); err != nil {
+	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), FrameOriginal, Captions{SRT: "1\n00:00:00,000 --> 00:00:01,000\nline\n\n", Burn: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	env, err := os.ReadFile(rec + ".env")
@@ -357,7 +357,7 @@ func TestRecordingIsReadAsALocalFileOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	readsLocalFilesOnly(t, argLines(t, rec+".probe-args"), media)
-	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), Captions{}, false); err != nil {
+	if _, err := Cut(context.Background(), media, 1, 4, filepath.Join(t.TempDir(), "clip.mp4"), FrameOriginal, Captions{}, false); err != nil {
 		t.Fatal(err)
 	}
 	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)

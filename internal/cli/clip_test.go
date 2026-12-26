@@ -35,7 +35,9 @@ func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 
 // fakeFFmpegWithLibass puts an ffmpeg on PATH that has the ass and subtitles
 // filters and writes an empty file as every clip. When FAKE_FAIL_START is set
-// it fails, as a bad cut would, for the cut that starts at that time.
+// it fails, as a bad cut would, for the cut that starts at that time. When
+// FAKE_ARGS is set it writes its arguments there, one a line, and the word
+// captions it was given beside them (FAKE_ARGS.ass).
 func fakeFFmpegWithLibass(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -45,6 +47,7 @@ func fakeFFmpegWithLibass(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		"if [ \"$1\" = -version ]; then echo 'ffmpeg version fake'; exit 0; fi\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
+		"[ -n \"$FAKE_ARGS\" ] && { : > \"$FAKE_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_ARGS\"; done; [ -f captions.ass ] && cp captions.ass \"$FAKE_ARGS.ass\"; }\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
 		"eval last=\\${$#}; [ \"$last\" = - ] || : > \"$last\"\n"
 	for name, body := range map[string]string{"ffmpeg": script, "ffprobe": "#!/bin/sh\necho 'ffprobe version fake'\n"} {
