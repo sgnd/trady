@@ -168,7 +168,7 @@ N`, `--stop` and `--remove`.
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
-| `trady clip create NAME` | Cut the moments into captioned clips, as a long run (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--overwrite`) |
+| `trady clip create NAME` | Cut the moments into captioned clips, as a long run (`--to DIR`, `--style NAME`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--overwrite`) |
 | `trady clip list NAME` | List the clips of a recording |
 | `trady style list` | List the caption styles |
 | `trady style show NAME` | Show how a caption style looks: font, size, colours, place |

@@ -33,6 +33,7 @@ var (
 	flagYes       = flag{"--yes", "", "a person agreed to this change; an AI agent adds it only after asking"}
 	flagStyle     = flag{"--style", "NAME", "the caption style, as `trady style list` shows them; highlight when not given"}
 	flagCaptions  = flag{"--captions", "MODE", "burn (into the picture; an .srt beside the clip when this ffmpeg has no libass), file (an .srt beside the clip) or off; burn when not given"}
+	flagFrame     = flag{"--frame", "MODE", "original (the recording's own frame), crop (vertical 9:16, 1080x1920, the middle of the picture) or blur (vertical 9:16, the whole picture over a blurred copy of itself); original when not given"}
 	flagFrom      = flag{"--from", "FILE", "the file to read in: one you downloaded or made outside Trady"}
 	flagOverwrite = flag{"--overwrite", "", "replace a file that is where the result goes; Trady replaces only a file it made"}
 )
@@ -187,10 +188,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style NAME] [--captions MODE] [--frame MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},

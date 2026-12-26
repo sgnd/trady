@@ -56,12 +56,14 @@ const (
 	codeModelChecksumMismatch  = "MODEL_CHECKSUM_MISMATCH"
 	codeFileExists             = "FILE_EXISTS"
 	codeStyleNotFound          = "STYLE_NOT_FOUND"
+	codeFrameUnsupported       = "FRAME_UNSUPPORTED"
 	codeNoFolder               = "NO_FOLDER"
 	codeWriteFailed            = "WRITE_FAILED"
 )
 
 var errorCodes = []errorCode{
 	{codeUsage, out.ExitUsage, "a command, flag or argument is wrong", out.UsageHint},
+	{codeFrameUnsupported, out.ExitUsage, "the recording has no picture, so it cannot be cut in a vertical frame", "cut it in its own frame with `--frame original`"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file Trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},

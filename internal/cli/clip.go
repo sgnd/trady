@@ -24,8 +24,8 @@ const (
 // clipCreate is the one-line journey (spec exception E1) as a long run:
 // the worker makes the transcript when whisper.cpp is here and there is
 // none, the moments when there are none, then cuts one clip per moment
-// with its captions. ffmpeg, the style, the caption mode and the files the
-// run would write over are checked before the run starts.
+// with its captions. ffmpeg, the style, the caption mode, the frame and the
+// files the run would write over are checked before the run starts.
 func clipCreate(c call) int {
 	src, err := findSource(c)
 	if err != nil {
@@ -55,6 +55,14 @@ func clipCreate(c call) int {
 		}
 		mode = v
 	}
+	frame, ok := media.ParseFrame(c.vals["--frame"])
+	if !ok {
+		return c.fail(c.usage("--frame is original, crop or blur, not %q", c.vals["--frame"]))
+	}
+	if frame != media.FrameOriginal && hasNoPicture(src) {
+		return c.fail(errc(codeFrameUnsupported, "%s has no picture, so it has no %s frame; no clip was cut", out.SafeText(src.Name), frame).
+			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + " --frame original`"))
+	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
 			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
@@ -67,7 +75,7 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode}
+	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame)}
 	if c.on("--overwrite") {
 		flags["--overwrite"] = "true"
 	}
@@ -87,8 +95,9 @@ func clipCreate(c call) int {
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()
-		out.P.Print(clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Moments: note,
-			Files: targets, Queued: run.HeavyBusy()})
+		w, h := frame.Size(src.Width, src.Height)
+		out.P.Print(clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Frame: frame,
+			Width: w, Height: h, Filter: frame.Filter(), Moments: note, Files: targets, Queued: run.HeavyBusy()})
 		return 0
 	}
 	return startRun(c, src, flags, wait)
@@ -96,19 +105,26 @@ func clipCreate(c call) int {
 
 // clipPlan is what `clip create --dry-run` says the run would do.
 type clipPlan struct {
-	Source   string   `json:"source"`
-	To       string   `json:"to"`
-	Style    string   `json:"style"`
-	Captions string   `json:"captions"`
-	Moments  string   `json:"moments"`
-	Files    []string `json:"files"` // the files it would write, when the moments are known now
-	Queued   bool     `json:"queued"`
+	Source   string      `json:"source"`
+	To       string      `json:"to"`
+	Style    string      `json:"style"`
+	Captions string      `json:"captions"`
+	Frame    media.Frame `json:"frame"`
+	Width    int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
+	Height   int         `json:"height,omitempty"` // of each clip
+	Filter   string      `json:"filter,omitempty"` // the ffmpeg video filter that makes the frame
+	Moments  string      `json:"moments"`
+	Files    []string    `json:"files"` // the files it would write, when the moments are known now
+	Queued   bool        `json:"queued"`
 }
 
 func (p clipPlan) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "would start a run that cuts the clips of %s into %s\nmoments: %s\ncaptions: %s, style %s",
-		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, p.Style)
+	fmt.Fprintf(&b, "would start a run that cuts the clips of %s into %s\nmoments: %s\ncaptions: %s, style %s\nframe: %s",
+		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, p.Style, frameText(p.Frame, p.Width, p.Height))
+	if p.Filter != "" {
+		fmt.Fprintf(&b, "; ffmpeg -vf %s", p.Filter)
+	}
 	for _, f := range p.Files {
 		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
 	}
@@ -116,6 +132,20 @@ func (p clipPlan) Text() string {
 		b.WriteString("\nit would wait for the run that works now")
 	}
 	return b.String()
+}
+
+// frameText is a frame with the size of its clips, when known.
+func frameText(f media.Frame, width, height int) string {
+	if width <= 0 || height <= 0 {
+		return string(f)
+	}
+	return fmt.Sprintf("%s, %dx%d", f, width, height)
+}
+
+// hasNoPicture says whether ffprobe read the recording and found no video
+// in it. A recording ffprobe could not read may still have one.
+func hasNoPicture(src inventory.Source) bool {
+	return src.ProbeNote == "" && src.DurationSec > 0 && src.Width == 0 && src.Height == 0
 }
 
 // noAttachFlags refuses the flags that need --attach on a command without it.
@@ -250,6 +280,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	if serr != nil {
 		return failed(serr)
 	}
+	// a run started before --frame existed has none: the recording's frame
+	frame, ok := media.ParseFrame(flags["--frame"])
+	if !ok {
+		return failed(errc(codeError, "the run names an unknown frame %q", flags["--frame"]))
+	}
+	style = style.ForFrame(frame)
+	width, height := frame.Size(src.Width, src.Height)
 	segs, from, newTranscript := captionsFor(ctx, src, log)
 	// moments scored before this transcript existed do not come from it
 	log.step(ctx, "choosing moments")
@@ -295,13 +332,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		var caps media.Captions
 		if mode != captionsOff {
 			caps = media.Captions{
-				ASS:  media.ASS(segs, m.StartSec, m.EndSec, src.Width, src.Height, style),
+				ASS:  media.ASS(segs, m.StartSec, m.EndSec, width, height, style),
 				SRT:  media.SRT(segs, m.StartSec, m.EndSec),
 				Burn: mode == captionsBurn,
 			}
 		}
 		pctx, cancel := media.WithTimeout(ctx)
-		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, caps, overwrite && made[path])
+		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, frame, caps, overwrite && made[path])
 		cancel()
 		if err != nil {
 			cl.Status = "failed"
@@ -336,7 +373,8 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
-		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name}
+		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name,
+		Frame: frame, Width: width, Height: height}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -366,18 +404,22 @@ func dropClips(ctx context.Context, clips []inventory.Clip, match func(inventory
 }
 
 type clipCreateData struct {
-	Source      string `json:"source"`
-	Style       string `json:"style"`
-	MomentCount int    `json:"moment_count"`
-	Rendered    int    `json:"rendered"`
-	OutDir      string `json:"out_dir"`
-	Captions    string `json:"captions"`
-	Selection   string `json:"selection"`
+	Source      string      `json:"source"`
+	Style       string      `json:"style"`
+	Frame       media.Frame `json:"frame"`
+	Width       int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
+	Height      int         `json:"height,omitempty"` // of each clip
+	MomentCount int         `json:"moment_count"`
+	Rendered    int         `json:"rendered"`
+	OutDir      string      `json:"out_dir"`
+	Captions    string      `json:"captions"`
+	Selection   string      `json:"selection"`
 }
 
 func (d clipCreateData) Text() string {
-	return fmt.Sprintf("cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nnext: trady clip list %s",
-		d.Rendered, d.MomentCount, out.SafeText(d.Source), out.SafeText(d.OutDir), d.Selection, d.Captions, shellQuote(d.Source))
+	return fmt.Sprintf("cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nframe: %s\nnext: trady clip list %s",
+		d.Rendered, d.MomentCount, out.SafeText(d.Source), out.SafeText(d.OutDir), d.Selection, d.Captions,
+		frameText(d.Frame, d.Width, d.Height), shellQuote(d.Source))
 }
 
 // srtNote is the note of a clip whose captions went into the .srt beside

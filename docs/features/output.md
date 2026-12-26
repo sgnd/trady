@@ -26,6 +26,11 @@ A command that starts or follows a long run prints the run in `data`:
 `next_from` while it may still write, and `result`, the command's own
 result. In text, the log shows as it comes.
 
+`clip create` gives in its result, and in its `--dry-run` data, `frame`
+(`original`, `crop` or `blur`) with `width` and `height`, the size of each
+clip when it is known; `--dry-run` adds `filter`, the ffmpeg video filter
+of a vertical frame.
+
 ## Errors
 
 An error envelope has `ok: false` and `error` with `code`, `message` and
@@ -44,7 +49,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |
