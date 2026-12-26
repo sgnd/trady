@@ -99,6 +99,12 @@ that stands higher keeps its own place. `trady style list` lists the styles and
 picks one. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.
 
+`clip create --heading on` draws a heading over the captions in the
+same style's font and text colour ([Heading](clips.md#heading)). With
+`--teaser on` the clip opens with its teaser, and its captions run on the
+clip's own clock: the teaser's words first, then the moment's
+([Teaser](clips.md#teaser)).
+
 A transcript made by v0.0.1 has line times only. Its clips get one
 caption line per spoken segment; run `trady transcript create` again to get
 word by word. Words in a recording cannot restyle the captions: style

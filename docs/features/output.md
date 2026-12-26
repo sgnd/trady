@@ -28,8 +28,11 @@ result. In text, the log shows as it comes.
 
 `clip create` gives in its result, and in its `--dry-run` data, `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
-clip when it is known, and `sidecar` (`on` or `off`); `--dry-run` adds
-`filter`, the ffmpeg video filter of a vertical frame.
+clip when it is known, `heading` and `teaser` (`on` or `off`), and
+`sidecar` (`on` or `off`); `--dry-run` adds `filter`, the ffmpeg video
+filter of a vertical frame, `heading_text` and `heading_for` with a
+heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
+its clip.
 
 The MCP server (`trady agent mcp start`) gives each tool's result as this
 envelope too ([mcp.md](mcp.md)).
@@ -73,7 +76,9 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `start_sec`, `end_sec` | Where the clip starts and ends in the recording, in seconds |
 | `frame`, `width`, `height` | The clip's frame and size; no size when the recording's size is not known |
 | `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), and `srt`, the file name of the `.srt` beside the clip when Trady wrote one |
-| `text` | The words spoken in the clip, from the transcript; empty without a transcript |
+| `heading` | Only when the clip was cut with a heading: `text` as given, `end_sec` (when it goes, in seconds from the clip's start) and `burned` (it is in the picture) |
+| `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
+| `text` | The words spoken in the moment, from the transcript; empty without a transcript |
 
 The file is the owner's only (mode 0600), as the `.srt` is. It goes into
 place the way the clip does, never over a file Trady did not make
@@ -98,7 +103,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |

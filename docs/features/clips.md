@@ -82,7 +82,9 @@ exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 is there but a cut fails, it fails with `RENDER_FAILED` (exit 1). With
 whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)). `--frame` cuts
-vertical 9:16 clips ([Vertical clips](#vertical-clips)). Beside each clip
+vertical 9:16 clips ([Vertical clips](#vertical-clips)). `--heading`
+draws the moment's title at the top ([Heading](#heading)), and `--teaser`
+plays the moment's peak before the clip ([Teaser](#teaser)). Beside each clip
 goes a `.json` that says what it is: the recording, the times, the
 moment, the frame, the captions and the words spoken
 ([output.md](output.md#clip-sidecar)); `--sidecar off` writes none.
@@ -150,6 +152,67 @@ A recording that ffprobe read and found no picture in (audio only) has no
 vertical frame: `--frame crop` or `blur` stops with `FRAME_UNSUPPORTED`
 (exit 2) before a run starts. The result of a run, and of `--dry-run`,
 names the frame and the size of the clips (`frame`, `width`, `height`).
+
+## Heading
+
+`clip create --heading on` draws a heading at the top of each clip: the
+moment's title, for the first 3 seconds. `--heading-text TEXT` gives the
+text of every clip instead (plain text, at most 120 characters), and
+`--heading-for SEC` how long it stands, 1 to 60 seconds or `all` for the
+whole clip. Either of them turns the heading on; with `--heading off`
+they are a usage error. The heading is off by default.
+
+```bash
+trady clip create ep1 --heading on --frame crop
+trady clip create ep1 --heading-text "Watch this" --heading-for all
+```
+
+| Part | How it looks |
+|---|---|
+| Text | The caption style's font and text colour, at the captions' size, bold, in a box of the style's outline colour; long text wraps onto more lines |
+| Place | The top centre: 6% of the height below the top in the recording's frame, 12% in a vertical frame, clear of the bar a phone app lays over the top |
+| Time | From the clip's first frame (the teaser's, when it has one) for `--heading-for` seconds, fading in and out over 0.2 s; never past the clip's end |
+
+The heading is burned in with libass, in the same ffmpeg run as the cut,
+after the frame and the captions. A scored moment's title is its first
+sentence; a moment picked with `moment add` without `--title` is titled
+`Picked moment`, and the even windows Trady falls back to are `Moment 1`
+and on, so give those a `--title` or use `--heading-text`. Markup in a
+title cannot restyle the heading: style blocks such as `{\an8}` are
+dropped. When this ffmpeg has no libass, or a moment's title has no text
+left, the clip is cut without a heading, and `clip list` notes why. A
+recording that ffprobe read and found no picture in has nothing to draw
+on: `--heading` stops with `HEADING_UNSUPPORTED` (exit 2) before a run
+starts.
+
+## Teaser
+
+`clip create --teaser on` plays the moment's strongest 2 to 3 seconds of
+speech before each clip, then the whole moment. It is off by default.
+
+Trady chooses the teaser from the transcript's word times, by the same
+rules it scores moments with: cue words, a question or an exclamation, a
+number, lively speech. A teaser starts 0.2 s before a word (never before
+the moment) and ends at the end of a later word, and uses only words
+wholly inside the moment. A teaser in the moment's first 3 seconds is
+taken only when no later one fits, since the clip plays those seconds
+right after it; between two teasers that score the same, the earlier one
+wins. A moment without 2 to 3 seconds of speech with word times (no
+transcript, a transcript made by v0.0.1, silence) is cut without a
+teaser, and `clip list` notes why.
+
+The teaser and the moment are cut in one ffmpeg run: the recording is
+read twice, once for each span, and the spans are joined with `concat`
+before the frame, the captions and the heading are drawn, so the clip is
+one picture and one sound. `--dry-run` shows the graph (`graph`):
+
+```text
+[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a];[c]<the frame's filter>[v]
+```
+
+A recording without a picture is joined as sound only
+(`[0:a][1:a]concat=n=2:v=0:a=1[a]`). The sidecar names the teaser's span
+in the recording; the moment starts that many seconds into the clip.
 
 ## Long runs
 

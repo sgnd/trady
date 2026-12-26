@@ -43,7 +43,7 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--sidecar on|off`, `--overwrite`); a long run
+- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--heading on|off` with `--heading-text TEXT` and `--heading-for SEC|all` for a line at the top, `--teaser on|off` for the moment's peak before the clip, `--sidecar on|off`, `--overwrite`); a long run
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks
 - `trady clip list`: list the clips of a recording
