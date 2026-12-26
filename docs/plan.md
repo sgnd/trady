@@ -43,7 +43,7 @@ What the [newest release](https://github.com/sgnd/trady/releases/latest) does. T
 |---|---|
 | Motion graphics | `animation create` renders a short animation from a template on your machine, with ffmpeg: a title card, a quote whose words appear as they were spoken, a name bar for the bottom of a video, an audiogram for audio-only recordings, a list that appears point by point, a counter. Formats mp4, webm, mov, gif, or one png frame to check the look. |
 | Clips ready to post | Square clips, and a title and hashtags for each clip. Posting clips to social networks is the job of [Kongkow](https://github.com/sgnd/kongkow), a separate command line. |
-| Your own templates | Put an animation at the start or end of each clip. |
+| Your own templates | Make and edit animation templates, and put an animation at the start or end of each clip. |
 | Vertical video that follows the speaker | A 9:16 crop that tracks the face of the person speaking. |
 | Shorter clips | Cut the silences out of a clip. |
 
