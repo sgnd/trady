@@ -87,6 +87,7 @@ func TestLinksOffByDefault(t *testing.T) {
 // and links stay off. Anyone turns them off.
 func TestConfigSetLinksOn(t *testing.T) {
 	ctx, _ := withRecording(t, 600)
+	noAgentVariables(t) // so each block below is refused by its own check
 	typed := ""
 	oldRead := readPhrase
 	readPhrase = func() (string, error) { return typed, nil }
@@ -425,4 +426,53 @@ func TestDoctorLinks(t *testing.T) {
 func hasStep(d map[string]any, tool string) bool {
 	steps, _ := d["next"].([]any)
 	return slices.ContainsFunc(steps, func(s any) bool { return s.(map[string]any)["tool"] == tool })
+}
+
+// source remove of a recording fetched from a link removes the folder
+// Trady made for it; a recording whose path is not such a folder keeps
+// its files, as any recording does.
+func TestSourceRemoveLink(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	fakeYTDLP(t, linktest.Fake{Files: []linktest.File{{Name: "source.mp4", Body: "v"}}})
+	turnLinksOn(t, ctx)
+	if code, env := trady(t, "source", "add", "talk", testLink); code != 0 {
+		t.Fatalf("add: exit %d, %v", code, env)
+	}
+	s, _ := inventory.GetSource(ctx, "talk")
+	folder := filepath.Dir(s.Path)
+	code, env := trady(t, "source", "remove", "talk", "--dry-run")
+	if code != 0 || dataOf(env)["folder_removed"] != folder {
+		t.Errorf("dry run: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(s.Path); err != nil {
+		t.Fatalf("a dry run removed the video: %v", err)
+	}
+	code, env = trady(t, "source", "remove", "talk")
+	if code != 0 || dataOf(env)["folder_removed"] != folder {
+		t.Errorf("remove: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(folder); !os.IsNotExist(err) {
+		t.Errorf("the folder of the link is still there: %v", err)
+	}
+	if _, err := os.Stat(sourcesDir()); err != nil {
+		t.Errorf("the sources folder itself was touched: %v", err)
+	}
+
+	// a link recording whose path is not a folder Trady made: files stay
+	outside := filepath.Join(t.TempDir(), "0123456789abcdef0123456789abcdef")
+	video := filepath.Join(outside, "source.mp4")
+	writeFile(t, video, "v")
+	if _, err := inventory.AddSource(ctx, "odd", video, inventory.Source{Link: testLink}); err != nil {
+		t.Fatal(err)
+	}
+	code, env = trady(t, "source", "remove", "odd")
+	if code != 0 || dataOf(env)["folder_removed"] != nil {
+		t.Errorf("remove odd: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(video); err != nil {
+		t.Errorf("a file outside Trady's sources folder was removed: %v", err)
+	}
+	if _, stdout, _ := tradyText(t, "source", "remove", "ep1"); !strings.Contains(stdout, "files on disk are untouched") {
+		t.Errorf("a recording you added: %q", stdout)
+	}
 }

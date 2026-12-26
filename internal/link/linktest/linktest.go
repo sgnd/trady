@@ -57,6 +57,7 @@ func run() int {
 	self := os.Args[0]
 	home := filepath.Dir(self)
 	if len(os.Args) > 1 && os.Args[1] == "--fake-child" {
+		_ = os.WriteFile(filepath.Join(home, "child.pid"), []byte(fmt.Sprint(os.Getpid())), 0o600)
 		for {
 			f, err := os.OpenFile(filepath.Join(home, "child.beat"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 			if err == nil {
@@ -179,6 +180,23 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// StopChild ends the child the stand-in in dir started, if it still runs,
+// so a failed test leaves no process behind.
+func StopChild(dir string) {
+	b, err := os.ReadFile(filepath.Join(dir, "child.pid"))
+	if err != nil {
+		return
+	}
+	var pid int
+	if _, err := fmt.Sscan(string(b), &pid); err != nil || pid <= 0 {
+		return
+	}
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
+		_ = p.Release()
+	}
 }
 
 // Calls are the runs of the stand-in in dir, oldest first; none when it
