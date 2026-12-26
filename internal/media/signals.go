@@ -201,6 +201,9 @@ func PeakMoments(sourceID string, sig Signals, durationSec float64, most int) []
 	for _, p := range sig.Parts {
 		n = max(n, min(len(p), maxSignalSeconds))
 	}
+	if known := SignalSeconds(durationSec); known > 0 {
+		n = min(n, known) // a peak after the recording's end is not in it
+	}
 	total := float64(SignalSeconds(durationSec))
 	if total == 0 {
 		total = float64(n)

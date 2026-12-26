@@ -436,6 +436,14 @@ func TestPeakMomentsEndWithTheRecording(t *testing.T) {
 	}
 }
 
+// A peak after the recording's known end makes no moment.
+func TestPeakMomentsIgnoreAPeakPastTheEnd(t *testing.T) {
+	sig := Signals{Parts: map[Signal][]float64{SignalLoudness: spike(600, 500)}}
+	if got := PeakMoments("p", sig, 100, 3); len(got) != 0 {
+		t.Errorf("peak at 500 s of a 100 s recording: got %+v, want none", got)
+	}
+}
+
 func TestSignalSeconds(t *testing.T) {
 	for _, c := range []struct {
 		in   float64
