@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.5.0 - 2026-12-27
+
 ### Added
 
 - Four more built-in caption styles: `karaoke` (big white capitals, two a line, each word turns green the moment it is spoken, in the middle), `boxed` (dark words on a white box that fill with red), `lower-third` (plain white words at the bottom left, the heading on a blue bar) and `minimal` (small plain words with a thin outline). `trady clip create NAME --style karaoke` picks one; `highlight` stays the default.
