@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -130,17 +131,10 @@ func IsStyleFile(v string) bool {
 
 // ReadStyleFile reads the style file at path. A path that is not there
 // gives an error that is os.ErrNotExist; anything else that is not a
-// style file gives ErrStyleInvalid. Only a regular file is opened, so a
+// style file gives ErrStyleInvalid. Only a regular file is read, so a
 // pipe or a device cannot make it wait or read without end.
 func ReadStyleFile(path string) (Style, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return Style{}, err
-	}
-	if !fi.Mode().IsRegular() {
-		return Style{}, fmt.Errorf("%w: it is not a regular file", ErrStyleInvalid)
-	}
-	f, err := os.Open(path)
+	f, err := openStyleFile(path)
 	if err != nil {
 		return Style{}, err
 	}
@@ -152,6 +146,25 @@ func ReadStyleFile(path string) (Style, error) {
 	return ParseStyle(b)
 }
 
+// openStyleFile opens path without waiting for a writer (a pipe put there
+// after a look would make a plain open wait), then checks on the open
+// handle that it is a regular file.
+func openStyleFile(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err == nil && !fi.Mode().IsRegular() {
+		err = fmt.Errorf("%w: it is not a regular file", ErrStyleInvalid)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // ParseStyle reads a style file: one JSON object of StyleFormat with every
 // key of Style and no other, each value in its range. Text values that end
 // up in an ASS file (fonts) take only letters, digits, spaces and . _ -,
@@ -159,6 +172,9 @@ func ReadStyleFile(path string) (Style, error) {
 func ParseStyle(b []byte) (Style, error) {
 	if len(b) > MaxStyleFile {
 		return Style{}, fmt.Errorf("%w: it is larger than %d KiB", ErrStyleInvalid, MaxStyleFile>>10)
+	}
+	if err := checkKeys(b); err != nil {
+		return Style{}, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -177,6 +193,82 @@ func ParseStyle(b []byte) (Style, error) {
 	return s, nil
 }
 
+// keysOf are the JSON keys of the fields of struct v, in order.
+func keysOf(v any) []string {
+	var keys []string
+	t := reflect.TypeOf(v)
+	for i := range t.NumField() {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			keys = append(keys, name)
+		}
+	}
+	return keys
+}
+
+var (
+	styleKeys   = keysOf(Style{})
+	headingKeys = keysOf(HeadingStyle{})
+)
+
+// unknownKeyHint is how to see every key of a style file.
+const unknownKeyHint = "`trady style export highlight --to FILE` writes a file with every key"
+
+// checkKeys reads the keys of a style file as they are written, which
+// encoding/json does not: each key of Style and of its heading is there
+// once, in the same capitals, and there is no other. A missing key would
+// otherwise take its zero value without a word.
+func checkKeys(b []byte) error {
+	return objectKeys(json.NewDecoder(bytes.NewReader(b)), "", styleKeys)
+}
+
+func objectKeys(dec *json.Decoder, prefix string, want []string) error {
+	notJSON := fmt.Errorf("%w: it is not JSON", ErrStyleInvalid)
+	tok, err := dec.Token()
+	if err != nil {
+		return notJSON
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '{' {
+		if prefix == "" {
+			return fmt.Errorf("%w: it is not one JSON object", ErrStyleInvalid)
+		}
+		return fmt.Errorf("%w: %s is an object", ErrStyleInvalid, strings.TrimSuffix(prefix, "."))
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		key, ok := tok.(string)
+		if err != nil || !ok {
+			return notJSON
+		}
+		switch {
+		case !slices.Contains(want, key):
+			return fmt.Errorf("%w: unknown key %s; %s", ErrStyleInvalid, short(prefix+key), unknownKeyHint)
+		case seen[key]:
+			return fmt.Errorf("%w: the key %q is there twice", ErrStyleInvalid, prefix+key)
+		}
+		seen[key] = true
+		if prefix == "" && key == "heading" {
+			if err := objectKeys(dec, "heading.", headingKeys); err != nil {
+				return err
+			}
+			continue
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return notJSON
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return notJSON
+	}
+	for _, k := range want {
+		if !seen[k] {
+			return fmt.Errorf("%w: missing key %q; %s", ErrStyleInvalid, prefix+k, unknownKeyHint)
+		}
+	}
+	return nil
+}
+
 // decodeProblem says what is wrong with a file encoding/json refused,
 // without quoting the file: a key it does not know, a value of the wrong
 // kind, or no JSON at all.
@@ -190,13 +282,6 @@ func decodeProblem(err error) error {
 		return fmt.Errorf("%w: %s is a %s, not a %s", ErrStyleInvalid, kind.Field, kind.Type, kind.Value)
 	case errors.As(err, &syntax), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return fmt.Errorf("%w: it is not JSON", ErrStyleInvalid)
-	}
-	if key, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-		k, _ := strconv.Unquote(key)
-		if len(k) > 40 {
-			k = k[:40] + "..."
-		}
-		return fmt.Errorf("%w: unknown key %q; `trady style show highlight -o json` shows every key", ErrStyleInvalid, k)
 	}
 	return fmt.Errorf("%w: it is not JSON", ErrStyleInvalid)
 }
@@ -220,7 +305,8 @@ func (s Style) problem() string {
 	}
 	check(s.Format != StyleFormat, "format is %d, not %d", StyleFormat, s.Format)
 	check(!styleName.MatchString(s.Name), "name is a word of lower-case letters, digits and -, at most 32, starting with a letter, not %s", short(s.Name))
-	check(s.About == "" || utf8.RuneCountInString(s.About) > 120 || strings.ContainsFunc(s.About, unicode.IsControl), "about is one line of at most 120 characters")
+	check(s.About == "" || utf8.RuneCountInString(s.About) > 120 || strings.ContainsFunc(s.About, isHiddenRune),
+		"about is one line of at most 120 characters, without control or direction marks")
 	p = append(p, fontProblem("font", s.Font)...)
 	check(outside(s.SizePercent, 2, 15), "size_percent is 2 to 15, not %g", s.SizePercent)
 	p = append(p, colourProblem("text", s.Text, false)...)
@@ -244,6 +330,11 @@ func (s Style) problem() string {
 	}
 	return p[0]
 }
+
+// isHiddenRune is a control character or a format mark (such as the
+// marks that turn the direction of text), which would change how a line
+// looks in a terminal.
+func isHiddenRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
 
 func outside(v, lo, hi float64) bool { return math.IsNaN(v) || v < lo || v > hi }
 

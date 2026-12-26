@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "minimal",
-  "about": "small plain white words with a thin outline, up to six a line, at the bottom",
+  "about": "small plain white words with a thin outline, up to five a line, at the bottom",
   "font": "Arial",
   "size_percent": 4.5,
   "bold": false,
@@ -14,7 +14,7 @@
   "box": "",
   "position": "bottom",
   "margin_percent": 6,
-  "words_per_line": 6,
+  "words_per_line": 5,
   "heading": {
     "font": "Arial",
     "size_percent": 4.5,
