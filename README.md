@@ -175,7 +175,7 @@ N`, `--stop` and `--remove`.
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
-| `trady moment create NAME` | Score the transcript and save the best moments; picks stay |
+| `trady moment create NAME` | Score the transcript and save the best moments; picks stay; `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file |
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
@@ -197,7 +197,10 @@ N`, `--stop` and `--remove`.
 With a transcript, `moment create` ranks moments with simple local rules
 (cue words in English or Indonesian, questions, numbers, speech pace), not
 an AI judge. Without one
-it uses evenly spaced windows. Moments you pick with `moment add` replace
+it uses evenly spaced windows. `--signals` adds optional local signals:
+loud peaks, spikes in a chat file you already have (`--chat`), and changes
+of the picture, each read with ffmpeg or from the file, without a model
+([Clips](docs/features/clips.md#signals)). Moments you pick with `moment add` replace
 the scored ones. Clips are cut with ffmpeg, and captions are burned in word
 by word when whisper.cpp and a model are installed, in the style `highlight`: up to four words a line,
 each word fills with colour while it is spoken. The edges of a scored

@@ -36,7 +36,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
-- `trady moment create`: score the transcript and save the best moments (picks stay)
+- `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
@@ -71,3 +71,4 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 14. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON envelope. These rules hold there too.
 15. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.
 16. When whisper.cpp finds the wrong language (`language` in `transcript read`), make the transcript again with `trady transcript create NAME --language CODE` (such as `id` or `en`), then run `moment create NAME`. Moments are scored with English or Indonesian cue words; another language is scored without them, and `selection` says so.
+17. For a stream, a game or a show with an audience, `trady moment create NAME --signals words,loudness,scene` also scores loud peaks (laughter, shouting, applause) and changes of the picture, and `--chat FILE` adds the spikes of a chat file the human already has (yt-dlp's `.live_chat.json`, or a text file with one message a line, its time first). Without a transcript the moments sit on the peaks. A signal Trady cannot read is a note in `signal_notes`, not a failure. `CHAT_INVALID` (exit 2) means the chat file is in no form Trady reads, or over 1 GiB. Each moment's `signals` says what each signal added to its score. Existing moments keep their scores until `moment create` runs again.

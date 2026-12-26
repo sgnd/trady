@@ -10,6 +10,16 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Added
+
+- `trady moment create --signals LIST` scores moments with optional local signals besides the words, joined by commas: `words` (the transcript, the default), `loudness` (loud peaks such as laughter, shouting and applause, from one ffmpeg run with `ebur128`), `chat` (spikes in a chat file) and `scene` (changes of the picture, from one ffmpeg run with `scdet`). Each signal is read per second, turned into a part from 0 to 1 against the recording's own usual level, and adds up to 15 (loudness), 20 (chat) or 10 (scene) points to a window's word score. No model and no network.
+- `trady moment create --chat FILE` reads a chat file you already have beside the recording and turns the chat signal on: yt-dlp's `live_chat.json`, or a text file with one message a line that starts with its time (`12.5`, `1:02:03` or `[0:01:23]`). Only the times are read, as counts per second; no name and no text is kept. Broken lines are skipped and counted. A file over 1 GiB, or one in no form Trady reads, stops with the new error code `CHAT_INVALID` (exit 2).
+- With signals, each scored moment has `signals`: what each one added (`signal`, `part`, `points`), also in the clip's sidecar `.json` (its contract stays 1). The result of `moment create` has `signals` (what scored the moments) and `signal_notes`: a signal that cannot be read (no ffmpeg, no sound, no picture, no message in the recording's time) is a note, not a failure. Without a transcript, the moments sit on the peaks of the signals instead of evenly spaced windows.
+
+### Changed
+
+- Your existing moments and clips do not change. Without `--signals` and `--chat`, `moment create` scores as before, with the same moments, scores and result; `clip create` scores by the words as before. Saved moments keep their scores until `moment create` runs again.
+
 ## v1.3.0 - 2026-12-27
 
 ### Added

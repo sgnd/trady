@@ -15,6 +15,10 @@ stay on your machine.
 `trady doctor` shows each tool it found, the whisper model, and the
 `network` line.
 
+A chat file you give `moment create --chat` is read on this machine, and
+only the time of each message is kept, as counts per second: no name and
+no text ([clips.md](clips.md#signals)).
+
 ## How this stays true
 
 A test (`cmd/trady/privacy_test.go`) checks the binary for macOS, Linux

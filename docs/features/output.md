@@ -36,6 +36,14 @@ filter of a vertical frame, `heading_text` and `heading_for` with a
 heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
 its clip.
 
+`moment create` gives `signals` (the signals that scored the moments) and
+`signal_notes` (why a signal it was asked for is not used, and what of a
+chat file was skipped) when `--signals` or `--chat` named more than the
+words, and each scored moment then has `signals`: `signal` (`words`,
+`loudness`, `chat` or `scene`), `part` (0 to 1; none for `words`) and
+`points`, what it added to the score ([clips.md](clips.md#signals)).
+Without them the result is as before.
+
 The MCP server (`trady agent mcp start`) gives each tool's result as this
 envelope too ([mcp.md](mcp.md)).
 
@@ -81,6 +89,7 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `heading` | Only when the clip was cut with a heading: `text` as given, `start_sec` and `end_sec` (when it comes and goes, in seconds from the clip's start; it comes where the moment starts, after a teaser) and `burned` (it is in the picture) |
 | `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
 | `text` | The words spoken in the moment, from the transcript; empty without a transcript |
+| `signals` | Only when the moment was scored with `moment create --signals`: what each signal added to its score, as the moment has it ([clips.md](clips.md#signals)) |
 
 The file is the owner's only (mode 0600), as the `.srt` is. It goes into
 place the way the clip does, never over a file Trady did not make
@@ -105,7 +114,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |
