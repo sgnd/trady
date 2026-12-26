@@ -44,6 +44,7 @@ var (
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
+	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, language and link) and the subtitles beside the video"}
 )
 
 // globalFlags work on every command.
@@ -128,7 +129,8 @@ var groups = map[string]string{
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
 	"style":       "Caption styles, built in or in a file you change: list, show, export",
-	"engine":      "Programs Trady runs and never ships: ffmpeg and whisper-cli",
+	"engine":      "Programs Trady runs and never ships: ffmpeg, whisper-cli and yt-dlp",
+	"config":      "Trady's settings, in the sealed store: get, set",
 	"model":       "Whisper models for transcripts: list, test, install",
 	"agent":       "AI agents that use Trady: install the skill, start the MCP server",
 	"agent skill": "The Trady skill for AI agents: install",
@@ -157,9 +159,11 @@ func init() {
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady doctor"}, run: cmdDoctor},
 
-		{Path: "source add", Usage: []string{"trady source add NAME PATH [--dry-run]", "trady source add PATH... [--dry-run]"}, Flags: []flag{flagDryRun},
-			Short: "Add a recording to Trady's list", Tier: tierChange, Agent: agentMayRun,
-			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4", "trady source add ep1 ./episode.mp4 --dry-run"}, run: sourceAdd},
+		{Path: "source add", Usage: []string{"trady source add NAME PATH [--dry-run]", "trady source add PATH... [--dry-run]", "trady source add [NAME] LINK [--keep-info] [--dry-run]"}, Flags: []flag{flagKeepInfo, flagDryRun},
+			Short: "Add a recording to Trady's list, from a file or a link", Tier: tierChange,
+			Agent: "may run; a LINK needs links on, which only a person turns on (`LINKS_ON_REQUIRED`, exit 6), and yt-dlp",
+			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4", "trady source add ep1 ./episode.mp4 --dry-run",
+				"trady source add talk https://www.youtube.com/watch?v=dQw4w9WgXcQ", "trady source add https://youtu.be/dQw4w9WgXcQ --keep-info --dry-run"}, run: sourceAdd},
 		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in Trady's list",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady source list", "trady source list --limit 10"}, run: sourceList},
@@ -215,16 +219,24 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagTo, flagDryRun},
 			Examples: []string{"trady style export highlight --to ./brand.json", "trady style export karaoke --to ./big.json --dry-run"}, run: styleExport},
 
+		{Path: "config get", Usage: []string{"trady config get [KEY]"}, Short: "Show Trady's settings: links, and when and how it was set",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady config get", "trady config get links"}, run: configGet},
+		{Path: "config set", Usage: []string{"trady config set KEY VALUE [--dry-run]"}, Short: "Set a setting: links on (a person, at a terminal) or off",
+			Tier: tierChange, Agent: "may run `links off` and --dry-run; `links on` stops with NEEDS_PERSON: a person turns links on at a terminal",
+			Flags:    []flag{flagDryRun},
+			Examples: []string{"trady config set links on", "trady config set links off", "trady config set links on --dry-run"}, run: configSet},
+
 		{Path: "engine list", Usage: []string{"trady engine list"}, Short: "List the programs Trady needs, found or missing",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady engine list"}, run: engineList},
 		{Path: "engine test", Usage: []string{"trady engine test [NAME...]"}, Short: "Run each program once to see that it works",
 			Tier: tierRead, Agent: agentMayRun,
-			Examples: []string{"trady engine test", "trady engine test ffmpeg"}, run: engineTest},
+			Examples: []string{"trady engine test", "trady engine test ffmpeg", "trady engine test yt-dlp"}, run: engineTest},
 		{Path: "engine install", Usage: []string{"trady engine install NAME [--dry-run]"},
 			Short: "Show the command that installs a program (person only)", Tier: tierPerson,
 			Agent: "never: `NEEDS_PERSON`, exit 6; `--dry-run` may run", Flags: []flag{flagDryRun},
-			Examples: []string{"trady engine install ffmpeg", "trady engine install whisper-cli --dry-run"}, run: engineInstall},
+			Examples: []string{"trady engine install ffmpeg", "trady engine install whisper-cli --dry-run", "trady engine install yt-dlp --dry-run"}, run: engineInstall},
 		{Path: "model list", Usage: []string{"trady model list"}, Short: "List the whisper models, found or missing",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady model list"}, run: modelList},

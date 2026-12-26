@@ -50,14 +50,18 @@ var (
 	argItem    = toolArg{name: "item", word: "ITEM", meaning: "the ID of one moment, as moment_list shows it; or give picked or all"}
 	argPath    = toolArg{name: "path", word: "PATH", meaning: "the absolute path of the video or audio file", required: true, path: true}
 	argStyle   = toolArg{name: "name", word: "STYLE", meaning: "the caption style: a name style_list shows, or the absolute path of a style file (ending in .json)", required: true, styleFile: true}
-	argEngines = toolArg{name: "names", word: "NAME...", meaning: "the programs to test (ffmpeg, whisper-cli); every one when not given", list: true}
+	argEngines = toolArg{name: "names", word: "NAME...", meaning: "the programs to test (ffmpeg, whisper-cli, yt-dlp); every one when not given", list: true}
+	argKey     = toolArg{name: "key", word: "KEY", meaning: "the setting: links", required: true}
+	argKeyAny  = toolArg{name: "key", word: "KEY", meaning: "the setting: links; every setting when not given"}
+	argValue   = toolArg{name: "value", word: "VALUE", meaning: "the value: off (on is for a person at a terminal and stops with NEEDS_PERSON here)", required: true}
 	argModels  = toolArg{name: "names", word: "NAME...", meaning: "the models to test; every one when not given", list: true}
 	argCommand = toolArg{name: "command", word: "COMMAND...", meaning: "the words of commands, such as [\"moment\", \"add\"]; every command when not given", list: true}
 )
 
 // toolArgs are the words of each served command, in the order the command
 // reads them. A command not listed takes none. `source add` takes one
-// recording a call, with its name.
+// recording a call, with its name, and an absolute path: no link, so the
+// server never runs yt-dlp.
 var toolArgs = map[string][]toolArg{
 	"schema":            {argCommand},
 	"source add":        {argName, argPath},
@@ -75,6 +79,8 @@ var toolArgs = map[string][]toolArg{
 	"style show":        {argStyle},
 	"style export":      {argStyle},
 	"engine test":       {argEngines},
+	"config get":        {argKeyAny},
+	"config set":        {argKey, argValue},
 	"model test":        {argModels},
 }
 

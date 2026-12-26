@@ -55,6 +55,11 @@ Before it builds anything, `release.yml` refuses:
   zero; `<pre>` is dot-separated letters, digits and hyphens);
 - a tag whose commit is not on `main`.
 
+Before a tag, check the yt-dlp floor (`link.Floor` in `internal/link`)
+against yt-dlp's published security advisories and release notes: when a
+newer advisory touches the call Trady makes, raise the floor and its reason
+in `docs/features/links.md` in the same pull request.
+
 Releases are immutable: once published, a release's files and tag cannot
 change, so a wrong release is fixed by a new version. `release.yml` uploads
 the release as a draft and publishes it only when the draft holds every file

@@ -16,8 +16,10 @@ CLI, your own bot) can both use:
 - It finds the moments from a local transcript and cuts them with ffmpeg.
 - Captions are burned in from speech that whisper.cpp turns into text on
   your machine.
-- Nothing is uploaded. Trady makes no network calls, and its records are
-  encrypted (AES-256-GCM) in `~/.trady`.
+- Nothing is uploaded. Trady has no network code, and its records are
+  encrypted (AES-256-GCM) in `~/.trady`. A YouTube or TikTok link is
+  fetched by the yt-dlp you installed, only after you turned links on
+  ([Links](docs/features/links.md)).
 - Readable text for you, JSON for an agent.
 - One file to install: a static Go binary, built like
   [Komando](https://github.com/sgnd/komando).
@@ -168,10 +170,10 @@ N`, `--stop` and `--remove`.
 | `trady version` | Show the version of Trady |
 | `trady schema [COMMAND...]` | Show every command, exit code and error code as data |
 | `trady doctor` | Check the store, the engines and the models, with what to do next |
-| `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name |
+| `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name; `trady source add [NAME] LINK` fetches a YouTube or TikTok video with your yt-dlp when links are on (`--keep-info` keeps its info file and subtitles) |
 | `trady source list` | List the recordings |
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
-| `trady source remove NAME` | Take a recording and its records out of Trady's list; files stay |
+| `trady source remove NAME` | Take a recording and its records out of Trady's list; your files stay; a link's video goes with the folder Trady made for it |
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
@@ -184,7 +186,9 @@ N`, `--stop` and `--remove`.
 | `trady style list` | List the caption styles |
 | `trady style show NAME\|FILE` | Show how a caption style looks: font, size, colours, place, heading |
 | `trady style export NAME --to FILE` | Write a caption style to a new file that you change and use with `--style FILE` |
-| `trady engine list` | List the programs Trady needs (ffmpeg, whisper-cli), found or missing |
+| `trady config get [KEY]` | Show Trady's settings: `links`, and when and how it was set |
+| `trady config set KEY VALUE` | `links on` (a person types `fetch links` at a terminal) or `links off` |
+| `trady engine list` | List the programs Trady needs (ffmpeg, whisper-cli, and yt-dlp for links), found or missing |
 | `trady engine test [NAME...]` | Run each program once to see that it works |
 | `trady engine install NAME` | Show where a program comes from and the command that installs it; Trady installs nothing |
 | `trady model list` | List the whisper models, found or missing |
@@ -218,6 +222,7 @@ inside a word or end on the next one ([Clips](docs/features/clips.md#scope)).
 - [Clips](docs/features/clips.md)
 - [Captions](docs/features/captions.md)
 - [Privacy](docs/features/privacy.md)
+- [Links](docs/features/links.md)
 - [Output](docs/features/output.md)
 - [MCP server](docs/features/mcp.md)
 - [Roadmap](docs/plan.md)

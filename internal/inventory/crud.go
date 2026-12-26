@@ -11,6 +11,7 @@ import (
 
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/sealrow"
+	"github.com/sgnd/trady/internal/store"
 )
 
 func decodeSource(b []byte) (Source, error) {
@@ -47,7 +48,7 @@ func AddSource(ctx context.Context, name, path string, probe Source) (Source, er
 	s := Source{
 		ID: id, Name: name, Path: path,
 		DurationSec: probe.DurationSec, Width: probe.Width, Height: probe.Height,
-		Codec: probe.Codec, ProbeNote: probe.ProbeNote, AddedAt: time.Now().UTC(),
+		Codec: probe.Codec, ProbeNote: probe.ProbeNote, Link: probe.Link, AddedAt: time.Now().UTC(),
 	}
 	_, err = putJSON(ctx, TypeSource, id, s)
 	return s, err
@@ -364,4 +365,48 @@ func UpdateRun(ctx context.Context, id string, change func(*Run) error) (Run, er
 
 func RemoveRun(ctx context.Context, id string) error {
 	return deleteID(ctx, id)
+}
+
+// settingID is the record ID of the setting key.
+func settingID(key string) string { return "setting-" + key }
+
+// GetSetting reads the setting key. A store with no such setting, or no
+// store yet, is sealdb.ErrNotFound.
+func GetSetting(ctx context.Context, key string) (Setting, error) {
+	s, err := getByID(ctx, TypeSetting, settingID(key), decodeSetting)
+	if errors.Is(err, store.ErrNoStore) {
+		return Setting{}, sealdb.ErrNotFound
+	}
+	return s, err
+}
+
+// ReadSetting reads the setting key in a store that is open already, as
+// doctor has it. ok is false when it is not set.
+func ReadSetting(tx *sealdb.Tx, key string) (s Setting, ok bool, err error) {
+	r, err := tx.Get(settingID(key))
+	if errors.Is(err, sealdb.ErrNotFound) {
+		return Setting{}, false, nil
+	}
+	if err != nil {
+		return Setting{}, false, err
+	}
+	if r.Deleted || r.Type != TypeSetting {
+		return Setting{}, false, nil
+	}
+	s, err = decodeSetting(r.Data)
+	return s, err == nil, err
+}
+
+// SetSetting writes the setting s.Key, making the store when there is none.
+func SetSetting(ctx context.Context, s Setting) error {
+	if s.SetAt.IsZero() {
+		s.SetAt = time.Now().UTC()
+	}
+	_, err := putJSON(ctx, TypeSetting, settingID(s.Key), s)
+	return err
+}
+
+func decodeSetting(b []byte) (Setting, error) {
+	var s Setting
+	return s, json.Unmarshal(b, &s)
 }

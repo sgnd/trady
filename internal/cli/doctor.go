@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/sgnd/trady/internal/home"
+	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
@@ -22,6 +23,7 @@ type doctorData struct {
 	Store    string      `json:"store"`
 	KeyMode  string      `json:"key_mode,omitempty"`
 	Network  string      `json:"network"`
+	Links    settingRow  `json:"links"`
 	Engines  []engineRow `json:"engines"`
 	Models   []modelRow  `json:"models"`
 	Warnings []string    `json:"warnings,omitempty"`
@@ -91,6 +93,7 @@ func (d doctorData) Text() string {
 		}
 		fmt.Fprintf(&b, "whisper model %s: %s\n", m.Name, state)
 	}
+	fmt.Fprintf(&b, "links: %s\n", linksText(d.Links))
 	fmt.Fprintf(&b, "network: %s\n", d.Network)
 	for _, w := range d.Warnings {
 		fmt.Fprintf(&b, "warning: %s\n", out.SafeText(w))
@@ -120,11 +123,17 @@ func cmdDoctor(c call) int {
 	if err != nil {
 		return out.P.Fail(err)
 	}
-	d := doctorData{Home: dir, OK: true, Network: networkNote, Engines: engineRows(ctx), Models: modelRows()}
-	d.Next, d.Warnings = doctorSteps(d.Engines, d.Models)
-	if w := homeWarning(dir); w != "" {
-		d.Warnings = append(d.Warnings, w)
+	d := doctorData{Home: dir, OK: true, Network: networkNote, Links: settingRow{Key: keyLinks, Value: "off"},
+		Engines: engineRows(ctx), Models: modelRows()}
+	// steps, with the store's links setting once it is read: yt-dlp is a
+	// next step only while links are on
+	steps := func(on bool) {
+		d.Next, d.Warnings = doctorSteps(stepRows(d.Engines, on), d.Models)
+		if w := homeWarning(dir); w != "" {
+			d.Warnings = append(d.Warnings, w)
+		}
 	}
+	steps(false)
 
 	path := store.Path(store.DBFile)
 	meta, err := sealdb.Peek(ctx, path)
@@ -146,7 +155,7 @@ func cmdDoctor(c call) int {
 		out.P.Print(d)
 		return 1
 	}
-	secrets, err := oldSecrets(ctx, db)
+	secrets, links, on, err := storeFacts(ctx, db)
 	db.Close()
 	if err != nil {
 		d.Store = "present but a record does not open: " + err.Error()
@@ -158,6 +167,13 @@ func cmdDoctor(c call) int {
 	}
 	d.Store = path
 	d.KeyMode = mode
+	if links.Key != "" {
+		d.Links = rowOf(links)
+	}
+	if on {
+		d.Network = networkLinksNote
+		steps(true)
+	}
 	for _, w := range []string{passphraseWarning(mode, os.Getenv("TRADY_VAULT_PASS")), oldSecretsWarning(secrets)} {
 		if w != "" {
 			d.Warnings = append(d.Warnings, w)
@@ -180,16 +196,34 @@ func homeWarning(dir string) string {
 	return "other users of this computer may open the home folder " + out.SafeText(dir) + ", and with it the store and its key: " + fix
 }
 
-// oldSecrets counts the secrets that the `secret` commands of v0.0.1 left
-// sealed in the store. No command of this trady reads or removes them.
-func oldSecrets(ctx context.Context, db *sealdb.DB) (int, error) {
-	n := 0
-	err := db.View(ctx, func(tx *sealdb.Tx) error {
+// storeFacts reads what doctor says about the store: how many secrets the
+// `secret` commands of v0.0.1 left sealed in it (no command of this trady
+// reads or removes them), and the links setting.
+func storeFacts(ctx context.Context, db *sealdb.DB) (secrets int, links inventory.Setting, on bool, err error) {
+	err = db.View(ctx, func(tx *sealdb.Tx) error {
 		rows, err := tx.List("secret")
-		n = len(rows)
+		if err != nil {
+			return err
+		}
+		secrets = len(rows)
+		links, on, err = inventory.ReadSetting(tx, keyLinks)
+		on = on && links.Value == "on"
 		return err
 	})
-	return n, err
+	return secrets, links, on, err
+}
+
+// stepRows are the engine rows doctor makes next steps of: yt-dlp only
+// while links are on.
+func stepRows(rows []engineRow, linksOn bool) []engineRow {
+	var keep []engineRow
+	for _, r := range rows {
+		if e, ok := findEngine(r.Name); ok && e.forLinks && !linksOn {
+			continue
+		}
+		keep = append(keep, r)
+	}
+	return keep
 }
 
 // oldSecretsWarning says how many secrets of v0.0.1 are still in the
@@ -219,6 +253,10 @@ func passphraseWarning(mode, pass string) string {
 		"to move to a key Trady makes, unset TRADY_VAULT_PASS and set TRADY_HOME to a new folder (see docs/features/store.md)"
 }
 
-// networkNote is what doctor says about the network. A test in cmd/trady
-// keeps network packages out of the binary, so this stays true.
-const networkNote = "none: Trady makes no network calls; ffmpeg, ffprobe and whisper-cli run on local files"
+// networkNote is what doctor says about the network while links are off.
+// A test in cmd/trady keeps network packages out of the binary, so this
+// stays true; networkLinksNote is the line while links are on.
+const (
+	networkNote      = "none: Trady has no network code and links are off; ffmpeg, ffprobe and whisper-cli run on local files"
+	networkLinksNote = "links on: the yt-dlp you installed fetches the links you give to `trady source add`; the link and your IP address go to the video site (and to a proxy you set); nothing goes to Efolusi; Trady has no network code, and everything else stays on this computer"
+)

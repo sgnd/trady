@@ -3,7 +3,8 @@
 `trady agent mcp start` serves Trady's commands as tools to an AI agent
 over the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
 The agent's MCP client starts it and talks to it on stdin and stdout. It
-listens on no port and makes no network call, like every other command.
+listens on no port and makes no network call. Its `source_add` takes only
+an absolute path, so it never adds a link ([links.md](links.md)).
 
 Each tool is one Trady command, and its result is that command's own JSON
 envelope ([output.md](output.md)): an agent that knows `trady ... -o json`

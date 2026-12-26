@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/link"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // sourceAdd adds `NAME PATH`, or one recording per PATH named after its
@@ -18,7 +21,13 @@ import (
 // and name is checked before anything is added, so a bad one adds none.
 func sourceAdd(c call) int {
 	if len(c.pos) == 0 {
-		return c.fail(c.usage("source add needs NAME PATH, or PATH"))
+		return c.fail(c.usage("source add needs NAME PATH, PATH, or [NAME] LINK"))
+	}
+	if slices.ContainsFunc(c.pos, isLinkWord) {
+		return sourceAddLink(c)
+	}
+	if c.on("--keep-info") {
+		return c.fail(c.usage("--keep-info is for a link: `trady source add [NAME] LINK --keep-info`"))
 	}
 	type entry struct{ name, path string }
 	var add []entry
@@ -120,11 +129,15 @@ func looksLikePath(w string) bool {
 type sourceAddData struct {
 	Count   int                `json:"count"`
 	Sources []inventory.Source `json:"sources"`
+	Link    *linkFetch         `json:"link,omitempty"` // only for a link
 	dryRun  bool
 }
 
 func (d sourceAddData) Text() string {
 	var b strings.Builder
+	if d.Link != nil {
+		return d.Link.text(d)
+	}
 	if d.dryRun {
 		for _, s := range d.Sources {
 			fmt.Fprintf(&b, "would add %s: %s\n", out.SafeText(s.Name), out.SafeText(s.Path))
@@ -211,6 +224,9 @@ func (d sourceShowData) Text() string {
 	s := d.Source
 	var b strings.Builder
 	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), seconds(s))
+	if s.Link != "" {
+		fmt.Fprintf(&b, "link: %s\n", out.SafeText(s.Link))
+	}
 	if s.Width > 0 {
 		fmt.Fprintf(&b, "video: %dx%d %s\n", s.Width, s.Height, out.SafeText(s.Codec))
 	}
@@ -258,7 +274,10 @@ type removedData struct {
 	Source  string `json:"source"`
 	Removed string `json:"removed"`
 	Count   int    `json:"removed_count"`
-	note    string
+	// Folder is the folder Trady made for a recording fetched from a link,
+	// removed (or, in a dry run, to be removed) with it
+	Folder string `json:"folder_removed,omitempty"`
+	note   string
 }
 
 func (d removedData) Text() string { return d.note }
@@ -282,15 +301,44 @@ func sourceRemove(c call) int {
 			return c.fail(storeErr(err))
 		}
 		_, terr := inventory.GetTranscript(c.ctx, s.ID)
-		out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
+		d := removedData{Source: s.Name, Removed: "source", Count: 1,
 			note: fmt.Sprintf("would remove %s from Trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
-				out.SafeText(s.Name), terr == nil, len(moments), len(clips))})
+				out.SafeText(s.Name), terr == nil, len(moments), len(clips))}
+		if s.Link != "" {
+			dir, err := link.FetchedFolder(fetchedRoot(), s.Path)
+			switch {
+			case err == nil:
+				d.Folder = dir
+				d.note += ", but the folder Trady made for the link, " + out.SafeText(dir) + ", would be removed with the video in it"
+			case errors.Is(err, link.ErrGone):
+			default:
+				d.note += "; the folder of the link would stay: " + out.SafeText(err.Error())
+			}
+		}
+		out.P.Print(d)
 		return 0
 	}
 	if err := inventory.RemoveSource(c.ctx, s.ID); err != nil {
 		return c.fail(sourceErr(s.Name, err))
 	}
-	out.P.Print(removedData{Source: s.Name, Removed: "source", Count: 1,
-		note: "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list; files on disk are untouched"})
+	d := removedData{Source: s.Name, Removed: "source", Count: 1,
+		note: "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list; files on disk are untouched"}
+	if s.Link != "" {
+		dir, err := link.RemoveFetched(fetchedRoot(), s.Path)
+		switch {
+		case err == nil:
+			d.Folder = dir
+			d.note = "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list, and the folder Trady made for the link, " + out.SafeText(dir) + "; clips you cut stay"
+		case errors.Is(err, link.ErrGone):
+		case dir != "":
+			d.note += ", but the folder of the link, " + out.SafeText(dir) + ", could not be removed: " + out.SafeText(err.Error())
+		default:
+			d.note += "; the folder of the link was left on disk: " + out.SafeText(err.Error())
+		}
+	}
+	out.P.Print(d)
 	return 0
 }
+
+// fetchedRoot is the folder Trady makes link folders in.
+func fetchedRoot() string { return filepath.Join(store.Path(""), "sources") }
