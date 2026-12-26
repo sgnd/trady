@@ -217,6 +217,25 @@ func IsAgent() bool {
 	return !term.IsTerminal(int(os.Stdin.Fd()))
 }
 
+// agentVariables are environment variables that AI agent tools set in the
+// shell they run commands in. The list is best effort: a tool can rename
+// them, and CODEX_SANDBOX is set only inside Codex's sandbox. It is the one
+// list; AgentVariable reads it.
+var agentVariables = []string{"CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"}
+
+// AgentVariable is the first agent variable that is set (not empty), or "".
+func AgentVariable() string {
+	for _, v := range agentVariables {
+		if os.Getenv(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// AgentVariables is the list AgentVariable reads, for docs and tests.
+func AgentVariables() []string { return append([]string(nil), agentVariables...) }
+
 // NeedsPerson stops an agent that needs a human at a TTY.
 func NeedsPerson(what string) *Error {
 	return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal", what)

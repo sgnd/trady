@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -18,7 +19,13 @@ import (
 // and name is checked before anything is added, so a bad one adds none.
 func sourceAdd(c call) int {
 	if len(c.pos) == 0 {
-		return c.fail(c.usage("source add needs NAME PATH, or PATH"))
+		return c.fail(c.usage("source add needs NAME PATH, PATH, or [NAME] LINK"))
+	}
+	if slices.ContainsFunc(c.pos, isLinkWord) {
+		return sourceAddLink(c)
+	}
+	if c.on("--keep-info") {
+		return c.fail(c.usage("--keep-info is for a link: `trady source add [NAME] LINK --keep-info`"))
 	}
 	type entry struct{ name, path string }
 	var add []entry
@@ -120,11 +127,15 @@ func looksLikePath(w string) bool {
 type sourceAddData struct {
 	Count   int                `json:"count"`
 	Sources []inventory.Source `json:"sources"`
+	Link    *linkFetch         `json:"link,omitempty"` // only for a link
 	dryRun  bool
 }
 
 func (d sourceAddData) Text() string {
 	var b strings.Builder
+	if d.Link != nil {
+		return d.Link.text(d)
+	}
 	if d.dryRun {
 		for _, s := range d.Sources {
 			fmt.Fprintf(&b, "would add %s: %s\n", out.SafeText(s.Name), out.SafeText(s.Path))
@@ -211,6 +222,9 @@ func (d sourceShowData) Text() string {
 	s := d.Source
 	var b strings.Builder
 	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), seconds(s))
+	if s.Link != "" {
+		fmt.Fprintf(&b, "link: %s\n", out.SafeText(s.Link))
+	}
 	if s.Width > 0 {
 		fmt.Fprintf(&b, "video: %dx%d %s\n", s.Width, s.Height, out.SafeText(s.Codec))
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sgnd/trady/internal/link"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/store"
@@ -16,8 +17,9 @@ import (
 
 // trady downloads nothing and installs nothing: `engine install` and
 // `model install` say where a program or a model comes from and print the
-// command for this system; the person runs it. The command line makes no
-// network call (TestNoNetworkCode).
+// command for this system; the person runs it. The binary has no network
+// code (TestNoNetworkCode); with links on, the person's yt-dlp fetches a
+// link as a separate program (package link).
 
 // engine is a program trady runs and never ships.
 type engine struct {
@@ -33,6 +35,12 @@ type engine struct {
 	// probes are the commands that show it works, each with a word its
 	// output holds
 	probes [][]string
+	// check, when set, is engine test's check instead of probes: it gives
+	// the version, or why the program is not run
+	check func(ctx context.Context, path string) (string, error)
+	// forLinks: only `source add LINK` needs it, so doctor asks for it
+	// only when links are on
+	forLinks bool
 }
 
 var engines = []engine{
@@ -72,6 +80,21 @@ var engines = []engine{
 		},
 		probes: [][]string{{"whisper-cli", "-h", "usage"}},
 	},
+	{
+		Name: "yt-dlp", NeededBy: "source add LINK, only when links are on (`trady config set links on`); version " + link.Floor + " or newer",
+		Source:  "https://github.com/yt-dlp/yt-dlp",
+		Licence: "Unlicense for yt-dlp itself; its executables bundle parts under other licences",
+		Size:    "the package manager shows it before it installs",
+		install: map[string]string{"darwin": "brew install yt-dlp", "linux": "pipx install yt-dlp", "windows": "winget install yt-dlp.yt-dlp"},
+		find: func() (string, string) {
+			if p := link.Find(); p != "" {
+				return p, ""
+			}
+			return "", "yt-dlp"
+		},
+		check:    link.Check,
+		forLinks: true,
+	},
 }
 
 // libassHint is how to get an ffmpeg that burns captions in, by GOOS.
@@ -103,7 +126,7 @@ func engineNames() string {
 	for _, e := range engines {
 		names = append(names, e.Name)
 	}
-	return strings.Join(names, " and ")
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // engineRow is one engine as `engine list` and `doctor` show it.
@@ -128,6 +151,9 @@ func engineRows(ctx context.Context) []engineRow {
 			r.Next = installCommand(e.install, runtime.GOOS)
 		case missing != "":
 			r.Next = installCommand(e.install, runtime.GOOS)
+			if e.forLinks {
+				r.Note = "needed only for links: `trady config set links on`, then `trady source add LINK`"
+			}
 		case e.Name == "ffmpeg" && !media.CanBurnCaptions(ctx):
 			r.Note = libassNote
 			r.Next = installCommand(libassHint, runtime.GOOS)
@@ -210,9 +236,11 @@ func (d engineTestData) Text() string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// engineTest runs each engine once (ffmpeg -version, whisper-cli -h) to
-// see that it starts and answers. A missing one is ENGINE_MISSING (exit 3),
-// one that does not answer ENGINE_FAILED (exit 1).
+// engineTest runs each engine once (ffmpeg -version, whisper-cli -h,
+// yt-dlp --ignore-config --version) to see that it starts and answers. A
+// missing one is ENGINE_MISSING (exit 3), one that does not answer, or a
+// yt-dlp older than link.Floor, ENGINE_FAILED (exit 1). A missing yt-dlp
+// counts only when it is named or links are on.
 func engineTest(c call) int {
 	list, uerr := engineArgs(c)
 	if uerr != nil {
@@ -223,6 +251,12 @@ func engineTest(c call) int {
 	for _, e := range list {
 		path, gone := e.find()
 		row := engineTestRow{Name: e.Name, Path: path}
+		if gone != "" && e.forLinks && len(c.pos) == 0 && !linksOn(c.ctx) {
+			// nothing needs it while links are off
+			row.Note = gone + " is not installed; only links need it"
+			d.Engines = append(d.Engines, row)
+			continue
+		}
 		if gone != "" {
 			row.Note = gone + " is not installed"
 			missing = append(missing, e.Name)
@@ -230,6 +264,16 @@ func engineTest(c call) int {
 			continue
 		}
 		row.Works = true
+		if e.check != nil {
+			v, err := e.check(c.ctx, path)
+			if err != nil {
+				row.Works, row.Note = false, err.Error()
+				broken = append(broken, e.Name)
+			}
+			row.Version = v
+			d.Engines = append(d.Engines, row)
+			continue
+		}
 		for _, p := range e.probes {
 			first, err := probe(c.ctx, p[0], p[1], p[2])
 			if err != nil {

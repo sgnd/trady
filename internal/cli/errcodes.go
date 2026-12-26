@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/link"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/sealdb"
 	"github.com/sgnd/trady/internal/store"
@@ -62,6 +63,9 @@ const (
 	codeNoFolder               = "NO_FOLDER"
 	codeWriteFailed            = "WRITE_FAILED"
 	codeChatInvalid            = "CHAT_INVALID"
+	codeLinkInvalid            = "LINK_INVALID"
+	codeLinksOnRequired        = "LINKS_ON_REQUIRED"
+	codeLinkFetchFailed        = "LINK_FETCH_FAILED"
 )
 
 var errorCodes = []errorCode{
@@ -70,12 +74,13 @@ var errorCodes = []errorCode{
 	{codeHeadingUnsupported, out.ExitUsage, "the recording has no picture, so its clips cannot get a heading", "cut it without --heading, --heading-text and --heading-for"},
 	{codeStyleInvalid, out.ExitUsage, "the style file of --style is not one Trady reads: not JSON, a key Trady does not know, or a value out of its range", "the message names the key; `trady style export highlight --to FILE` writes a file to start from; see docs/features/captions.md#style-files"},
 	{codeChatInvalid, out.ExitUsage, "the chat file of --chat is larger than 1 GiB, or none of its lines is a chat message in a form Trady reads", "give yt-dlp's live_chat.json, or a text file with one message a line that starts with its time (12.5 or 0:01:23); see docs/features/clips.md#signals"},
+	{codeLinkInvalid, out.ExitUsage, "the link is not one Trady takes: only an http or https link to one YouTube or TikTok video, with no user name, password, port or IP address, in plain ASCII and at most 2048 bytes", "give a link such as https://www.youtube.com/watch?v=ID, https://youtu.be/ID or https://www.tiktok.com/@user/video/ID; see docs/features/links.md"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file Trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
 	{codeStyleNotFound, out.ExitNotFound, "Trady has no caption style with that name", "see the styles with `trady style list`, or give a style file (a path ending in .json)"},
-	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "`trady engine install NAME` shows the command that installs it"},
+	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe, whisper-cli or yt-dlp) is not installed", "`trady engine install NAME` shows the command that installs it"},
 	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "`trady model install base` shows how to get it"},
 	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},
 	{codeRunProcessMissing, out.ExitNotFound, "the run is not running: it ended, or its worker ended without a result", "`--attach ID` reads how it ended; run the command again to start a new run"},
@@ -85,9 +90,11 @@ var errorCodes = []errorCode{
 	{codeSourceBusy, out.ExitConflict, "a run of the recording is still going", "wait for it, or stop it: `trady status` shows it"},
 	{codeRunBusy, out.ExitConflict, "the run is still running, so it cannot be removed", "stop it first with `--attach ID --stop`"},
 	{codeNeedsPerson, out.ExitPolicy, "only a person may run this, in their own terminal", out.NeedsPersonHint},
+	{codeLinksOnRequired, out.ExitPolicy, "links are off: Trady adds a link only after a person turned links on at a terminal", "a person runs `trady config set links on` in their own terminal (an AI agent asks the user); see docs/features/links.md"},
 	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "check with --dry-run, ask the user; once they agree, run it again with --yes"},
-	{codeEngineFailed, out.ExitError, "a program Trady needs is there but does not answer", "install it again: `trady engine install NAME` shows how"},
+	{codeEngineFailed, out.ExitError, "a program Trady needs is there but does not answer, or is older than Trady runs (yt-dlp before " + link.Floor + ", or on Windows a yt-dlp that is not an .exe)", "install it again: `trady engine install NAME` shows how"},
 	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model Trady knows: its size or SHA-256 differs; nothing was copied", "download it again: `trady model install NAME` shows the command"},
+	{codeLinkFetchFailed, out.ExitError, "yt-dlp did not fetch the video within Trady's limits (one video, at most 4 hours, 4 GiB and 60 minutes, a file type Trady takes), or failed; nothing was added and its folder was removed", "read the message and `data.engine_output`; `trady engine test yt-dlp` checks yt-dlp"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
 	{codeRunStartFailed, out.ExitError, "the worker process of the run did not start", "check this computer with `trady doctor`, then run it again"},
 	{codeRunStopFailed, out.ExitError, "the run did not stop", "see it with `trady status`"},

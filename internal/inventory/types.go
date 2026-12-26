@@ -21,18 +21,32 @@ const (
 	TypeRun    = "run"
 
 	TypeTranscript = "transcript"
+	TypeSetting    = "setting"
 )
 
 type Source struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Path        string    `json:"path"`
-	DurationSec float64   `json:"duration_sec,omitempty"`
-	Width       int       `json:"width,omitempty"`
-	Height      int       `json:"height,omitempty"`
-	Codec       string    `json:"codec,omitempty"`
-	ProbeNote   string    `json:"probe_note,omitempty"`
-	AddedAt     time.Time `json:"added_at"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Path        string  `json:"path"`
+	DurationSec float64 `json:"duration_sec,omitempty"`
+	Width       int     `json:"width,omitempty"`
+	Height      int     `json:"height,omitempty"`
+	Codec       string  `json:"codec,omitempty"`
+	ProbeNote   string  `json:"probe_note,omitempty"`
+	// Link is the link the recording was fetched from with yt-dlp, as
+	// Trady rebuilt it; empty for a file the person gave.
+	Link    string    `json:"link,omitempty"`
+	AddedAt time.Time `json:"added_at"`
+}
+
+// Setting is one of Trady's settings in the sealed store, set with
+// `trady config set`. A different TRADY_HOME is a different store, with
+// its own settings.
+type Setting struct {
+	Key   string    `json:"key"`
+	Value string    `json:"value"`
+	SetAt time.Time `json:"set_at"`
+	How   string    `json:"how"` // how it was set, in words
 }
 
 type Moment struct {
