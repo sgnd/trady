@@ -73,20 +73,22 @@ var cueLists = map[string]cueList{
 		"quotable":      {"secret", "key", "best", "worst", "most", "everyone", "nobody", "simple", "rule"},
 	}},
 	// Indonesian as people speak it: strong opinion and contrast, question
-	// words, steps and numbers, the words that start a story, and emphasis.
-	// Both the standard and the spoken form where speech uses both.
+	// words, steps and numbers, the words that start or turn a story, and
+	// superlatives; standard and spoken forms where speech uses both. Words
+	// plain talk uses all the time are left out, so ordinary speech does not
+	// score high: the connectors tapi, tetapi, namun, terus, lalu and
+	// kemudian, the everyday emphasis banget, sangat and sekali, and dulu,
+	// karena, soal(nya) and maksud(nya).
 	"id": {words: map[string][]string{
 		"hot take": {"salah", "keliru", "kesalahan", "jangan", "tidak pernah", "nggak pernah", "gak pernah", "selalu",
 			"jujur", "sebenarnya", "faktanya", "berlebihan", "diremehkan", "berhenti", "benci", "bohong",
-			"tapi", "tetapi", "namun", "padahal", "justru", "malah"},
+			"padahal", "justru", "malah"},
 		"informational": {"bagaimana", "gimana", "kenapa", "mengapa", "cara", "langkah", "tip", "tips", "belajar",
-			"karena", "soal", "arti", "maksud", "contoh", "misal", "persen", "ribu", "juta", "miliar",
-			"pertama", "kedua", "ketiga"},
-		"story": {"waktu itu", "pas itu", "dulu", "ingat", "inget", "tiba-tiba", "terjadi", "kejadian", "cerita",
-			"suatu hari", "terus", "lalu", "kemudian", "akhirnya"},
+			"arti", "contoh", "misal", "persen", "ribu", "juta", "miliar", "pertama", "kedua", "ketiga"},
+		"story": {"waktu itu", "pas itu", "ingat", "inget", "tiba-tiba", "terjadi", "kejadian", "cerita",
+			"suatu hari", "akhirnya"},
 		"quotable": {"rahasia", "kunci", "terbaik", "terburuk", "paling", "semua orang", "tidak ada yang",
-			"nggak ada yang", "sederhana", "simpel", "aturan", "inti", "pokoknya", "yang penting",
-			"banget", "sangat", "sekali"},
+			"nggak ada yang", "sederhana", "simpel", "aturan", "inti", "pokoknya", "yang penting"},
 	}, endings: []string{"nya", "lah", "kah", "pun"}},
 }
 
