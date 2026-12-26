@@ -103,10 +103,10 @@ values of one, and `clip create --style NAME` picks one:
 | Style | How it looks |
 |---|---|
 | `highlight` (default) | White words that fill with yellow as each is spoken, black outline, four a line, at the bottom |
-| `karaoke` | Big white capitals, three a line; each word turns green the moment it is spoken; in the middle |
+| `karaoke` | Big white capitals, two a line; each word turns green the moment it is spoken; in the middle |
 | `boxed` | Dark words on a white box that fill with red as each is spoken, at the bottom |
-| `lower-third` | Plain white words, up to seven a line, no colour change, at the bottom left; the heading on a blue bar |
-| `minimal` | Small plain white words with a thin outline, up to six a line, at the bottom |
+| `lower-third` | Plain white words, up to five a line, no colour change, at the bottom left; the heading on a blue bar |
+| `minimal` | Small plain white words with a thin outline, up to five a line, at the bottom |
 
 A style also sets the look of the heading (`clip create --heading on`)
 and how long it stands. Your own style is a file
@@ -196,17 +196,19 @@ Over MCP the path of a style file is absolute. This is `highlight` as
 | `box`, `heading.box` | The colour of a box behind the text as `#RRGGBB`; for the captions `""` is no box. A box is drawn in place of the outline |
 | `position` | `bottom`, `bottom-left`, `middle` or `top` |
 | `margin_percent` | How far the captions stand from their edge, as a share of the height: 0 to 45 (not used in the middle). In a vertical clip, captions at the bottom stand at least 25% above it |
-| `words_per_line` | 1 to 8; a line also ends at a sentence end, a pause, or the end of a span |
+| `words_per_line` | 1 to 8; a line also ends at a sentence end, a pause, or the end of a span. A line never wraps, so keep the words of a line narrower than the frame: the built-in styles fit lines of six-letter words in a vertical clip |
 | `heading.for_sec` | How long the heading stands when `--heading-for` does not say: 1 to 60 seconds, or `0` for the whole clip |
 | `heading.fade_ms` | How long the heading fades in and out: 0 to 1000 milliseconds |
 
 Trady reads a style file strictly, so a file someone shares can change
 how text looks and nothing else. It holds data, never code. A file over
-64 KiB, a file that is not one JSON object, a key Trady does not know, a
-missing `format`, or a value out of its range stops `clip create` and
+64 KiB, a file that is not one JSON object, a key Trady does not know
+(keys are matched in the capitals shown), a key that is missing or there
+twice, or a value out of its range stops `clip create` and
 `style show` with `STYLE_INVALID` (exit 2) before a run starts; the
 message names the key. A path that is not there is `FILE_NOT_FOUND`
-(exit 3). Only a regular file is read. No value can add a field, a line
+(exit 3). Only a regular file is read, checked on the open file, so a
+pipe cannot make Trady wait. No value can add a field, a line
 or a style tag to the captions file. A run cuts with the style as
 `clip create` read it when the run started, also when the file changes
 later. The result of `clip create` and its `--dry-run` name the style
