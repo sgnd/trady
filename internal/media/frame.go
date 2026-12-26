@@ -98,3 +98,13 @@ func (s Style) ForFrame(f Frame) Style {
 	}
 	return s
 }
+
+// headingMarginPercent is how far below the top the heading stands, as a
+// share of the frame's height: in a vertical frame clear of the bar a
+// phone app lays over the top, and in blur over the band above the picture.
+func (f Frame) headingMarginPercent() float64 {
+	if f.vertical() {
+		return 12
+	}
+	return 6
+}

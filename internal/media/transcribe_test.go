@@ -35,14 +35,14 @@ func TestSRT(t *testing.T) {
 		{StartSec: 12, EndSec: 13.5, Text: "inside"},
 		{StartSec: 100, EndSec: 101, Text: "after"},
 	}
-	got := SRT(segs, 8, 3608)
+	got := SRT(segs, []Span{{8, 3608}})
 	want := "1\n00:00:00,000 --> 00:00:01,000\nbefore and inside\n\n" +
 		"2\n00:00:04,000 --> 00:00:05,500\ninside\n\n" +
 		"3\n00:01:32,000 --> 00:01:33,000\nafter\n\n"
 	if got != want {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
-	if SRT(segs, 200, 245) != "" {
+	if SRT(segs, []Span{{200, 245}}) != "" {
 		t.Fatal("window with no speech: want empty")
 	}
 	if srtTime(3725.5) != "01:02:05,500" {
@@ -74,8 +74,8 @@ func TestCutWithCaptions(t *testing.T) {
 		t.Fatalf("probe: %+v, %v", probe, err)
 	}
 	clip := filepath.Join(dir, "out", "clip.mp4")
-	srt := SRT([]inventory.Segment{{StartSec: 1, EndSec: 3, Text: "Hello: it's 'quoted'"}}, 1, 4)
-	res, err := Cut(context.Background(), src, 1, 4, clip, FrameOriginal, Captions{SRT: srt, Burn: true}, false)
+	srt := SRT([]inventory.Segment{{StartSec: 1, EndSec: 3, Text: "Hello: it's 'quoted'"}}, []Span{{1, 4}})
+	res, err := Cut(context.Background(), CutJob{Src: src, Parts: []Span{{1, 4}}, Out: clip, Frame: FrameOriginal, Captions: Captions{SRT: srt, Burn: true}})
 	if err == nil && !res.Burned && os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
 		t.Fatal("CI's ffmpeg has libass: captions must be burned in")
 	}
@@ -114,8 +114,8 @@ func TestCutWithWordCaptions(t *testing.T) {
 	segs := []inventory.Segment{{StartSec: 1, EndSec: 3, Text: "Hello there friend", Words: []inventory.Word{
 		{Text: "Hello", StartSec: 1, EndSec: 1.6}, {Text: "there", StartSec: 1.6, EndSec: 2.2}, {Text: "friend.", StartSec: 2.2, EndSec: 3}}}}
 	clip := filepath.Join(dir, "out", "clip.mp4")
-	caps := Captions{ASS: ASS(segs, 1, 4, 320, 240, DefaultStyle), Burn: true}
-	res, err := Cut(context.Background(), src, 1, 4, clip, FrameOriginal, caps, false)
+	caps := Captions{ASS: ASS(segs, []Span{{1, 4}}, 320, 240, DefaultStyle), Burn: true}
+	res, err := Cut(context.Background(), CutJob{Src: src, Parts: []Span{{1, 4}}, Out: clip, Frame: FrameOriginal, Captions: caps})
 	if err == nil && !res.Burned && os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
 		t.Fatal("CI's ffmpeg has libass: captions must be burned in")
 	}
@@ -133,7 +133,7 @@ func TestCutWithWordCaptions(t *testing.T) {
 
 func TestSRTDropsStyleTags(t *testing.T) {
 	segs := []inventory.Segment{{StartSec: 0, EndSec: 2, Text: `{\fs200\alpha&HFF&}hidden <font color="red">red</font> a\Nb`}}
-	lines := strings.Split(SRT(segs, 0, 2), "\n")
+	lines := strings.Split(SRT(segs, []Span{{0, 2}}), "\n")
 	got := lines[2] // the caption text line, after the number and the times
 	for _, bad := range []string{"{", "}", "<", ">", `\`} {
 		if strings.Contains(got, bad) {

@@ -3,8 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -19,6 +22,25 @@ const (
 	captionsBurn = "burn" // into the picture; an .srt beside the clip when this ffmpeg has no libass
 	captionsFile = "file" // an .srt beside the clip
 	captionsOff  = "off"
+)
+
+// Heading and teaser modes of `clip create --heading` and `--teaser`.
+const (
+	modeOn  = "on"
+	modeOff = "off"
+)
+
+// headingForDefault is how long a heading stands, in seconds, without
+// --heading-for; headingForAll makes it stand the whole clip.
+const (
+	headingForDefault = "3"
+	headingForAll     = "all"
+)
+
+// Bounds of --heading-for, in seconds.
+const (
+	minHeadingFor = 1.0
+	maxHeadingFor = 60.0
 )
 
 // clipCreate is the one-line journey (spec exception E1) as a long run:
@@ -70,6 +92,21 @@ func clipCreate(c call) int {
 		return c.fail(errc(codeFrameUnsupported, "%s has no picture, so it has no %s frame; no clip was cut", out.SafeText(src.Name), frame).
 			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + " --frame original`"))
 	}
+	head, herr := parseHeading(c)
+	if herr != nil {
+		return c.fail(herr)
+	}
+	if head.on() && hasNoPicture(src) {
+		return c.fail(errc(codeHeadingUnsupported, "%s has no picture, so its clips cannot get a heading; no clip was cut", out.SafeText(src.Name)).
+			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + "`"))
+	}
+	teaser := modeOff
+	if v := c.vals["--teaser"]; v != "" {
+		if v != modeOn && v != modeOff {
+			return c.fail(c.usage("--teaser is on or off, not %q", v))
+		}
+		teaser = v
+	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
 			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
@@ -82,7 +119,8 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar}
+	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser}
+	head.into(flags)
 	if c.on("--overwrite") {
 		flags["--overwrite"] = "true"
 	}
@@ -103,8 +141,13 @@ func clipCreate(c call) int {
 	if c.on("--dry-run") {
 		out.P.DryRun()
 		w, h := frame.Size(src.Width, src.Height)
-		out.P.Print(clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Frame: frame,
-			Width: w, Height: h, Filter: frame.Filter(), Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()})
+		p := clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Frame: frame,
+			Width: w, Height: h, Filter: frame.Filter(), Heading: head.mode(), HeadingText: head.Text, HeadingFor: head.For,
+			Teaser: teaser, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
+		if teaser == modeOn {
+			p.Graph = media.TeaserGraph(frame, hasNoPicture(src))
+		}
+		out.P.Print(p)
 		return 0
 	}
 	return startRun(c, src, flags, wait)
@@ -120,10 +163,17 @@ type clipPlan struct {
 	Width    int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height   int         `json:"height,omitempty"` // of each clip
 	Filter   string      `json:"filter,omitempty"` // the ffmpeg video filter that makes the frame
-	Sidecar  string      `json:"sidecar"`          // on: a .json beside each clip
-	Moments  string      `json:"moments"`
-	Files    []string    `json:"files"` // the files it would write, when the moments are known now
-	Queued   bool        `json:"queued"`
+	// Heading is on or off; HeadingText the text --heading-text gave (none:
+	// each moment's title); HeadingFor how long it stands, seconds or all.
+	Heading     string   `json:"heading"`
+	HeadingText string   `json:"heading_text,omitempty"`
+	HeadingFor  string   `json:"heading_for,omitempty"`
+	Teaser      string   `json:"teaser"`          // on: the moment's peak before each clip
+	Graph       string   `json:"graph,omitempty"` // with a teaser: the ffmpeg -filter_complex that joins it to the clip, with the frame
+	Sidecar     string   `json:"sidecar"`         // on: a .json beside each clip
+	Moments     string   `json:"moments"`
+	Files       []string `json:"files"` // the files it would write, when the moments are known now
+	Queued      bool     `json:"queued"`
 }
 
 func (p clipPlan) Text() string {
@@ -132,6 +182,13 @@ func (p clipPlan) Text() string {
 		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, p.Style, frameText(p.Frame, p.Width, p.Height))
 	if p.Filter != "" {
 		fmt.Fprintf(&b, "; ffmpeg -vf %s", p.Filter)
+	}
+	if p.Heading == modeOn {
+		h := heading{Text: p.HeadingText, For: p.HeadingFor}
+		fmt.Fprintf(&b, "\nheading: %s", h.describe())
+	}
+	if p.Teaser == modeOn {
+		fmt.Fprintf(&b, "\nteaser: 2 to 3 s of the moment's speech before it; ffmpeg -filter_complex %s", p.Graph)
 	}
 	for _, f := range p.Files {
 		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
@@ -148,6 +205,101 @@ func frameText(f media.Frame, width, height int) string {
 		return string(f)
 	}
 	return fmt.Sprintf("%s, %dx%d", f, width, height)
+}
+
+// heading is the heading `clip create` draws on each clip: Text, the
+// same on every clip, or each moment's title when it is ""; For, how long
+// it stands from the clip's start, in seconds or headingForAll; For is ""
+// when there is no heading.
+type heading struct {
+	Text string
+	For  string
+}
+
+func (h heading) on() bool { return h.For != "" }
+
+func (h heading) mode() string {
+	if h.on() {
+		return modeOn
+	}
+	return modeOff
+}
+
+// seconds is how long the heading stands, 0 for the whole clip.
+func (h heading) seconds() float64 {
+	sec, _ := strconv.ParseFloat(h.For, 64) // all, or a number parseHeading checked
+	return sec
+}
+
+func (h heading) describe() string {
+	text, long := "the moment's title", "the whole clip"
+	if h.Text != "" {
+		text = strconv.Quote(h.Text)
+	}
+	if h.For != headingForAll {
+		long = "the first " + h.For + " s"
+	}
+	return text + ", " + long + ", at the top"
+}
+
+// into puts the heading into the flags of a run; a run whose flags have
+// none draws none.
+func (h heading) into(flags map[string]string) {
+	if !h.on() {
+		return
+	}
+	flags["--heading"] = modeOn
+	flags["--heading-for"] = h.For
+	if h.Text != "" {
+		flags["--heading-text"] = h.Text
+	}
+}
+
+// headingOf is the heading in the flags of a run.
+func headingOf(flags map[string]string) heading {
+	if flags["--heading"] != modeOn {
+		return heading{}
+	}
+	h := heading{Text: flags["--heading-text"], For: flags["--heading-for"]}
+	if h.For == "" {
+		h.For = headingForDefault
+	}
+	return h
+}
+
+// parseHeading reads --heading, --heading-text and --heading-for. Either
+// of the last two turns the heading on; with --heading off they are a
+// usage error.
+func parseHeading(c call) (heading, *out.Error) {
+	mode := c.vals["--heading"]
+	text, hasText := c.vals["--heading-text"]
+	forVal, hasFor := c.vals["--heading-for"]
+	switch {
+	case mode != "" && mode != modeOn && mode != modeOff:
+		return heading{}, c.usage("--heading is on or off, not %q", mode)
+	case mode == modeOff && (hasText || hasFor):
+		return heading{}, c.usage("--heading-text and --heading-for go with --heading on")
+	case mode != modeOn && !hasText && !hasFor:
+		return heading{}, nil
+	}
+	h := heading{Text: strings.TrimSpace(text), For: headingForDefault}
+	if p := titleProblem(h.Text); p != "" {
+		return heading{}, c.usage("--heading-text %s", p)
+	}
+	if hasText && h.Text == "" {
+		return heading{}, c.usage("--heading-text needs a text")
+	}
+	if hasFor {
+		sec, err := strconv.ParseFloat(forVal, 64)
+		if forVal != headingForAll && (err != nil || math.IsNaN(sec) || sec < minHeadingFor || sec > maxHeadingFor) {
+			return heading{}, c.usage("--heading-for is %g to %g seconds, or %s, not %q", minHeadingFor, maxHeadingFor, headingForAll, forVal)
+		}
+		h.For = forVal
+		if forVal != headingForAll {
+			h.For = strconv.FormatFloat(sec, 'f', -1, 64)
+		}
+	}
+	return h, nil
 }
 
 // hasNoPicture says whether ffprobe read the recording and found no video
@@ -308,6 +460,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	style = style.ForFrame(frame)
 	width, height := frame.Size(src.Width, src.Height)
+	// a run started before --heading and --teaser existed has neither
+	head := headingOf(flags)
+	teaserOn := flags["--teaser"] == modeOn
 	segs, from, newTranscript := captionsFor(ctx, src, log)
 	// moments scored before this transcript existed do not come from it
 	log.step(ctx, "choosing moments")
@@ -350,16 +505,43 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		if last, err = dropClips(db, last, func(old inventory.Clip) bool { return old.Path == path }); err != nil {
 			return failed(storeErr(err))
 		}
+		// the clip plays its teaser first, when it has one, then the moment
+		parts := []media.Span{{Start: m.StartSec, End: m.EndSec}}
+		var teaser *media.Span
+		var notes []string
+		if teaserOn {
+			if t, ok := media.Teaser(segs, m.StartSec, m.EndSec); ok {
+				parts = append([]media.Span{t}, parts...)
+				teaser = &t
+			} else {
+				notes = append(notes, "no teaser: the moment has no 2 to 3 seconds of speech with word times")
+			}
+		}
 		var caps media.Captions
 		if mode != captionsOff {
 			caps = media.Captions{
-				ASS:  media.ASS(segs, m.StartSec, m.EndSec, width, height, style),
-				SRT:  media.SRT(segs, m.StartSec, m.EndSec),
+				ASS:  media.ASS(segs, parts, width, height, style),
+				SRT:  media.SRT(segs, parts),
 				Burn: mode == captionsBurn,
 			}
 		}
+		job := media.CutJob{Src: src.Path, Parts: parts, Out: path, Frame: frame, Captions: caps,
+			NoPicture: hasNoPicture(src), Replace: overwrite && made[path]}
+		var headText string
+		var headEnd float64
+		if head.on() {
+			headText = head.Text
+			if headText == "" {
+				headText = m.Title
+			}
+			headEnd = media.HeadingUntil(head.seconds(), clipLength(parts))
+			job.Heading = media.HeadingASS(headText, headEnd, width, height, frame, style)
+			if job.Heading == "" {
+				notes = append(notes, "no heading: the moment has no title")
+			}
+		}
 		pctx, cancel := media.WithTimeout(ctx)
-		res, err := media.Cut(pctx, src.Path, m.StartSec, m.EndSec, path, frame, caps, overwrite && made[path])
+		res, err := media.Cut(pctx, job)
 		cancel()
 		if err != nil {
 			cl.Status = "failed"
@@ -383,8 +565,16 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 					captionNote = "this ffmpeg has no ass filter (libass), so captions are not burned in; each clip with speech has an .srt beside it; see `trady doctor`"
 				}
 			}
+			var sideHead *sidecarHeading
+			if job.Heading != "" {
+				sideHead = &sidecarHeading{Text: headText, EndSec: headEnd, Burned: res.Heading}
+				if !res.Heading {
+					notes = append(notes, "heading not burned in (this ffmpeg has no libass)")
+				}
+			}
+			cl.Note = joinNotes(append([]string{cl.Note}, notes...))
 			writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
-				return sidecarJSON(src, m, path, frame, width, height, mode, style, res.Burned, cl.SRT, segs)
+				return sidecarJSON(src, m, path, frame, width, height, mode, style, res.Burned, cl.SRT, segs, sideHead, teaser)
 			})
 		}
 		if err := inventory.SaveClip(db, cl); err != nil {
@@ -396,9 +586,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			return failed(storeErr(err))
 		}
 	}
+	teaserMode := modeOff
+	if teaserOn {
+		teaserMode = modeOn
+	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name,
-		Frame: frame, Width: width, Height: height, Sidecar: sidecarMode}
+		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Sidecar: sidecarMode}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -463,6 +657,8 @@ type clipCreateData struct {
 	Frame       media.Frame `json:"frame"`
 	Width       int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height      int         `json:"height,omitempty"` // of each clip
+	Heading     string      `json:"heading"`          // on: a heading at the top of each clip; `clip list` notes a clip without one
+	Teaser      string      `json:"teaser"`           // on: the moment's peak before each clip; `clip list` notes a clip without one
 	Sidecar     string      `json:"sidecar"`          // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
 	Rendered    int         `json:"rendered"`
@@ -472,9 +668,32 @@ type clipCreateData struct {
 }
 
 func (d clipCreateData) Text() string {
-	return fmt.Sprintf("cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nframe: %s\nnext: trady clip list %s",
+	var b strings.Builder
+	fmt.Fprintf(&b, "cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nframe: %s",
 		d.Rendered, d.MomentCount, out.SafeText(d.Source), out.SafeText(d.OutDir), d.Selection, d.Captions,
-		frameText(d.Frame, d.Width, d.Height), shellQuote(d.Source))
+		frameText(d.Frame, d.Width, d.Height))
+	if d.Heading == modeOn {
+		b.WriteString("\nheading: on")
+	}
+	if d.Teaser == modeOn {
+		b.WriteString("\nteaser: on")
+	}
+	fmt.Fprintf(&b, "\nnext: trady clip list %s", shellQuote(d.Source))
+	return b.String()
+}
+
+// clipLength is how long a clip of parts plays, in seconds.
+func clipLength(parts []media.Span) float64 {
+	sec := 0.0
+	for _, p := range parts {
+		sec += p.End - p.Start
+	}
+	return sec
+}
+
+// joinNotes joins the notes of a clip that are not empty.
+func joinNotes(notes []string) string {
+	return strings.Join(slices.DeleteFunc(notes, func(n string) bool { return n == "" }), "; ")
 }
 
 // srtNote is the note of a clip whose captions went into the .srt beside

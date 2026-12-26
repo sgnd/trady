@@ -14,6 +14,19 @@ import (
 
 const maxPickTitle = 120
 
+// titleProblem says what is wrong with a title given on the command line
+// (`moment add --title`, `clip create --heading-text`), or "": it is at
+// most maxPickTitle characters of plain text.
+func titleProblem(title string) string {
+	if len([]rune(title)) > maxPickTitle {
+		return fmt.Sprintf("is at most %d characters", maxPickTitle)
+	}
+	if strings.ContainsFunc(title, unicode.IsControl) {
+		return "must be plain text, without control characters or line breaks"
+	}
+	return ""
+}
+
 // scoreMoments replaces the scored moments of src (and every clip) with new
 // ones: the best windows of the transcript, else evenly spaced windows. The
 // picked moments stay. The note says which way they were made.
@@ -174,11 +187,8 @@ func momentAdd(c call) int {
 	if title == "" {
 		title = "Picked moment"
 	}
-	if len([]rune(title)) > maxPickTitle {
-		return c.fail(c.usage("moment add: --title is at most %d characters", maxPickTitle))
-	}
-	if strings.ContainsFunc(title, unicode.IsControl) {
-		return c.fail(c.usage("moment add: --title must be plain text, without control characters or line breaks"))
+	if p := titleProblem(title); p != "" {
+		return c.fail(c.usage("moment add: --title %s", p))
 	}
 	if err := media.ValidatePick(start, end, src.DurationSec); err != nil {
 		return c.fail(c.usage("moment add: %v", err))

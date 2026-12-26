@@ -98,10 +98,11 @@ type Captions struct {
 }
 
 // CutResult says where the captions of a clip went: burned into it, or the
-// .srt beside it (its path), or nowhere.
+// .srt beside it (its path), or nowhere; and whether its heading is in it.
 type CutResult struct {
-	Burned bool
-	SRT    string
+	Burned  bool
+	SRT     string
+	Heading bool
 }
 
 // SRTPath is the path of the .srt beside the clip at clipPath.
@@ -109,27 +110,50 @@ func SRTPath(clipPath string) string {
 	return strings.TrimSuffix(clipPath, filepath.Ext(clipPath)) + ".srt"
 }
 
-// Cut extracts [start,end) seconds to outPath as MP4 (re-encode for
-// reliability) in frame f, with its captions drawn on that frame. The .srt beside the clip is written only
-// once the cut worked, so a failed cut leaves no file.
+// CutJob is one clip to cut.
+type CutJob struct {
+	Src string // the recording
+	// Parts are the spans of the recording the clip plays, in order: the
+	// moment, or a teaser and then the moment.
+	Parts    []Span
+	Out      string
+	Frame    Frame
+	Captions Captions // timed on the clip's own clock (ASS, SRT)
+	Heading  string   // the heading as an ASS file (HeadingASS); "" for none
+	// NoPicture says ffprobe found no picture in the recording: parts are
+	// joined as sound only, and nothing is drawn.
+	NoPicture bool
+	Replace   bool // a file at Out (and at its .srt) may be replaced
+}
+
+// Cut cuts job.Out as MP4 (re-encode for reliability) in one ffmpeg run:
+// the spans of job.Parts, joined in order when there are more than one,
+// in frame job.Frame, with the captions and then the heading drawn on that
+// frame. The .srt beside the clip is written only once the cut worked, so
+// a failed cut leaves no file.
 //
 // ffmpeg and the .srt write into a new folder of trady's own beside the
 // clip, and the finished files are then moved into place (place): no write
 // goes through a link that is at, or comes to, the clip's or the .srt's
-// name. A file there is replaced only with replace.
-func Cut(ctx context.Context, src string, start, end float64, outPath string, f Frame, caps Captions, replace bool) (CutResult, error) {
+// name. A file there is replaced only with job.Replace.
+func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	var res CutResult
 	ffmpeg, _ := LookPath()
 	if ffmpeg == "" {
 		return res, fmt.Errorf("ffmpeg not found in PATH")
 	}
-	if end <= start {
-		return res, fmt.Errorf("end must be after start")
+	if len(job.Parts) == 0 {
+		return res, fmt.Errorf("a clip needs a span of the recording")
 	}
-	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+	for _, p := range job.Parts {
+		if p.End <= p.Start {
+			return res, fmt.Errorf("end must be after start")
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(job.Out), 0o755); err != nil {
 		return res, err
 	}
-	absOut, err := filepath.Abs(outPath)
+	absOut, err := filepath.Abs(job.Out)
 	if err != nil {
 		return res, err
 	}
@@ -139,37 +163,64 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, f 
 	}
 	defer os.RemoveAll(work)
 	tmpOut := filepath.Join(work, "clip"+filepath.Ext(absOut))
-	args := append([]string{"-y", "-ss", fmt.Sprintf("%.3f", start)}, input(src)...)
-	args = append(args, "-t", fmt.Sprintf("%.3f", end-start))
+	caps := job.Captions
+	draws := !job.NoPicture || len(job.Parts) == 1 // one span keeps the -vf it always had
+	canBurn := draws && (caps.Burn && (caps.ASS != "" || caps.SRT != "") || job.Heading != "") && CanBurnCaptions(ctx)
+	burn := canBurn && caps.Burn && (caps.ASS != "" || caps.SRT != "")
+	heading := canBurn && job.Heading != "" && !job.NoPicture
+	// ffmpeg filter arguments need escaping for most paths, so the
+	// captions and the heading get plain names in a folder of their own
 	dir := ""
+	files := map[string]string{}
 	var filters []string
-	if vf := f.Filter(); vf != "" {
+	if vf := job.Frame.Filter(); vf != "" {
 		filters = append(filters, vf)
 	}
-	burn := caps.Burn && (caps.ASS != "" || caps.SRT != "") && CanBurnCaptions(ctx)
 	if burn {
-		// ffmpeg filter arguments need escaping for most paths, so the
-		// captions file gets a plain name in its own folder instead.
-		dir, err = os.MkdirTemp("", "trady-captions-")
-		if err != nil {
+		if caps.ASS != "" {
+			files["captions.ass"] = caps.ASS
+			filters = append(filters, "ass=captions.ass")
+		} else {
+			files["captions.srt"] = caps.SRT
+			filters = append(filters, "subtitles=captions.srt:force_style='"+job.Frame.lineCaptionStyle()+"'")
+		}
+	}
+	if heading {
+		files["heading.ass"] = job.Heading
+		filters = append(filters, "ass=heading.ass")
+	}
+	if len(files) > 0 {
+		if dir, err = os.MkdirTemp("", "trady-captions-"); err != nil {
 			return res, err
 		}
 		defer os.RemoveAll(dir)
-		if caps.ASS != "" {
-			if err := os.WriteFile(filepath.Join(dir, "captions.ass"), []byte(caps.ASS), 0o600); err != nil {
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 				return res, err
 			}
-			filters = append(filters, "ass=captions.ass")
-		} else {
-			if err := os.WriteFile(filepath.Join(dir, "captions.srt"), []byte(caps.SRT), 0o600); err != nil {
-				return res, err
-			}
-			filters = append(filters, "subtitles=captions.srt:force_style='"+f.lineCaptionStyle()+"'")
 		}
 	}
-	if len(filters) > 0 {
-		// the frame first, so the captions are drawn on the clip's picture
-		args = append(args, "-vf", strings.Join(filters, ","))
+	// the frame first, so the captions and the heading are drawn on the
+	// clip's picture
+	chain := strings.Join(filters, ",")
+	var args []string
+	if len(job.Parts) == 1 {
+		p := job.Parts[0]
+		args = append([]string{"-y", "-ss", fmt.Sprintf("%.3f", p.Start)}, input(job.Src)...)
+		args = append(args, "-t", fmt.Sprintf("%.3f", p.End-p.Start))
+		if chain != "" {
+			args = append(args, "-vf", chain)
+		}
+	} else {
+		args = []string{"-y"}
+		for _, p := range job.Parts {
+			args = append(args, "-ss", fmt.Sprintf("%.3f", p.Start), "-t", fmt.Sprintf("%.3f", p.End-p.Start))
+			args = append(args, input(job.Src)...)
+		}
+		if !draws {
+			chain = ""
+		}
+		args = append(args, joinParts(len(job.Parts), job.NoPicture, chain)...)
 	}
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
@@ -179,9 +230,10 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, f 
 	if err := run(ctx, dir, ffmpeg, args...); err != nil {
 		return res, err
 	}
-	if err := place(tmpOut, absOut, replace); err != nil {
+	if err := place(tmpOut, absOut, job.Replace); err != nil {
 		return res, err
 	}
+	res.Heading = heading
 	if burn {
 		res.Burned = true
 		return res, nil
@@ -191,12 +243,41 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, f 
 		if err := os.WriteFile(tmp, []byte(caps.SRT), 0o600); err != nil {
 			return res, err
 		}
-		if err := place(tmp, SRTPath(absOut), replace); err != nil {
+		if err := place(tmp, SRTPath(absOut), job.Replace); err != nil {
 			return res, err
 		}
 		res.SRT = SRTPath(absOut)
 	}
 	return res, nil
+}
+
+// joinParts are ffmpeg's arguments that join the n inputs, one span of the
+// recording each, in order with concat, then draw chain (the frame, the
+// captions, the heading; "" for none) on the joined picture. A recording
+// without a picture is joined as sound only.
+func joinParts(n int, noPicture bool, chain string) []string {
+	var in strings.Builder
+	for i := range n {
+		if noPicture {
+			fmt.Fprintf(&in, "[%d:a]", i)
+		} else {
+			fmt.Fprintf(&in, "[%d:v][%d:a]", i, i)
+		}
+	}
+	switch {
+	case noPicture:
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=0:a=1[a]", in.String(), n), "-map", "[a]"}
+	case chain == "":
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[v][a]", in.String(), n), "-map", "[v]", "-map", "[a]"}
+	}
+	return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[c][a];[c]%s[v]", in.String(), n, chain), "-map", "[v]", "-map", "[a]"}
+}
+
+// TeaserGraph is the -filter_complex of a clip with a teaser in frame f,
+// as `clip create --dry-run` shows it: the join and the frame, without the
+// captions and the heading, which each clip has or not.
+func TeaserGraph(f Frame, noPicture bool) string {
+	return joinParts(2, noPicture, f.Filter())[1]
 }
 
 // WriteFile writes data to path the way Cut writes a clip: into a new

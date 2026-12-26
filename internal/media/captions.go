@@ -9,20 +9,24 @@ import (
 	"github.com/sgnd/trady/internal/inventory"
 )
 
-// SRT builds captions for the window [start,end) of the source.
-// Times in the file start at 0, the start of the clip.
-// It returns "" when no segment falls in the window.
-func SRT(segs []inventory.Segment, start, end float64) string {
+// SRT builds captions for the spans of the source a clip plays, in order
+// (a teaser, then the moment). Times in the file are the clip's own: they
+// start at 0, and each span starts where the one before it ends.
+// It returns "" when no segment falls in a span.
+func SRT(segs []inventory.Segment, parts []Span) string {
 	var b strings.Builder
-	n := 0
-	for _, s := range segs {
-		from := math.Max(s.StartSec, start)
-		to := math.Min(s.EndSec, end)
-		if to-from < 0.05 {
-			continue
+	n, offset := 0, 0.0
+	for _, p := range parts {
+		for _, s := range segs {
+			from := math.Max(s.StartSec, p.Start)
+			to := math.Min(s.EndSec, p.End)
+			if to-from < 0.05 {
+				continue
+			}
+			n++
+			fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", n, srtTime(from-p.Start+offset), srtTime(to-p.Start+offset), plainCaption(s.Text))
 		}
-		n++
-		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", n, srtTime(from-start), srtTime(to-start), plainCaption(s.Text))
+		offset += p.End - p.Start
 	}
 	return b.String()
 }
@@ -82,27 +86,37 @@ func cleanWord(s string) string {
 	return plainCaption(styleBlocks.ReplaceAllString(s, ""))
 }
 
-// ASS builds word-by-word captions for the window [start,end) of the source
-// as an Advanced SubStation file in style st: each line shows up to the
-// style's words per line, ends at a sentence end or a pause of more than
-// wordPause, and every word fills with colour while it is spoken. Times
-// start at 0, the start of the clip. width and height are the video's size
-// (0 when unknown).
-// It returns "" when no word with a time falls in the window, so the caller
+// ASS builds word-by-word captions for the spans of the source a clip
+// plays, in order (a teaser, then the moment), as an Advanced SubStation
+// file in style st: each line shows up to the style's words per line, ends
+// at a sentence end, a pause of more than wordPause or the end of a span,
+// and every word fills with colour while it is spoken. Times are the
+// clip's own: they start at 0, and each span starts where the one before
+// it ends. width and height are the video's size (0 when unknown).
+// It returns "" when no word with a time falls in a span, so the caller
 // can use SRT instead.
-func ASS(segs []inventory.Segment, start, end float64, width, height int, st Style) string {
-	var words []inventory.Word
-	for _, s := range segs {
-		for _, w := range s.Words {
-			if w.EndSec <= start || w.StartSec >= end {
-				continue
+func ASS(segs []inventory.Segment, parts []Span, width, height int, st Style) string {
+	type word struct {
+		inventory.Word
+		part int
+	}
+	var words []word
+	offset := 0.0
+	for k, p := range parts {
+		for _, s := range segs {
+			for _, w := range s.Words {
+				if w.EndSec <= p.Start || w.StartSec >= p.End {
+					continue
+				}
+				text := cleanWord(w.Text)
+				if text == "" {
+					continue
+				}
+				words = append(words, word{inventory.Word{Text: text, StartSec: math.Max(w.StartSec, p.Start) - p.Start + offset,
+					EndSec: math.Min(w.EndSec, p.End) - p.Start + offset}, k})
 			}
-			text := cleanWord(w.Text)
-			if text == "" {
-				continue
-			}
-			words = append(words, inventory.Word{Text: text, StartSec: math.Max(w.StartSec, start) - start, EndSec: math.Min(w.EndSec, end) - start})
 		}
+		offset += p.End - p.Start
 	}
 	if len(words) == 0 {
 		return ""
@@ -117,7 +131,8 @@ func ASS(segs []inventory.Segment, start, end float64, width, height int, st Sty
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	for i := 0; i < len(words); {
 		j := i + 1
-		for j < len(words) && j-i < max(1, st.WordsPerLine) && !sentenceEnd(words[j-1].Text) && words[j].StartSec-words[j-1].EndSec <= wordPause {
+		for j < len(words) && j-i < max(1, st.WordsPerLine) && !sentenceEnd(words[j-1].Text) && words[j].StartSec-words[j-1].EndSec <= wordPause &&
+			words[j].part == words[i].part {
 			j++
 		}
 		line := words[i:j]

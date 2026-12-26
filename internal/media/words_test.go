@@ -51,7 +51,7 @@ func TestASSBreaksTheLineAtALongPause(t *testing.T) {
 		{Text: "one", StartSec: 0, EndSec: 0.5}, {Text: "two", StartSec: 0.5, EndSec: 1},
 		{Text: "three", StartSec: 5, EndSec: 5.5}, {Text: "four", StartSec: 5.5, EndSec: 6}}}}
 	var lines []string
-	for _, l := range strings.Split(ASS(segs, 0, 6, 1080, 1920, DefaultStyle), "\n") {
+	for _, l := range strings.Split(ASS(segs, []Span{{0, 6}}, 1080, 1920, DefaultStyle), "\n") {
 		if strings.HasPrefix(l, "Dialogue:") {
 			lines = append(lines, l)
 		}
@@ -67,7 +67,7 @@ func TestASSBreaksTheLineAtALongPause(t *testing.T) {
 	// a pause of exactly wordPause does not break the line
 	short := []inventory.Segment{{Words: []inventory.Word{
 		{Text: "one", StartSec: 0, EndSec: 0.5}, {Text: "two", StartSec: 1.5, EndSec: 2}}}}
-	if n := strings.Count(ASS(short, 0, 3, 1080, 1920, DefaultStyle), "Dialogue:"); n != 1 {
+	if n := strings.Count(ASS(short, []Span{{0, 3}}, 1080, 1920, DefaultStyle), "Dialogue:"); n != 1 {
 		t.Errorf("a pause of %v s made %d lines, want 1", wordPause, n)
 	}
 }
@@ -81,7 +81,7 @@ func TestParseWhisperSegmentsHaveNoWords(t *testing.T) {
 
 func TestASSCaptionsForAWindow(t *testing.T) {
 	segs, _ := ParseWhisperJSON([]byte(perWordJSON))
-	ass := ASS(segs, 0.4, 4.0, 1080, 1920, DefaultStyle)
+	ass := ASS(segs, []Span{{0.4, 4.0}}, 1080, 1920, DefaultStyle)
 	for _, want := range []string{
 		"PlayResX: 1080", "PlayResY: 1920", "Style: Default,",
 		"Dialogue: 0,0:00:00.00,0:00:02.30,Default,,0,0,0,,{\\kf50}Why {\\kf40}is {\\kf70}this {\\kf70}hard?",
@@ -96,10 +96,10 @@ func TestASSCaptionsForAWindow(t *testing.T) {
 	if strings.Contains(ass, "checks") {
 		t.Error("a word after the window is in the captions")
 	}
-	if ASS(segs, 100, 130, 1080, 1920, DefaultStyle) != "" {
+	if ASS(segs, []Span{{100, 130}}, 1080, 1920, DefaultStyle) != "" {
 		t.Error("a window with no speech must give no captions")
 	}
-	if ASS([]inventory.Segment{{StartSec: 0, EndSec: 5, Text: "no word times"}}, 0, 5, 1080, 1920, DefaultStyle) != "" {
+	if ASS([]inventory.Segment{{StartSec: 0, EndSec: 5, Text: "no word times"}}, []Span{{0, 5}}, 1080, 1920, DefaultStyle) != "" {
 		t.Error("a transcript without word times has no word captions")
 	}
 }
@@ -109,7 +109,7 @@ func TestASSGroupsAtMostFourWords(t *testing.T) {
 	for i := 0; i < 9; i++ {
 		words = append(words, inventory.Word{Text: "w", StartSec: float64(i) * 0.3, EndSec: float64(i)*0.3 + 0.3})
 	}
-	ass := ASS([]inventory.Segment{{StartSec: 0, EndSec: 2.7, Text: "x", Words: words}}, 0, 2.7, 1920, 1080, DefaultStyle)
+	ass := ASS([]inventory.Segment{{StartSec: 0, EndSec: 2.7, Text: "x", Words: words}}, []Span{{0, 2.7}}, 1920, 1080, DefaultStyle)
 	if n := strings.Count(ass, "Dialogue:"); n != 3 {
 		t.Errorf("9 words in lines of 4: want 3 dialogue lines, got %d\n%s", n, ass)
 	}
@@ -121,7 +121,7 @@ func TestASSDropsStyleTagsFromWords(t *testing.T) {
 		{Text: `{\an8\fs500}Hello`, StartSec: 0, EndSec: 1},
 		{Text: `<b>world\N</b>`, StartSec: 1, EndSec: 2},
 	}}
-	ass := ASS([]inventory.Segment{seg}, 0, 2, 1920, 1080, DefaultStyle)
+	ass := ASS([]inventory.Segment{seg}, []Span{{0, 2}}, 1920, 1080, DefaultStyle)
 	body := ass[strings.Index(ass, "Dialogue:"):]
 	if strings.Contains(body, `\an8`) || strings.Contains(body, `\fs500`) || strings.Contains(body, "<b>") || strings.Contains(body, `\N`) {
 		t.Errorf("a word restyled the captions: %s", body)
@@ -133,10 +133,10 @@ func TestASSDropsStyleTagsFromWords(t *testing.T) {
 
 func TestASSScalesTextWithTheVideo(t *testing.T) {
 	seg := inventory.Segment{StartSec: 0, EndSec: 1, Text: "x", Words: []inventory.Word{{Text: "hi", StartSec: 0, EndSec: 1}}}
-	if p, l := ASS([]inventory.Segment{seg}, 0, 1, 1080, 1920, DefaultStyle), ASS([]inventory.Segment{seg}, 0, 1, 1920, 1080, DefaultStyle); p == l {
+	if p, l := ASS([]inventory.Segment{seg}, []Span{{0, 1}}, 1080, 1920, DefaultStyle), ASS([]inventory.Segment{seg}, []Span{{0, 1}}, 1920, 1080, DefaultStyle); p == l {
 		t.Error("portrait and landscape videos need different canvas sizes")
 	}
-	if !strings.Contains(ASS([]inventory.Segment{seg}, 0, 1, 0, 0, DefaultStyle), "PlayResY: 1080") {
+	if !strings.Contains(ASS([]inventory.Segment{seg}, []Span{{0, 1}}, 0, 0, DefaultStyle), "PlayResY: 1080") {
 		t.Error("an unknown size falls back to 1920x1080")
 	}
 }
@@ -147,7 +147,7 @@ func TestCaptionsDropLineBreaksAndControlCharacters(t *testing.T) {
 	evil := "a\nStyle: Default,Arial,400,&H00FFFFFF\r\n\u2028b\u2029c\x07d"
 	seg := inventory.Segment{StartSec: 0, EndSec: 2, Text: evil, Words: []inventory.Word{{Text: evil, StartSec: 0, EndSec: 2}}}
 
-	ass := ASS([]inventory.Segment{seg}, 0, 2, 1920, 1080, DefaultStyle)
+	ass := ASS([]inventory.Segment{seg}, []Span{{0, 2}}, 1920, 1080, DefaultStyle)
 	if strings.Count(ass, "\nStyle:") != 1 {
 		t.Errorf("a word started a second Style line:\n%s", ass)
 	}
@@ -159,7 +159,7 @@ func TestCaptionsDropLineBreaksAndControlCharacters(t *testing.T) {
 		t.Errorf("control characters left: %q", dialogue)
 	}
 
-	srt := SRT([]inventory.Segment{seg}, 0, 2)
+	srt := SRT([]inventory.Segment{seg}, []Span{{0, 2}})
 	blocks := strings.Split(strings.TrimSpace(srt), "\n\n")
 	if len(blocks) != 1 || strings.Count(blocks[0], "\n") != 2 {
 		t.Errorf("the SRT block was broken: %q", srt)
@@ -261,5 +261,37 @@ func TestGroupWordsSplitsAtTheLongestPause(t *testing.T) {
 	// one entry longer than segmentHard stays one segment
 	if segs := groupWords([]inventory.Segment{{StartSec: 0, EndSec: 40, Text: "word"}}); len(segs) != 1 {
 		t.Errorf("one long word gave %d segments", len(segs))
+	}
+}
+
+// A clip that plays two spans of the recording (a teaser, then the moment)
+// has captions for both, on the clip's own clock: the second span starts
+// where the first ends. A caption line never runs from one span into the
+// next, and .srt numbers run on.
+func TestCaptionsOverParts(t *testing.T) {
+	segs := []inventory.Segment{
+		wordsSeg(w("So", 5.0, 5.5), w("here", 5.5, 6.0)),
+		wordsSeg(w("never", 10.0, 10.5), w("trust", 10.5, 11.0), w("it", 11.0, 12.0)),
+	}
+	parts := []Span{{9.8, 12.0}, {5, 11}}
+	ass := ASS(segs, parts, 1920, 1080, DefaultStyle)
+	for _, want := range []string{
+		"Dialogue: 0,0:00:00.20,0:00:02.20,Default,,0,0,0,,{\\kf50}never {\\kf50}trust {\\kf100}it\n",
+		"Dialogue: 0,0:00:02.20,0:00:03.20,Default,,0,0,0,,{\\kf50}So {\\kf50}here\n",
+		"Dialogue: 0,0:00:07.20,0:00:08.20,Default,,0,0,0,,{\\kf50}never {\\kf50}trust\n",
+	} {
+		if !strings.Contains(ass, want) {
+			t.Errorf("ASS lacks %q:\n%s", want, ass)
+		}
+	}
+	if n := strings.Count(ass, "Dialogue:"); n != 3 {
+		t.Errorf("%d lines, want 3:\n%s", n, ass)
+	}
+	srt := SRT(segs, parts)
+	want := "1\n00:00:00,200 --> 00:00:02,200\nx\n\n" +
+		"2\n00:00:02,200 --> 00:00:03,200\nx\n\n" +
+		"3\n00:00:07,200 --> 00:00:08,200\nx\n\n"
+	if srt != want {
+		t.Errorf("SRT:\n got %q\nwant %q", srt, want)
 	}
 }

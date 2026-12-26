@@ -38,7 +38,22 @@ type clipSidecar struct {
 	Width    int             `json:"width,omitempty"`  // 0 when the recording's size is unknown
 	Height   int             `json:"height,omitempty"` // 0 when the recording's size is unknown
 	Captions sidecarCaptions `json:"captions"`
-	Text     string          `json:"text"` // the words spoken in the clip; "" without a transcript
+	Heading  *sidecarHeading `json:"heading,omitempty"` // the heading at the top of the clip; none without one
+	Teaser   *sidecarTeaser  `json:"teaser,omitempty"`  // the span played before the moment; none without one
+	Text     string          `json:"text"`              // the words spoken in the moment; "" without a transcript
+}
+
+type sidecarHeading struct {
+	Text   string  `json:"text"`    // as given, before markup is dropped
+	EndSec float64 `json:"end_sec"` // when it goes, in seconds from the clip's start
+	Burned bool    `json:"burned"`  // it is in the picture
+}
+
+// sidecarTeaser is where the teaser is in the recording; the moment starts
+// end_sec - start_sec seconds into the clip.
+type sidecarTeaser struct {
+	StartSec float64 `json:"start_sec"`
+	EndSec   float64 `json:"end_sec"`
 }
 
 type sidecarCaptions struct {
@@ -53,15 +68,20 @@ func sidecarPath(clipPath string) string {
 	return strings.TrimSuffix(clipPath, filepath.Ext(clipPath)) + ".json"
 }
 
-// sidecarJSON is the sidecar of the clip at path, cut from moment m of src.
+// sidecarJSON is the sidecar of the clip at path, cut from moment m of src,
+// with its heading and its teaser when it has them.
 func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame media.Frame, width, height int,
-	mode string, style media.Style, burned bool, srt string, segs []inventory.Segment) ([]byte, error) {
+	mode string, style media.Style, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span) ([]byte, error) {
 	sc := clipSidecar{
 		Contract: sidecarContract, Version: Version, Clip: filepath.Base(path), Source: src.Name,
 		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked,
 		StartSec: m.StartSec, EndSec: m.EndSec, Frame: frame, Width: width, Height: height,
 		Captions: sidecarCaptions{Mode: mode, Style: style.Name, Burned: burned},
+		Heading:  heading,
 		Text:     media.SpokenText(segs, m.StartSec, m.EndSec),
+	}
+	if teaser != nil {
+		sc.Teaser = &sidecarTeaser{StartSec: teaser.Start, EndSec: teaser.End}
 	}
 	if srt != "" {
 		sc.Captions.SRT = filepath.Base(srt)
