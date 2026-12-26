@@ -2,7 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -28,14 +32,14 @@ func titleProblem(title string) string {
 }
 
 // scoreMoments replaces the scored moments of src (and every clip) with new
-// ones: the best windows of the transcript in the language lang, else
-// evenly spaced windows. The picked moments stay. The note says which way
-// they were made.
-func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string) ([]inventory.Moment, string, error) {
+// ones: the best windows of the transcript in the language lang, scored
+// with sig, else windows on the peaks of sig, else evenly spaced windows.
+// The picked moments stay. The note says which way they were made.
+func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string, sig media.Signals) ([]inventory.Moment, string, error) {
 	if err := inventory.ClearSuggested(ctx, src.ID); err != nil {
 		return nil, "", err
 	}
-	made, note := scored(ctx, src, segs, lang)
+	made, note := scored(ctx, src, segs, lang, sig)
 	moments := []inventory.Moment{}
 	for _, m := range made {
 		saved, err := inventory.AddMoment(ctx, m)
@@ -48,23 +52,189 @@ func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Se
 }
 
 // scored are the moments a scoring of src would save, and how it made
-// them: the best windows of the transcript in the language lang, with their
-// edges in the silences of the recording, else evenly spaced windows.
-func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string) ([]inventory.Moment, string) {
-	if len(segs) == 0 {
-		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no transcript, or no speech in it)"
+// them: the best windows of the transcript in the language lang, scored
+// with sig, with their edges in the silences of the recording; else
+// windows on the peaks of sig's local signals; else evenly spaced windows.
+func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string, sig media.Signals) ([]inventory.Moment, string) {
+	why := "no transcript, or no speech in it"
+	if len(segs) > 0 {
+		made := media.ScoreMoments(src.ID, segs, lang, media.MomentCount(src.DurationSec), quietIn(ctx, src), sig)
+		if len(made) > 0 {
+			return made, wordsNote(lang, sig)
+		}
+		why = "no 15 to 60 s span of the transcript ends on a sentence end"
 	}
-	made := media.ScoreMoments(src.ID, segs, lang, media.MomentCount(src.DurationSec), quietIn(ctx, src))
-	if len(made) == 0 {
-		return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)"
+	if peaks := media.PeakMoments(src.ID, sig, src.DurationSec, media.MomentCount(src.DurationSec)); len(peaks) > 0 {
+		return peaks, "found on the peaks of " + andList(sig.Local()) + " (" + why + ")"
+	}
+	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (" + why + ")"
+}
+
+// wordsNote says how the windows of a transcript in the language lang were
+// scored with sig.
+func wordsNote(lang string, sig media.Signals) string {
+	local := sig.Local()
+	if sig.NoWords {
+		return "scored from the transcript's windows by " + andList(local) + ", not by its words"
+	}
+	also := ""
+	if len(local) > 0 {
+		also = "; also by " + andList(local)
 	}
 	switch {
 	case !media.HasCueWords(lang):
-		return made, "scored from the transcript without cue words: " + cueWordsFor(lang)
+		return "scored from the transcript without cue words: " + cueWordsFor(lang) + also
 	case lang == "" || lang == media.AutoLanguage || lang == "en":
-		return made, "scored from the transcript"
+		return "scored from the transcript" + also
 	}
-	return made, "scored from the transcript, with the cue words for " + lang
+	return "scored from the transcript, with the cue words for " + lang + also
+}
+
+// andList joins the signals as "a", "a and b" or "a, b and c".
+func andList(sigs []media.Signal) string {
+	words := make([]string, len(sigs))
+	for i, s := range sigs {
+		words[i] = string(s)
+	}
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
+
+// momentSignals reads --signals and --chat of `moment create`: the signals
+// to score with, in the order of media.AllSignals, and the chat file's
+// path ("" for none). --chat turns the chat signal on; the chat signal
+// without --chat is a usage error.
+func momentSignals(c call) ([]media.Signal, string, error) {
+	list := c.vals["--signals"]
+	if list == "" {
+		list = string(media.SignalWords)
+	}
+	named, err := media.ParseSignals(list)
+	if err != nil {
+		return nil, "", c.usage("moment create: --signals %v", err)
+	}
+	chat := c.vals["--chat"]
+	if chat != "" && !slices.Contains(named, media.SignalChat) {
+		named, _ = media.ParseSignals(list + "," + string(media.SignalChat))
+	}
+	if chat == "" && slices.Contains(named, media.SignalChat) {
+		return nil, "", c.usage("moment create: the chat signal counts the messages of a chat file: give --chat FILE")
+	}
+	return named, chat, nil
+}
+
+// readChat counts the messages of the chat file at path for the chat
+// signal. A path that is not a readable file is FILE_NOT_FOUND; a file
+// too large or in no form Trady reads is CHAT_INVALID.
+func readChat(path string) (media.ChatCounts, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return media.ChatCounts{}, errc(codeFileNotFound, "%v", err)
+	}
+	counts, err := media.ReadChat(abs)
+	switch {
+	case err == nil:
+		return counts, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return counts, errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
+	case errors.Is(err, media.ErrChatNotFile):
+		return counts, errc(codeFileNotFound, "%s is not a file", out.SafeText(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
+	case errors.Is(err, media.ErrChatTooLarge), errors.Is(err, media.ErrChatUnknown):
+		return counts, errc(codeChatInvalid, "%s: %v", out.SafeText(abs), err)
+	}
+	return counts, errc(codeFileNotFound, "%v", err)
+}
+
+// readSignals reads the local signals of src that named lists, one ffmpeg
+// run for loudness and one for scene, and the chat counts. A signal it
+// cannot read is left out with a note that says why; when none is read
+// and the words were left out, the words score after all.
+func readSignals(ctx context.Context, src inventory.Source, named []media.Signal, chat media.ChatCounts) (media.Signals, []string) {
+	sig := media.Signals{NoWords: !slices.Contains(named, media.SignalWords), Parts: map[media.Signal][]float64{}}
+	var notes []string
+	for _, s := range named {
+		var parts []float64
+		var err error
+		switch s {
+		case media.SignalLoudness:
+			parts, err = media.Loudness(ctx, src.Path)
+		case media.SignalScene:
+			parts, err = media.SceneChanges(ctx, src.Path)
+		case media.SignalChat:
+			parts, err = chatSignal(chat, src.DurationSec)
+			if chat.Skipped > 0 {
+				notes = append(notes, fmt.Sprintf("chat: %d lines of the file were skipped: broken, or a time before the recording or past 48 hours", chat.Skipped))
+			}
+		default:
+			continue
+		}
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("%s not used: %s", s, signalWhy(err)))
+			continue
+		}
+		sig.Parts[s] = parts
+	}
+	if len(sig.Parts) == 0 && sig.NoWords {
+		sig.NoWords = false
+		notes = append(notes, "no signal could be read, so the words score instead")
+	}
+	return sig, notes
+}
+
+// scoredBy are the signals that scored the moments, in the order of
+// media.AllSignals: those the moments name. Evenly spaced windows name none.
+func scoredBy(moments []inventory.Moment) []media.Signal {
+	named := map[string]bool{}
+	for _, m := range moments {
+		for _, s := range m.Signals {
+			named[s.Signal] = true
+		}
+	}
+	out := []media.Signal{}
+	for _, s := range media.AllSignals {
+		if named[string(s)] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// errNoChat says the chat file holds no message in the recording's time.
+var errNoChat = errors.New("the chat file holds no message within the recording")
+
+// chatSignal is the chat signal of a recording of durationSec seconds
+// (unknown when 0): the messages after its end do not count, and it covers
+// at most 48 hours (media.SignalSeconds), whatever length the recording
+// claims.
+func chatSignal(chat media.ChatCounts, durationSec float64) ([]float64, error) {
+	counts := chat.PerSecond
+	if n := media.SignalSeconds(durationSec); n > 0 {
+		counts = append(make([]float64, 0, n), counts[:min(len(counts), n)]...)
+		for len(counts) < n {
+			counts = append(counts, 0)
+		}
+	}
+	parts := media.ChatParts(counts)
+	if parts == nil {
+		return nil, errNoChat
+	}
+	return parts, nil
+}
+
+// signalWhy is why a signal could not be read, in words for the note:
+// what ffmpeg said stays out.
+func signalWhy(err error) string {
+	for _, known := range []error{media.ErrNoFFmpeg, media.ErrNoSound, media.ErrNoPicture, media.ErrSilent, media.ErrNoLoudness, media.ErrNoScenes, errNoChat} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return "stopped before ffmpeg ended"
+	}
+	return "ffmpeg failed"
 }
 
 // quietIn reads the silences of src's recording for the edges of scored
@@ -101,7 +271,7 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	case len(scored) > 0 && !rescore:
 		return scored, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
 	}
-	return scoreMoments(ctx, src, segs, lang)
+	return scoreMoments(ctx, src, segs, lang, media.Signals{})
 }
 
 func momentCreate(c call) int {
@@ -112,6 +282,16 @@ func momentCreate(c call) int {
 	if err := sourceBusy(c.ctx, src); err != nil {
 		return c.fail(err)
 	}
+	named, chatPath, err := momentSignals(c)
+	if err != nil {
+		return c.fail(err)
+	}
+	var chat media.ChatCounts
+	if chatPath != "" {
+		if chat, err = readChat(chatPath); err != nil {
+			return c.fail(err)
+		}
+	}
 	var segs []inventory.Segment
 	lang := ""
 	if t, err := inventory.GetTranscript(c.ctx, src.ID); err == nil {
@@ -119,14 +299,23 @@ func momentCreate(c call) int {
 	} else if !isNotFound(err) {
 		return c.fail(storeErr(err))
 	}
+	var sig media.Signals
+	var shown signalsShown
+	extra := !slices.Equal(named, []media.Signal{media.SignalWords})
+	if extra {
+		sig, shown.SignalNotes = readSignals(c.ctx, src, named, chat)
+	}
 	if c.on("--dry-run") {
 		out.P.DryRun()
 		existing, err := inventory.ListMoments(c.ctx, src.ID)
 		if err != nil {
 			return c.fail(storeErr(err))
 		}
-		made, note := scored(c.ctx, src, segs, lang)
-		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, dryRun: true}
+		made, note := scored(c.ctx, src, segs, lang, sig)
+		if extra {
+			shown.Signals = scoredBy(made)
+		}
+		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, signalsShown: shown, dryRun: true}
 		for _, m := range existing {
 			if m.Picked {
 				d.PickedCount++
@@ -136,16 +325,19 @@ func momentCreate(c call) int {
 		out.P.Print(d)
 		return 0
 	}
-	moments, note, err := scoreMoments(c.ctx, src, segs, lang)
+	moments, note, err := scoreMoments(c.ctx, src, segs, lang, sig)
 	if err != nil {
 		return c.fail(storeErr(err))
+	}
+	if extra {
+		shown.Signals = scoredBy(moments)
 	}
 	all, err := inventory.ListMoments(c.ctx, src.ID)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
 	d := momentCreateData{Source: src.Name, Count: len(moments), Moments: moments, Selection: note,
-		PickedCount: len(all) - len(moments)}
+		PickedCount: len(all) - len(moments), signalsShown: shown}
 	out.P.Print(d)
 	return 0
 }
@@ -157,15 +349,27 @@ type momentCreateData struct {
 	Selection   string             `json:"selection"`
 	PickedCount int                `json:"picked_count"`
 	Replaced    int                `json:"replaced,omitempty"` // a dry run: the scored moments it would replace
-	dryRun      bool
+	signalsShown
+	dryRun bool
+}
+
+// signalsShown are the signals of a scoring that --signals or --chat named
+// beyond the words; none for the words alone.
+type signalsShown struct {
+	Signals     []media.Signal `json:"signals,omitempty"`      // the signals that scored the moments
+	SignalNotes []string       `json:"signal_notes,omitempty"` // why a named signal was not used, and what was skipped
 }
 
 func (d momentCreateData) Text() string {
+	notes := ""
+	for _, n := range d.SignalNotes {
+		notes += "\n" + out.SafeText(n)
+	}
 	if d.dryRun {
 		return fmt.Sprintf("would score %d moments of %s, %s, in place of %d scored moments and every clip record; %d picked moments would stay",
-			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.PickedCount)
+			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.PickedCount) + notes
 	}
-	s := fmt.Sprintf("%d moments of %s, %s\n%s", d.Count, out.SafeText(d.Source), d.Selection,
+	s := fmt.Sprintf("%d moments of %s, %s%s\n%s", d.Count, out.SafeText(d.Source), d.Selection, notes,
 		momentListData{Count: len(d.Moments), Moments: d.Moments}.Text())
 	if d.PickedCount > 0 {
 		s += fmt.Sprintf("\n%d picked moments stay, and `trady clip create` cuts only those", d.PickedCount)

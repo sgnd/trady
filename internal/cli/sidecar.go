@@ -41,6 +41,10 @@ type clipSidecar struct {
 	Heading  *sidecarHeading `json:"heading,omitempty"` // the heading at the top of the clip; none without one
 	Teaser   *sidecarTeaser  `json:"teaser,omitempty"`  // the span played before the moment; none without one
 	Text     string          `json:"text"`              // the words spoken in the moment; "" without a transcript
+
+	// Signals say what each signal added to the moment's score, when
+	// `moment create --signals` named more than the words; none without
+	Signals []inventory.MomentSignal `json:"signals,omitempty"`
 }
 
 type sidecarHeading struct {
@@ -75,7 +79,7 @@ func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame me
 	mode string, style media.Style, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span) ([]byte, error) {
 	sc := clipSidecar{
 		Contract: sidecarContract, Version: Version, Clip: filepath.Base(path), Source: src.Name,
-		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked,
+		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked, Signals: m.Signals,
 		StartSec: m.StartSec, EndSec: m.EndSec, Frame: frame, Width: width, Height: height,
 		Captions: sidecarCaptions{Mode: mode, Style: style.Name, Burned: burned},
 		Heading:  heading,

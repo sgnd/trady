@@ -41,6 +41,8 @@ var (
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; 3 when not given; turns --heading on"}
 	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
+	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
+	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
 )
 
@@ -179,9 +181,9 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady transcript remove ep1", "trady transcript remove ep1 --dry-run"}, run: transcriptRemove},
 
-		{Path: "moment create", Usage: []string{"trady moment create NAME [--dry-run]"}, Short: "Score the transcript and save the best moments",
-			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
-			Examples: []string{"trady moment create ep1", "trady moment create ep1 --dry-run"}, run: momentCreate},
+		{Path: "moment create", Usage: []string{"trady moment create NAME [--signals LIST] [--chat FILE] [--dry-run]"}, Short: "Score the transcript and save the best moments",
+			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagSignals, flagChat, flagDryRun},
+			Examples: []string{"trady moment create ep1", "trady moment create ep1 --signals words,loudness,scene", "trady moment create ep1 --chat ./ep1.live_chat.json --dry-run", "trady moment create ep1 --dry-run"}, run: momentCreate},
 		{Path: "moment add", Usage: []string{"trady moment add NAME --start SEC --end SEC [--title TEXT] [--dry-run]"},
 			Short: "Pick a moment of a recording yourself", Tier: tierChange, Agent: agentMayRun,
 			Flags:    []flag{flagStart, flagEnd, flagTitle, flagDryRun},

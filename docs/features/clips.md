@@ -58,6 +58,8 @@ part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
 windows. The `selection` field in the result says which and why.
+`--signals` adds loudness, chat and scene changes to the score
+([Signals](#signals)).
 
 The cue words follow the language of the transcript. Trady has its own
 lists for English (`en`) and Indonesian (`id`): words of strong opinion
@@ -127,6 +129,78 @@ cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
 one, with a partial clip in it. Trady does not remove such a folder later,
 since another run into the same folder may be using it: remove it by hand
 when no `clip create` runs there.
+
+## Signals
+
+`moment create` scores by the words of the transcript unless you ask for
+more. `--signals` names what scores the moments, joined by commas:
+
+```bash
+trady moment create ep1 --signals words,loudness,scene
+trady moment create ep1 --chat ./ep1.live_chat.json   # words and chat
+trady moment create ep1 --signals loudness            # not the words
+```
+
+Your existing moments and clips do not change. Without `--signals` and
+`--chat`, `moment create` scores as before, with the same moments and
+scores. A recording's saved moments keep their scores until `moment create`
+runs on it again; only that run uses the signals you name. Picked moments
+are never scored. `clip create` scores by the words, as before.
+
+Each signal is local and optional: no model, no network.
+
+| Signal | What it reads | How a second counts (0 to 1) | Points at 1 |
+|---|---|---|---|
+| `words` | The transcript: cue words, questions, numbers, speech pace | Not a part: its points are the word score over the 40 of an empty window | Its own |
+| `loudness` | One ffmpeg run with the `ebur128` filter: the loudest momentary loudness of each second | 0 up to 3 LU over the recording's usual loudness (the median of its seconds above -70 LUFS), 1 from 12 LU over it: laughter, shouting, applause | 15 |
+| `chat` | The chat file of `--chat`, counted per second | The messages of the 10 seconds around it (5 before, 4 after) over their median for the recording; 1 from a rise of twice the median (at least 5 messages) | 20 |
+| `scene` | One ffmpeg run with the `scdet` filter, which scores every frame: the highest scene score of each second | 0 up to a score of 10, 1 from 40: a cut, a new scene | 10 |
+
+A window's part of a signal is its highest second, and its score is the
+word score (40 without `words`) plus the points of each signal: 15 x
+loudness + 20 x chat + 10 x scene. The best windows that do not overlap
+become the moments, as without signals. Each moment's `signals` field
+names what scored it: `words` with its points, and each other signal with
+its `part` and its `points`. The result's `signals` lists the signals
+that scored the moments.
+
+Without a transcript, or when no window of it ends on a sentence end, the
+moments sit on the peaks of the signals instead of evenly spaced windows:
+30 seconds from 20 seconds before a peak (what is reacted to comes before
+the reaction), the strongest peaks first. Their category is the signal
+that adds the most points, and their title says the time (`Moment at
+3:20`).
+
+A signal that cannot be read is left out with a note in `signal_notes`,
+not a failure: ffmpeg is missing, the recording has no sound or no
+picture, the sound is silent, ffmpeg gives no reading at all, or the chat
+file has no message within the recording. A signal is never a row of
+zeros that nothing was read for. When `words` was left out and no signal could be read, the
+words score after all.
+
+The chat file is one you already have beside the recording. Trady reads
+two forms:
+
+- yt-dlp's `live_chat.json` (JSON Lines): each chat item a line adds is
+  one message, at its `videoOffsetTimeMsec`, which a chat replay has in
+  the action and a chat yt-dlp saved while the stream was live has beside
+  it on the line;
+- a text file with one message a line, its time first, then a tab or a
+  space: seconds (`12.5`) or `[H:]MM:SS` (`1:02:03`), maybe in brackets
+  (`[0:01:23] name: text`). Blank lines and lines that start with `#` are
+  skipped.
+
+Only the times are read: no name and no text is kept. A broken line, a
+time before the recording or past 48 hours, and a line over 1 MiB are
+skipped, and `signal_notes` counts them. A file over 1 GiB, or one in
+which no line is in either form, stops with `CHAT_INVALID` (exit 2); a
+path that is not a file stops with `FILE_NOT_FOUND` (exit 3). The chat
+signal without `--chat` is a `USAGE` error.
+
+Each of loudness and scene is one more ffmpeg run over the recording. On
+a generated 10-minute recording (640x360, 25 frames a second) on an Apple
+silicon Mac, loudness took about 0.5 s and scene about 1.5 s; scene
+decodes every frame, so it grows with the size of the picture.
 
 ## Vertical clips
 

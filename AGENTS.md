@@ -26,6 +26,10 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 10. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON. The same rules hold.
 11. When whisper.cpp finds the wrong language (`language` in `transcript read`), run `transcript create NAME --language CODE`
     (such as `id`), then `moment create NAME`. Cue words exist for English and Indonesian; `selection` says when none were used.
+12. For a stream or a game, `moment create NAME --signals words,loudness,scene` adds loud peaks and changes of the picture, and
+    `--chat FILE` (yt-dlp's live_chat.json, or one message a line with its time first) adds chat spikes. A signal that cannot be read
+    is a note in `signal_notes`, not a failure. `CHAT_INVALID` (exit 2) means the chat file is over 1 GiB, or none of its lines is a
+    chat message in a form Trady reads; a path that is not a file is `FILE_NOT_FOUND` (exit 3). Each moment's `signals` says what scored it.
 
 ## Commands
 
@@ -41,7 +45,7 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript
-- `trady moment create`: score the transcript and save the best moments (picks stay)
+- `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
