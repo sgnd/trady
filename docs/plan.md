@@ -16,7 +16,7 @@ the CLI uploads nothing. You and your AI agent use the same command.
 |---|---|
 | Open source, for transparency | The CLI is AGPL. How a moment is chosen is a rule you can read, not a hidden score. |
 | Self-hosted, for ownership | Recordings, transcripts, models and results stay on your machine. |
-| Private, for protection | The CLI makes no network calls and sends nothing to an AI service. The paid cloud is opt-in. |
+| Private, for protection | The CLI has no network code and sends nothing to an AI service. A YouTube or TikTok link is fetched by the yt-dlp you installed, only after you turned links on. The paid cloud is opt-in. |
 | Secure, for trust | Trady's records are encrypted with AES-256-GCM in `~/.trady`. |
 | Cloud, for convenience | Coming soon: a paid plan that renders on a server when your machine is too slow and shares results for review. Optional. |
 | Commercial, for sustainability | A commercial licence for the CLI pays for the work. The paid plan is coming soon. |
@@ -28,7 +28,7 @@ What the [newest release](https://github.com/sgnd/trady/releases/latest) does. T
 
 | Area | What you can do |
 |---|---|
-| Recordings | `source add`, `list`, `show`, `remove` keep a list of your recordings; ffprobe reads their length. The file itself is never changed. |
+| Recordings | `source add`, `list`, `show`, `remove` keep a list of your recordings; ffprobe reads their length. The file itself is never changed. With links on (`config set links on`, a person at a terminal), `source add LINK` fetches one YouTube or TikTok video with the yt-dlp you installed. |
 | Transcripts | `transcript create` turns speech into text with whisper.cpp and a model on your machine, with the time of each word; `transcript read` prints it. `--language` names the spoken language (auto by default). |
 | Moments | `moment create` ranks moments by local rules (cue words in English and Indonesian, questions, numbers, speech pace); without a transcript it uses evenly spaced windows. `--signals` adds optional local signals (loudness, a chat file's spikes, scene changes) read with ffmpeg or from the file, without a model. `moment add` keeps a moment that you or your agent picked. `moment list` shows them. |
 | Clips | After `trady source add talk.mp4`, `trady clip create talk` cuts each moment with ffmpeg and burns in captions word by word, in a style (`style list`): one of five built in, or your own style file (`style export`). It makes a missing transcript and missing moments first. `clip list` shows the results. `--frame crop` or `--frame blur` makes vertical 9:16 clips, `--heading on` draws the moment's title at the top, `--teaser on` plays its peak first, and a JSON file beside each clip describes it. |

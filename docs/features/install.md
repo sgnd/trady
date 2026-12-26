@@ -82,3 +82,4 @@ make build
 | The Trady binary | Everything; it is pure Go (`CGO_ENABLED=0`) and needs nothing else |
 | `ffmpeg`, `ffprobe` (optional) | Reading media and cutting clips |
 | `whisper-cli` and a model (optional) | Captions and moment scoring; see [captions.md](captions.md) |
+| `yt-dlp` 2026.10.26 or newer (optional) | Adding a YouTube or TikTok link, only when links are on; see [links.md](links.md) |
