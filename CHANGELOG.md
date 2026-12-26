@@ -20,7 +20,7 @@ changes go into one release; not every merge gets a tag.
 
 ### Changed
 
-- Your existing moments and clips do not change. Without `--signals` and `--chat`, `moment create` scores as before, with the same moments, scores and result; `clip create` scores by the words as before. Saved moments keep their scores until `moment create` runs again.
+- Your existing moments and clips do not change. Without `--signals` and `--chat`, `moment create` scores as before, with the same moments, scores and result; `clip create` scores by the words as before. Saved moments keep their scores until `moment create` runs again; when `clip create` makes a missing transcript, it scores the moments again by the words, which replaces moments scored with signals.
 
 ## v1.3.0 - 2026-12-27
 
