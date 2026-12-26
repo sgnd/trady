@@ -154,7 +154,7 @@ Each signal is local and optional: no model, no network.
 | `words` | The transcript: cue words, questions, numbers, speech pace | Not a part: its points are the word score over the 40 of an empty window | Its own |
 | `loudness` | One ffmpeg run with the `ebur128` filter: the loudest momentary loudness of each second | 0 up to 3 LU over the recording's usual loudness (the median of its seconds above -70 LUFS), 1 from 12 LU over it: laughter, shouting, applause | 15 |
 | `chat` | The chat file of `--chat`, counted per second | The messages of the 10 seconds around it (5 before, 4 after) over their median for the recording; 1 from a rise of twice the median (at least 5 messages) | 20 |
-| `scene` | One ffmpeg run with the `scdet` filter: the highest scene score of each second | 0 up to a score of 10, 1 from 40: a cut, a new scene | 10 |
+| `scene` | One ffmpeg run with the `scdet` filter, which scores every frame: the highest scene score of each second | 0 up to a score of 10, 1 from 40: a cut, a new scene | 10 |
 
 A window's part of a signal is its highest second, and its score is the
 word score (40 without `words`) plus the points of each signal: 15 x
@@ -173,16 +173,18 @@ that adds the most points, and their title says the time (`Moment at
 
 A signal that cannot be read is left out with a note in `signal_notes`,
 not a failure: ffmpeg is missing, the recording has no sound or no
-picture, the sound is silent, or the chat file has no message within the
-recording. When `words` was left out and no signal could be read, the
+picture, the sound is silent, ffmpeg gives no reading at all, or the chat
+file has no message within the recording. A signal is never a row of
+zeros that nothing was read for. When `words` was left out and no signal could be read, the
 words score after all.
 
 The chat file is one you already have beside the recording. Trady reads
 two forms:
 
-- yt-dlp's `live_chat.json` (JSON Lines, as yt-dlp writes a stream's chat
-  replay): each chat item a line adds is one message, at its
-  `videoOffsetTimeMsec`;
+- yt-dlp's `live_chat.json` (JSON Lines): each chat item a line adds is
+  one message, at its `videoOffsetTimeMsec`, which a chat replay has in
+  the action and a chat yt-dlp saved while the stream was live has beside
+  it on the line;
 - a text file with one message a line, its time first, then a tab or a
   space: seconds (`12.5`) or `[H:]MM:SS` (`1:02:03`), maybe in brackets
   (`[0:01:23] name: text`). Blank lines and lines that start with `#` are

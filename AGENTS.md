@@ -28,7 +28,8 @@ Trady is local-first (sealed `~/.trady`). Not a SaaS API client.
     (such as `id`), then `moment create NAME`. Cue words exist for English and Indonesian; `selection` says when none were used.
 12. For a stream or a game, `moment create NAME --signals words,loudness,scene` adds loud peaks and changes of the picture, and
     `--chat FILE` (yt-dlp's live_chat.json, or one message a line with its time first) adds chat spikes. A signal that cannot be read
-    is a note in `signal_notes`, not a failure; `CHAT_INVALID` (exit 2) means Trady cannot read the chat file. Each moment's `signals` says what scored it.
+    is a note in `signal_notes`, not a failure. `CHAT_INVALID` (exit 2) means the chat file is over 1 GiB, or none of its lines is a
+    chat message in a form Trady reads; a path that is not a file is `FILE_NOT_FOUND` (exit 3). Each moment's `signals` says what scored it.
 
 ## Commands
 
