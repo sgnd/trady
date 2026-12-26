@@ -38,7 +38,9 @@ there stops with `FILE_NOT_FOUND`, and nothing is added.
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
-source and every record on it; files on disk are never removed.
+source and every record on it. Files on disk stay, with one exception: for
+a recording fetched from a link, the folder Trady made for its video goes
+too ([links.md](links.md#add-a-link)).
 
 ## Scope
 

@@ -47,7 +47,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths), or a YouTube or TikTok link (`[NAME] LINK`, only when the human turned links on)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
-- `trady source remove`: take a recording and its records out of Trady's list (files on disk stay)
+- `trady source remove`: take a recording and its records out of Trady's list (files on disk stay; for a link, the folder Trady made for it goes)
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript read`: print the transcript
 - `trady transcript remove`: remove the transcript

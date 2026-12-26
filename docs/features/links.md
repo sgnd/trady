@@ -38,8 +38,13 @@ The video goes into a new folder, `~/.trady/sources/<id>/source.<ext>`,
 where `<id>` is random. The name you give is only the recording's label in
 Trady's list and never part of a path. The folder is made new for each
 link, open to you only (0700). `trady source remove NAME` takes the
-recording out of the list and leaves the folder and its files on disk, as
-it does for any recording.
+recording out of the list and removes that folder, with the video, its
+info file and subtitles in it; clips you cut stay. It removes the folder
+only when the recording's path is exactly `~/.trady/sources/<id>/source.<ext>`,
+the folder is a real folder directly in Trady's `sources` folder (not a
+symbolic link), and nothing else; otherwise it leaves the files and says
+why. `--dry-run` names the folder it would remove. A recording you added
+from a file keeps its file, as before.
 
 The result shows the link Trady built, the folder, and the whole call:
 `command` (the path of yt-dlp, then each argument) and `command_line` (the
@@ -159,5 +164,4 @@ On Windows Trady runs only a yt-dlp that ends in `.exe`.
 ## The site's terms
 
 You are responsible for having the right to download the video. YouTube's
-and TikTok's terms restrict downloading. Trady adds no way around a site's
-protection.
+and TikTok's terms restrict downloading.
