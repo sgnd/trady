@@ -95,7 +95,7 @@ func transcriptWork(ctx context.Context, src inventory.Source, flags map[string]
 	d := transcriptCreateData{Source: src.Name, Model: t.Model, Language: t.Language, SegmentCount: len(t.Segments),
 		Next: "trady transcript read " + shellQuote(src.Name)}
 	if !media.HasCueWords(t.Language) {
-		d.Note = noCueWords(t.Language)
+		d.Note = "moments are scored without cue words: " + cueWordsFor(t.Language)
 	}
 	for _, s := range t.Segments {
 		d.WordCount += len(s.Words)
@@ -128,11 +128,10 @@ func (d transcriptCreateData) Text() string {
 	return s + "\nnext: " + d.Next
 }
 
-// noCueWords says that moments of a transcript in lang are scored without
-// cue words, and which languages have them.
-func noCueWords(lang string) string {
-	return "moments are scored without cue words: Trady has cue words for " +
-		strings.Join(media.CueLanguages(), " and ") + ", not for " + out.SafeText(lang)
+// cueWordsFor says which languages have cue words, and that lang is not
+// one of them.
+func cueWordsFor(lang string) string {
+	return "Trady has cue words for " + strings.Join(media.CueLanguages(), " and ") + ", not for " + out.SafeText(lang)
 }
 
 func transcriptRead(c call) int {

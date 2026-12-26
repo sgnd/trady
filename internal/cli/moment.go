@@ -60,7 +60,7 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	}
 	switch {
 	case !media.HasCueWords(lang):
-		return made, "scored from the transcript " + strings.Replace(noCueWords(lang), "moments are scored ", "", 1)
+		return made, "scored from the transcript without cue words: " + cueWordsFor(lang)
 	case lang == "" || lang == media.AutoLanguage || lang == "en":
 		return made, "scored from the transcript"
 	}
