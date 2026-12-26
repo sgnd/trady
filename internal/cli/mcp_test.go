@@ -549,6 +549,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"engine_test", map[string]any{"names": []string{"ffmpeg"}}, []string{"engine", "test", "ffmpeg"}},
 		{"model_list", nil, []string{"model", "list"}},
 		{"model_test", nil, []string{"model", "test"}},
+		{"config_get", map[string]any{"key": "links"}, []string{"config", "get", "links"}},
+		{"config_set", map[string]any{"key": "links", "value": "off", "dry_run": true}, []string{"config", "set", "links", "off", "--dry-run"}},
 	}
 	seen := map[string]bool{}
 	for _, tc := range cases {

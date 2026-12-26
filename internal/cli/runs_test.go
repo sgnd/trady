@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/link/linktest"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/run"
 )
@@ -22,8 +23,10 @@ import (
 // TestMain lets this test binary be the worker of a run: the tests start
 // real worker processes, as trady does. With TRADY_TEST_WORK=hold the work
 // of every run waits until the file TRADY_TEST_RELEASE is there, or the
-// run is stopped.
+// run is stopped. Started as yt-dlp, it is the stand-in yt-dlp (package
+// linktest).
 func TestMain(m *testing.M) {
+	linktest.Main()
 	if id := os.Getenv("TRADY_TEST_WORKER"); id != "" {
 		if os.Getenv("TRADY_TEST_WORK") == "hold" {
 			for k, v := range runKinds {

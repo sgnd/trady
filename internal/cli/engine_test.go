@@ -19,7 +19,7 @@ func TestEnginesMissing(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	code, env := trady(t, "engine", "list")
 	rows, _ := dataOf(env)["engines"].([]any)
-	if code != 0 || len(rows) != 2 {
+	if code != 0 || len(rows) != len(engines) || len(engines) != 3 {
 		t.Fatalf("engine list: exit %d, %v", code, env)
 	}
 	for _, r := range rows {
@@ -56,10 +56,30 @@ func TestEngineTest(t *testing.T) {
 	writeExe("ffmpeg", "echo 'ffmpeg version 9.1'\n")
 	writeExe("ffprobe", "echo 'ffprobe version 9.1'\n")
 	writeExe("whisper-cli", "echo 'usage: whisper-cli [options] file0'\n")
+	// without yt-dlp and with links off, engine test of every engine passes
 	code, env := trady(t, "engine", "test")
 	rows, _ := dataOf(env)["engines"].([]any)
-	if code != 0 || len(rows) != 2 || rows[0].(map[string]any)["version"] != "ffmpeg version 9.1" {
+	if code != 0 || len(rows) != 3 || rows[0].(map[string]any)["version"] != "ffmpeg version 9.1" {
 		t.Fatalf("engine test: exit %d, %v", code, env)
+	}
+	if r := rows[2].(map[string]any); r["name"] != "yt-dlp" || r["works"] != false || !strings.Contains(r["note"].(string), "only links need it") {
+		t.Errorf("engine test, yt-dlp row: %v", r)
+	}
+	// named, a missing yt-dlp is ENGINE_MISSING
+	code, env = trady(t, "engine", "test", "yt-dlp")
+	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeEngineMissing {
+		t.Errorf("engine test yt-dlp, missing: exit %d, %v", code, env)
+	}
+	writeExe("yt-dlp", "echo 2026.12.12\n")
+	code, env = trady(t, "engine", "test", "yt-dlp")
+	rows, _ = dataOf(env)["engines"].([]any)
+	if code != 0 || len(rows) != 1 || rows[0].(map[string]any)["version"] != "2026.12.12" {
+		t.Errorf("engine test yt-dlp: exit %d, %v", code, env)
+	}
+	writeExe("yt-dlp", "echo 2026.07.04\n")
+	code, env = trady(t, "engine", "test", "yt-dlp")
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeEngineFailed {
+		t.Errorf("engine test of a yt-dlp older than the floor: exit %d, %v", code, env)
 	}
 	writeExe("ffprobe", "exit 1\n")
 	code, env = trady(t, "engine", "test", "ffmpeg")
