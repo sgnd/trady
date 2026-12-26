@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.1.0 - 2026-12-26
+
 ### Added
 
 - `trady agent mcp start` serves Trady's commands as MCP tools to an AI agent on stdin and stdout (JSON-RPC 2.0, MCP versions 2025-11-25 back to 2024-11-05). It listens on no port and makes no network call. Each tool is a command an agent may run (`source_add` is `source add`); its input schema comes from the command's flags and words, and its result is the command's own JSON envelope, run through the same code as the command line. A failed command, an argument that does not fit the schema (code `USAGE`) and a failure inside Trady (code `ERROR`) are tool results with `isError` and the command's envelope; an unknown tool is a JSON-RPC error `-32602`. `transcript_create` and `clip_create` wait 30 seconds unless `wait` says otherwise, and return the run's ID for `attach`; `attach` with `stop` or `remove` stops a run or removes it, without a wait. No tool takes the store's passphrase. `--dry-run` lists the tools. The page [MCP server](docs/features/mcp.md) has the config for Claude Code, Claude Desktop, Cursor and Codex.
