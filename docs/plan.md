@@ -31,10 +31,10 @@ What the [newest release](https://github.com/sgnd/trady/releases/latest) does. T
 | Recordings | `source add`, `list`, `show`, `remove` keep a list of your recordings; ffprobe reads their length. The file itself is never changed. |
 | Transcripts | `transcript create` turns speech into text with whisper.cpp and a model on your machine, with the time of each word; `transcript read` prints it. |
 | Moments | `moment create` ranks moments by local rules (cue words, questions, numbers, speech pace); without a transcript it uses evenly spaced windows. `moment add` keeps a moment that you or your agent picked. `moment list` shows them. |
-| Clips | After `trady source add talk.mp4`, `trady clip create talk` cuts each moment with ffmpeg and burns in captions word by word, in a style (`style list`). It makes a missing transcript and missing moments first. `clip list` shows the results. |
+| Clips | After `trady source add talk.mp4`, `trady clip create talk` cuts each moment with ffmpeg and burns in captions word by word, in a style (`style list`). It makes a missing transcript and missing moments first. `clip list` shows the results. `--frame crop` or `--frame blur` makes vertical 9:16 clips, and a JSON file beside each clip describes it. |
 | Long runs | `transcript create` and `clip create` run in the background; `status` lists the runs and `--attach` follows one. On Windows, CI tests the worker with a stand-in job; cuts and transcripts are tested on Linux. |
 | Setup | `engine` and `model` list the programs and models Trady needs. `doctor` prints the next command for every missing one, and checks that ffmpeg can burn in captions. Trady downloads nothing: `model install` prints the download command, and checks the file you downloaded against its checksum. |
-| Agents | `-o json` for an agent, with the exit codes of Komando and error codes named the way Komando names them; `schema` lists every command; `agent skill install` writes the Trady skill for Claude Code, Codex, Cursor and Gemini CLI. |
+| Agents | `-o json` for an agent, with the exit codes of Komando and error codes named the way Komando names them; `schema` lists every command; `agent skill install` writes the Trady skill for Claude Code, Codex, Cursor and Gemini CLI; `agent mcp start` serves the commands to an agent as a local MCP server. |
 | Install | One file for macOS, Linux and Windows (amd64 and arm64). `install.sh`, `brew install sgnd/tap/trady` and `scoop install sgnd/trady` install only a download that matches the release checksums. |
 
 ## Coming soon
@@ -42,8 +42,7 @@ What the [newest release](https://github.com/sgnd/trady/releases/latest) does. T
 | Step | What it adds |
 |---|---|
 | Motion graphics | `animation create` renders a short animation from a template on your machine, with ffmpeg: a title card, a quote whose words appear as they were spoken, a name bar for the bottom of a video, an audiogram for audio-only recordings, a list that appears point by point, a counter. Formats mp4, webm, mov, gif, or one png frame to check the look. |
-| Clips ready to post | Your own caption styles, square and vertical clips with a centre crop, and a file with a title and hashtags for each clip. Posting clips to social networks is the job of [Kongkow](https://github.com/sgnd/kongkow), a separate command line. |
-| Agents over MCP | A local MCP server over the same commands. |
+| Clips ready to post | Your own caption styles, square clips, and a title and hashtags for each clip. Posting clips to social networks is the job of [Kongkow](https://github.com/sgnd/kongkow), a separate command line. |
 | Your own templates | Make and edit templates, and put an animation at the start or end of each clip. |
 | Vertical video that follows the speaker | A 9:16 crop that tracks the face of the person speaking. |
 | Shorter clips | Cut the silences out of a clip. |
