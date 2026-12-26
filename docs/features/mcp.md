@@ -101,7 +101,8 @@ flag.
 
 `transcript_create` and `clip_create` start a run, as their commands do
 ([clips.md](clips.md#long-runs)). A call waits for the run as long as
-`wait` says, 30 seconds when not given: less than the minute of the
+`wait` says, 30 seconds when not given (a call that starts a run or reads
+one with `attach`): less than the minute of the
 command line, so the answer comes before a client gives up on the call. A
 run still going ends the call with `RUN_WAIT_TIMEOUT`; the envelope holds
 the run's ID (`data.run`) and `data.next_from`. Call the same tool again
@@ -110,14 +111,19 @@ with `name`, `attach` (the ID) and `offset` (the `next_from`) to read on;
 
 The server answers one call at a time. A client may stop a call with
 `notifications/cancelled`: the call ends and gets no answer, and a run it
-started goes on in its worker, for `attach` or `stop` later.
+started goes on in its worker, for `attach` or `stop` later. A call with
+`attach` and `stop` stops a run, and one with `attach` and `remove` removes
+its log and record; neither waits, so they take no `wait`.
 
 ## Errors
 
 | What went wrong | What the client gets |
 |---|---|
-| The command failed | A tool result with `isError: true`. The envelope (as text, and as `structuredContent`) has `error.code` and `error.hint`, with the exit code the command line gives ([output.md](output.md#exit-codes)) |
-| No tool of that name, or an argument that does not fit the input schema | A JSON-RPC error `-32602`; its `data` holds Trady's code `USAGE`, the hint and exit 2. The command did not run |
+| The command failed | A tool result with `isError: true`. The envelope (as text, and as `structuredContent`) has `error.code` and `error.hint`; `trady schema` gives each code's exit code ([output.md](output.md#exit-codes)) |
+| An argument that does not fit the tool's input schema: an unknown name, a wrong type, a missing `name`, a path that is not absolute | A tool result with `isError: true` and the envelope of the tool's command with `error.code` `USAGE`, so the agent can fix the call. The command did not run |
+| Trady failed inside a call (a bug) | A tool result with `isError: true` and `error.code` `ERROR`; the server goes on |
+| No tool of that name, or `arguments` that are not an object | A JSON-RPC error `-32602`; its `data` holds Trady's code `USAGE`, the hint and exit 2 |
+| A request whose `id` is not a string or a number, or that has no `"jsonrpc": "2.0"` or no method | A JSON-RPC error `-32600` |
 | A method the server lacks (`resources/list`, `prompts/list`) | A JSON-RPC error `-32601` |
 | A line that is not JSON | A JSON-RPC error `-32700` |
 

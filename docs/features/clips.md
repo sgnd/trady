@@ -102,9 +102,11 @@ Trady never writes through a link: a link at the clip's or the `.srt`'s
 name makes the clip fail with a note that says so, and the link stays as it
 was. A regular file that comes to either name during the run stays as it
 is and the clip fails, except with `--overwrite` where the run replaces a
-clip Trady made: there that file is replaced. A link or a file that comes
-to the `.json`'s name the same way stays too; the clip stays cut, with a
-note that its `.json` was not written.
+clip Trady made: there that file is replaced. The `.json` follows the same
+rules, but its clip stays cut: a link at its name, or a regular file that
+comes to it during the run, stays as it is, and the clip gets a note that
+its `.json` was not written. With `--overwrite`, where the run replaces a
+`.json` Trady made, a regular file there is replaced.
 
 The `.trady-cut-*` folder is removed after the cut, also after a failed
 cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
