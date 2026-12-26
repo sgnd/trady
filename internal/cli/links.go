@@ -13,7 +13,6 @@ import (
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/sealrow"
-	"github.com/sgnd/trady/internal/store"
 )
 
 // `trady source add [NAME] LINK` fetches the one video of a YouTube or
@@ -120,7 +119,7 @@ func sourceAddLink(c call) int {
 		return c.fail(err)
 	}
 	keep := c.on("--keep-info")
-	dir := filepath.Join(store.Path(""), "sources", id)
+	dir := filepath.Join(fetchedRoot(), id)
 	args := link.Args(l, keep)
 	f := &linkFetch{URL: l.URL, Host: l.Host(), Folder: dir, KeepInfo: keep,
 		Command: append([]string{exe}, args...), CommandLine: link.CommandLine(dir, exe, args),

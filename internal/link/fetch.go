@@ -119,7 +119,7 @@ func Fetch(ctx context.Context, r Request) (Result, error) {
 	return res, nil
 }
 
-func fetch(ctx context.Context, r Request) (Result, error) {
+func fetch(ctx context.Context, r Request) (_ Result, err error) {
 	rctx, cancel := context.WithTimeout(ctx, r.Limits.Timeout)
 	defer cancel()
 	var mu sync.Mutex
@@ -145,6 +145,12 @@ func fetch(ctx context.Context, r Request) (Result, error) {
 	}
 	t.started()
 	defer t.release()
+	defer func() {
+		if err != nil {
+			// a failed run: end what yt-dlp started before Fetch removes the folder
+			_ = t.kill()
+		}
+	}()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	tick := time.NewTicker(r.Limits.Watch)
@@ -168,10 +174,10 @@ wait:
 			break wait
 		}
 	}
-	output := tail.clean()
 	mu.Lock()
 	reason := why
 	mu.Unlock()
+	output := tail.clean()
 	switch {
 	case reason != "":
 		return Result{}, &FetchError{Reason: reason, Output: output}
@@ -245,14 +251,16 @@ func checkFolder(dir string, keepInfo bool, lim Limits) (Result, error) {
 	return res, nil
 }
 
-// folderSize is the length of every plain file under dir, in bytes.
+// folderSize is the length of every plain file under dir, in bytes. Each
+// size comes from os.Lstat of the file: on Windows the directory listing
+// keeps the old size of a file that is still open for writing.
 func folderSize(dir string) int64 {
 	var n int64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
 			n += info.Size()
 		}
 		return nil
@@ -310,9 +318,10 @@ func Clean(b []byte, max int) string {
 		}
 	}
 	s := strings.ToValidUTF8(out.String(), "?")
-	// C1 controls (U+0080 to U+009F) can act as escapes in some terminals
+	// C1 controls (U+0080 to U+009F) can act as escapes in some terminals,
+	// and direction marks reorder the text around them
 	s = strings.Map(func(r rune) rune {
-		if r >= 0x80 && r <= 0x9f {
+		if r >= 0x80 && r <= 0x9f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
 			return -1
 		}
 		return r
