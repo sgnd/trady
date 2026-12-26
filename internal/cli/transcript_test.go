@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -178,5 +179,25 @@ func TestTranscriptCreateDryRunNamesTheLanguage(t *testing.T) {
 	code, env = trady(t, "transcript", "create", "ep1", "--dry-run")
 	if _, ok := dataOf(env)["flags"]; code != 0 || ok {
 		t.Errorf("--dry-run without --language: exit %d %v; want no flags", code, env)
+	}
+}
+
+// The worker checks the language of a stored run again: a run record that
+// names an unknown language fails before any program runs.
+func TestTranscriptWorkRefusesAStoredUnknownLanguage(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	file := filepath.Join(t.TempDir(), "args")
+	t.Setenv("FAKE_WHISPER_ARGS", file)
+	res := transcriptWork(ctx, src, map[string]string{"--language": "en;rm"}, &runLog{w: io.Discard})
+	if res.status != "failed" || res.err == nil || res.err.Code != codeError || !strings.Contains(res.err.Message, `unknown language "en;rm"`) {
+		t.Fatalf("result %+v, want a failure that names the language", res)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("whisper-cli ran for an unknown language (%v)", err)
+	}
+	if _, err := inventory.GetTranscript(ctx, src.ID); !isNotFound(err) {
+		t.Errorf("a transcript was saved: %v", err)
 	}
 }

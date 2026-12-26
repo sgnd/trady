@@ -205,3 +205,73 @@ func TestTranscribeRefusesAnUnknownLanguage(t *testing.T) {
 		t.Fatalf("err %v, want one that names the language", err)
 	}
 }
+
+// Only the Indonesian particles count after a cue word, one of them, right
+// after it: another suffix, two particles, or a particle in front is a
+// different word.
+func TestCueMatchTakesOnlyTheParticles(t *testing.T) {
+	id := cuesFor("id").endings
+	cases := []struct {
+		word, cue string
+		want      bool
+	}{
+		{"rahasia", "rahasia", true},
+		{"rahasianya", "rahasia", true},
+		{"pentinglah", "penting", true},
+		{"apakah", "apa", true},
+		{"pertamapun", "pertama", true},
+		{"rahasiakan", "rahasia", false},
+		{"tipe", "tip", false},
+		{"rahasiakahnya", "rahasia", false},
+		{"kahrahasia", "rahasia", false},
+		{"punkunci", "kunci", false},
+		{"rahasiany", "rahasia", false},
+		{"rahasi", "rahasia", false},
+		{"kah", "rahasia", false},
+	}
+	for _, c := range cases {
+		if got := cueMatch(c.word, c.cue, id); got != c.want {
+			t.Errorf("%q against %q: %v, want %v", c.word, c.cue, got, c.want)
+		}
+	}
+	// English takes no endings: a cue word counts as it is only
+	if cueMatch("rules", "rule", cuesFor("en").endings) || cueMatch("rulenya", "rule", cuesFor("en").endings) {
+		t.Error("English: a cue word with an ending counts")
+	}
+}
+
+// The words plain Indonesian talk uses all the time (connectors such as
+// tapi and terus, everyday emphasis such as banget and sekali, fillers
+// such as maksudnya and soalnya) are not cue words, so ordinary speech
+// scores as it would without a list; a hook sentence gets three cue words
+// or more.
+func TestIndonesianPlainTalkScoresLow(t *testing.T) {
+	plain := []string{
+		"Terus kami makan dulu, tapi nasinya enak banget karena masih hangat.",
+		"Maksudnya ya kemarin itu kami pulang lalu tidur sebentar.",
+		"Soalnya hujan terus, jadi kami di rumah saja sekali ini.",
+		"Kemudian dia bilang, namun besok mungkin sangat sibuk.",
+		"Tetapi caranya ya begitu, dia datang terus pulang lagi.",
+	}
+	for _, s := range plain {
+		idScore, _ := scoreText(s, 10, cuesFor("id"))
+		neutral, _ := scoreText(s, 10, cuesFor("de"))
+		// caranya is one cue word (cara), which a how-to sentence may hold
+		if idScore-neutral > 6 {
+			t.Errorf("plain %q: cue words add %v, want at most one (6)", s, idScore-neutral)
+		}
+	}
+	hooks := []string{
+		"Jujur, ini kesalahan paling besar yang semua orang lakukan.",
+		"Kenapa langkah pertama itu kuncinya?",
+		"Tiba-tiba semuanya terjadi, dan akhirnya saya ingat rahasianya.",
+		"Jangan pernah percaya, padahal faktanya justru sederhana.",
+	}
+	for _, s := range hooks {
+		idScore, _ := scoreText(s, 10, cuesFor("id"))
+		neutral, _ := scoreText(s, 10, cuesFor("de"))
+		if idScore-neutral < 18 {
+			t.Errorf("hook %q: cue words add %v, want three or more (18)", s, idScore-neutral)
+		}
+	}
+}
