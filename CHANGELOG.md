@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.2.0 - 2026-12-26
+
 ### Added
 
 - `trady clip create --heading on` draws the moment's title as a heading at the top of each clip for the moment's first 3 seconds (after a teaser, so the teaser shows none), in the caption style's font and colours, in a box, burned in with libass in the same ffmpeg run. `--heading-text TEXT` gives every clip the same text instead, and `--heading-for SEC` (1 to 60) or `all` says how long it stands; either turns the heading on. In a vertical frame it stands 12% of the height below the top. A moment without a title of its own (a pick without `--title`, an even fallback window) gets no heading: its clip gets a note, and the result's `heading_note` counts them. A recording without a picture stops with the new error code `HEADING_UNSUPPORTED` (exit 2). Off by default.
