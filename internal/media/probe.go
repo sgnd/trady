@@ -110,14 +110,14 @@ func SRTPath(clipPath string) string {
 }
 
 // Cut extracts [start,end) seconds to outPath as MP4 (re-encode for
-// reliability) with its captions. The .srt beside the clip is written only
+// reliability) in frame f, with its captions drawn on that frame. The .srt beside the clip is written only
 // once the cut worked, so a failed cut leaves no file.
 //
 // ffmpeg and the .srt write into a new folder of trady's own beside the
 // clip, and the finished files are then moved into place (place): no write
 // goes through a link that is at, or comes to, the clip's or the .srt's
 // name. A file there is replaced only with replace.
-func Cut(ctx context.Context, src string, start, end float64, outPath string, caps Captions, replace bool) (CutResult, error) {
+func Cut(ctx context.Context, src string, start, end float64, outPath string, f Frame, caps Captions, replace bool) (CutResult, error) {
 	var res CutResult
 	ffmpeg, _ := LookPath()
 	if ffmpeg == "" {
@@ -142,6 +142,10 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 	args := append([]string{"-y", "-ss", fmt.Sprintf("%.3f", start)}, input(src)...)
 	args = append(args, "-t", fmt.Sprintf("%.3f", end-start))
 	dir := ""
+	var filters []string
+	if vf := f.Filter(); vf != "" {
+		filters = append(filters, vf)
+	}
 	burn := caps.Burn && (caps.ASS != "" || caps.SRT != "") && CanBurnCaptions(ctx)
 	if burn {
 		// ffmpeg filter arguments need escaping for most paths, so the
@@ -155,13 +159,17 @@ func Cut(ctx context.Context, src string, start, end float64, outPath string, ca
 			if err := os.WriteFile(filepath.Join(dir, "captions.ass"), []byte(caps.ASS), 0o600); err != nil {
 				return res, err
 			}
-			args = append(args, "-vf", "ass=captions.ass")
+			filters = append(filters, "ass=captions.ass")
 		} else {
 			if err := os.WriteFile(filepath.Join(dir, "captions.srt"), []byte(caps.SRT), 0o600); err != nil {
 				return res, err
 			}
-			args = append(args, "-vf", "subtitles=captions.srt:force_style='FontSize=18,Outline=2,MarginV=40'")
+			filters = append(filters, "subtitles=captions.srt:force_style='"+f.lineCaptionStyle()+"'")
 		}
+	}
+	if len(filters) > 0 {
+		// the frame first, so the captions are drawn on the clip's picture
+		args = append(args, "-vf", strings.Join(filters, ","))
 	}
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
