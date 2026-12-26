@@ -56,6 +56,7 @@ const (
 	codeModelChecksumMismatch  = "MODEL_CHECKSUM_MISMATCH"
 	codeFileExists             = "FILE_EXISTS"
 	codeStyleNotFound          = "STYLE_NOT_FOUND"
+	codeStyleInvalid           = "STYLE_INVALID"
 	codeFrameUnsupported       = "FRAME_UNSUPPORTED"
 	codeHeadingUnsupported     = "HEADING_UNSUPPORTED"
 	codeNoFolder               = "NO_FOLDER"
@@ -67,12 +68,13 @@ var errorCodes = []errorCode{
 	{codeUsage, out.ExitUsage, "a command, flag or argument is wrong", out.UsageHint},
 	{codeFrameUnsupported, out.ExitUsage, "the recording has no picture, so it cannot be cut in a vertical frame", "cut it in its own frame with `--frame original`"},
 	{codeHeadingUnsupported, out.ExitUsage, "the recording has no picture, so its clips cannot get a heading", "cut it without --heading, --heading-text and --heading-for"},
+	{codeStyleInvalid, out.ExitUsage, "the style file of --style is not one Trady reads: not JSON, a key Trady does not know, or a value out of its range", "the message names the key; `trady style export highlight --to FILE` writes a file to start from; see docs/features/captions.md#style-files"},
 	{codeChatInvalid, out.ExitUsage, "the chat file of --chat is larger than 1 GiB, or none of its lines is a chat message in a form Trady reads", "give yt-dlp's live_chat.json, or a text file with one message a line that starts with its time (12.5 or 0:01:23); see docs/features/clips.md#signals"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file Trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},
 	{codeMomentNotFound, out.ExitNotFound, "the recording has no moment with that ID", "see the IDs with `trady moment list NAME`"},
-	{codeStyleNotFound, out.ExitNotFound, "Trady has no caption style with that name", "see the styles with `trady style list`"},
+	{codeStyleNotFound, out.ExitNotFound, "Trady has no caption style with that name", "see the styles with `trady style list`, or give a style file (a path ending in .json)"},
 	{codeEngineMissing, out.ExitNotFound, "a program the command needs (ffmpeg, ffprobe or whisper-cli) is not installed", "`trady engine install NAME` shows the command that installs it"},
 	{codeModelMissing, out.ExitNotFound, "the whisper model is not on this computer", "`trady model install base` shows how to get it"},
 	{codeRunNotFound, out.ExitNotFound, "this command on this recording has no run with that ID", "see every run with `trady status`"},

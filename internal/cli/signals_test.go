@@ -263,7 +263,7 @@ func TestMomentCreateTextShowsNotes(t *testing.T) {
 func TestSidecarCarriesSignals(t *testing.T) {
 	part := 0.5
 	m := inventory.Moment{ID: "m1", Signals: []inventory.MomentSignal{{Signal: "words", Points: 12.5}, {Signal: "chat", Part: &part, Points: 10}}}
-	b, err := sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, false, "", nil, nil, nil)
+	b, err := sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestSidecarCarriesSignals(t *testing.T) {
 		t.Errorf("sidecar %s", b)
 	}
 	m.Signals = nil
-	b, _ = sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, false, "", nil, nil, nil)
+	b, _ = sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil)
 	if strings.Contains(string(b), "signals") {
 		t.Errorf("sidecar without signals %s", b)
 	}

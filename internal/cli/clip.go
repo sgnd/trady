@@ -63,12 +63,13 @@ func clipCreate(c call) int {
 	if werr != nil {
 		return c.fail(werr)
 	}
-	style := media.DefaultStyle.Name
+	style, styleFile := media.DefaultStyle, ""
 	if v := c.vals["--style"]; v != "" {
-		if _, err := styleNamed(v); err != nil {
+		s, file, err := findStyle(v)
+		if err != nil {
 			return c.fail(err)
 		}
-		style = v
+		style, styleFile = s, file
 	}
 	mode := captionsBurn
 	if v := c.vals["--captions"]; v != "" {
@@ -96,6 +97,9 @@ func clipCreate(c call) int {
 	if herr != nil {
 		return c.fail(herr)
 	}
+	if _, given := c.vals["--heading-for"]; head.on() && !given {
+		head.For = style.Heading.For()
+	}
 	if head.on() && hasNoPicture(src) {
 		return c.fail(errc(codeHeadingUnsupported, "%s has no picture, so its clips cannot get a heading; no clip was cut", out.SafeText(src.Name)).
 			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + "`"))
@@ -119,7 +123,12 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs, "--style": style, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser}
+	flags := map[string]string{"--to": abs, "--style": style.Name, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser}
+	if styleFile != "" {
+		// the run cuts with the style as it was read now, also when the
+		// file changes before the run gets to it
+		flags["--style"], flags["--style-json"] = styleFile, string(style.JSON())
+	}
 	head.into(flags)
 	if c.on("--overwrite") {
 		flags["--overwrite"] = "true"
@@ -141,7 +150,7 @@ func clipCreate(c call) int {
 	if c.on("--dry-run") {
 		out.P.DryRun()
 		w, h := frame.Size(src.Width, src.Height)
-		p := clipPlan{Source: src.Name, To: abs, Style: style, Captions: mode, Frame: frame,
+		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: mode, Frame: frame,
 			Width: w, Height: h, Filter: frame.Filter(), Heading: head.mode(), HeadingText: head.Text, HeadingFor: head.For,
 			Teaser: teaser, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
 		if teaser == modeOn {
@@ -155,14 +164,17 @@ func clipCreate(c call) int {
 
 // clipPlan is what `clip create --dry-run` says the run would do.
 type clipPlan struct {
-	Source   string      `json:"source"`
-	To       string      `json:"to"`
-	Style    string      `json:"style"`
-	Captions string      `json:"captions"`
-	Frame    media.Frame `json:"frame"`
-	Width    int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
-	Height   int         `json:"height,omitempty"` // of each clip
-	Filter   string      `json:"filter,omitempty"` // the ffmpeg video filter that makes the frame
+	Source string `json:"source"`
+	To     string `json:"to"`
+	Style  string `json:"style"`
+	// StyleFile is the style file of --style, made absolute; none for a
+	// built-in style.
+	StyleFile string      `json:"style_file,omitempty"`
+	Captions  string      `json:"captions"`
+	Frame     media.Frame `json:"frame"`
+	Width     int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
+	Height    int         `json:"height,omitempty"` // of each clip
+	Filter    string      `json:"filter,omitempty"` // the ffmpeg video filter that makes the frame
 	// Heading is on or off; HeadingText the text --heading-text gave (none:
 	// each moment's title); HeadingFor how long it stands, seconds or all.
 	Heading     string   `json:"heading"`
@@ -179,7 +191,7 @@ type clipPlan struct {
 func (p clipPlan) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "would start a run that cuts the clips of %s into %s\nmoments: %s\ncaptions: %s, style %s\nframe: %s",
-		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, p.Style, frameText(p.Frame, p.Width, p.Height))
+		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, styleText(p.Style, p.StyleFile), frameText(p.Frame, p.Width, p.Height))
 	if p.Filter != "" {
 		fmt.Fprintf(&b, "; ffmpeg -vf %s", p.Filter)
 	}
@@ -197,6 +209,14 @@ func (p clipPlan) Text() string {
 		b.WriteString("\nit would wait for the run that works now")
 	}
 	return b.String()
+}
+
+// styleText is a style's name, with the file it came from.
+func styleText(name, file string) string {
+	if file == "" {
+		return name
+	}
+	return name + " (from " + out.SafeText(file) + ")"
 }
 
 // frameText is a frame with the size of its clips, when known.
@@ -449,9 +469,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		sidecarMode = sidecarOff
 	}
 	sidecar := sidecarMode == sidecarOn
-	style, serr := styleNamed(flags["--style"])
+	style, serr := styleOf(flags)
 	if serr != nil {
 		return failed(serr)
+	}
+	styleFile := ""
+	if _, ok := flags["--style-json"]; ok {
+		styleFile = flags["--style"]
 	}
 	// a run started before --frame existed has none: the recording's frame
 	frame, ok := media.ParseFrame(flags["--frame"])
@@ -582,7 +606,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			}
 			cl.Note = joinNotes(append([]string{cl.Note}, notes...))
 			writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
-				return sidecarJSON(src, m, path, frame, width, height, mode, style, res.Burned, cl.SRT, segs, sideHead, teaser)
+				return sidecarJSON(src, m, path, frame, width, height, mode, style, styleFile, res.Burned, cl.SRT, segs, sideHead, teaser)
 			})
 		}
 		if err := inventory.SaveClip(db, cl); err != nil {
@@ -599,7 +623,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		teaserMode = modeOn
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
-		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name,
+		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
 		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Sidecar: sidecarMode}
 	if untitled > 0 {
 		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
@@ -666,6 +690,7 @@ func dropClips(ctx context.Context, clips []inventory.Clip, match func(inventory
 type clipCreateData struct {
 	Source      string      `json:"source"`
 	Style       string      `json:"style"`
+	StyleFile   string      `json:"style_file,omitempty"` // the style file of --style; none for a built-in style
 	Frame       media.Frame `json:"frame"`
 	Width       int         `json:"width,omitempty"`        // of each clip; 0 when the recording's size is unknown
 	Height      int         `json:"height,omitempty"`       // of each clip

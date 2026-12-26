@@ -280,6 +280,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
 		{[]string{"style", "list"}, "highlight"},
 		{[]string{"style", "show", "highlight"}, "colours: text #FFFFFF"},
+		{[]string{"style", "export", "karaoke", "--to", filepath.Join(t.TempDir(), "big.json")}, "wrote the style karaoke"},
 		{[]string{"engine", "list"}, "whisper-cli"},
 		{[]string{"engine", "test"}, "works: ffmpeg version fake"},
 		{[]string{"engine", "install", "ffmpeg"}, "then check it: trady engine test ffmpeg"},
