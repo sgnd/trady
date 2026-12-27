@@ -24,7 +24,7 @@ const (
 	captionsOff  = "off"
 )
 
-// Heading and teaser modes of `clip create --heading` and `--teaser`.
+// Heading, teaser and loudness modes of `clip create --heading`, `--teaser` and `--loudness`.
 const (
 	modeOn  = "on"
 	modeOff = "off"
@@ -111,6 +111,13 @@ func clipCreate(c call) int {
 		}
 		teaser = v
 	}
+	loudness := modeOff
+	if v := c.vals["--loudness"]; v != "" {
+		if v != modeOn && v != modeOff {
+			return c.fail(c.usage("--loudness is on or off, not %q", v))
+		}
+		loudness = v
+	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
 			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
@@ -123,7 +130,7 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	flags := map[string]string{"--to": abs, "--style": style.Name, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser}
+	flags := map[string]string{"--to": abs, "--style": style.Name, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser, "--loudness": loudness}
 	if styleFile != "" {
 		// the run cuts with the style as it was read now, also when the
 		// file changes before the run gets to it
@@ -152,9 +159,9 @@ func clipCreate(c call) int {
 		w, h := frame.Size(src.Width, src.Height)
 		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: mode, Frame: frame,
 			Width: w, Height: h, Filter: frame.Filter(), Heading: head.mode(), HeadingText: head.Text, HeadingFor: head.For,
-			Teaser: teaser, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
+			Teaser: teaser, Loudness: loudness, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
 		if teaser == modeOn {
-			p.Graph = media.TeaserGraph(frame, hasNoPicture(src))
+			p.Graph = media.TeaserGraph(frame, hasNoPicture(src), loudness == modeOn)
 		}
 		out.P.Print(p)
 		return 0
@@ -181,7 +188,8 @@ type clipPlan struct {
 	HeadingText string   `json:"heading_text,omitempty"`
 	HeadingFor  string   `json:"heading_for,omitempty"`
 	Teaser      string   `json:"teaser"`          // on: the moment's peak before each clip
-	Graph       string   `json:"graph,omitempty"` // with a teaser: the ffmpeg -filter_complex that joins it to the clip, with the frame
+	Graph       string   `json:"graph,omitempty"` // with a teaser: the ffmpeg -filter_complex that joins it to the clip, with the frame and the loudness
+	Loudness    string   `json:"loudness"`        // on: the sound of each clip brought to one level (media.Loudnorm)
 	Sidecar     string   `json:"sidecar"`         // on: a .json beside each clip
 	Moments     string   `json:"moments"`
 	Files       []string `json:"files"` // the files it would write, when the moments are known now
@@ -201,6 +209,9 @@ func (p clipPlan) Text() string {
 	}
 	if p.Teaser == modeOn {
 		fmt.Fprintf(&b, "\nteaser: 2 to 3 s of the moment's speech before it; ffmpeg -filter_complex %s", p.Graph)
+	}
+	if p.Loudness == modeOn {
+		fmt.Fprintf(&b, "\nloudness: one level, ffmpeg -af %s", media.Loudnorm)
 	}
 	for _, f := range p.Files {
 		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
@@ -484,9 +495,13 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	style = style.ForFrame(frame)
 	width, height := frame.Size(src.Width, src.Height)
-	// a run started before --heading and --teaser existed has neither
+	// a run started before --heading, --teaser and --loudness existed has none
 	head := headingOf(flags)
 	teaserOn := flags["--teaser"] == modeOn
+	loudnessMode := modeOff
+	if flags["--loudness"] == modeOn {
+		loudnessMode = modeOn
+	}
 	segs, lang, from, newTranscript := captionsFor(ctx, src, log)
 	// moments scored before this transcript existed do not come from it
 	log.step(ctx, "choosing moments")
@@ -550,7 +565,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			}
 		}
 		job := media.CutJob{Src: src.Path, Parts: parts, Out: path, Frame: frame, Captions: caps,
-			NoPicture: hasNoPicture(src), Replace: overwrite && made[path]}
+			NoPicture: hasNoPicture(src), Loudness: loudnessMode == modeOn, Replace: overwrite && made[path]}
 		// the heading stands over the moment, from where it starts in the
 		// clip (after a teaser); a title Trady gave in place of one is no heading
 		var headText string
@@ -606,7 +621,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			}
 			cl.Note = joinNotes(append([]string{cl.Note}, notes...))
 			writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
-				return sidecarJSON(src, m, path, frame, width, height, mode, style, styleFile, res.Burned, cl.SRT, segs, sideHead, teaser)
+				return sidecarJSON(src, m, path, frame, width, height, mode, style, styleFile, res.Burned, cl.SRT, segs, sideHead, teaser, job.Loudness)
 			})
 		}
 		if err := inventory.SaveClip(db, cl); err != nil {
@@ -624,7 +639,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
-		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Sidecar: sidecarMode}
+		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode}
 	if untitled > 0 {
 		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
 			untitled, len(moments), shellQuote(src.Name))
@@ -697,6 +712,7 @@ type clipCreateData struct {
 	Heading     string      `json:"heading"`                // on: a heading at the top of each clip; `clip list` notes a clip without one
 	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading because their moment has no title of its own
 	Teaser      string      `json:"teaser"`                 // on: the moment's peak before each clip; `clip list` notes a clip without one
+	Loudness    string      `json:"loudness"`               // on: the sound of each clip brought to one level
 	Sidecar     string      `json:"sidecar"`                // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
 	Rendered    int         `json:"rendered"`
@@ -718,6 +734,9 @@ func (d clipCreateData) Text() string {
 	}
 	if d.Teaser == modeOn {
 		b.WriteString("\nteaser: on")
+	}
+	if d.Loudness == modeOn {
+		b.WriteString("\nloudness: on")
 	}
 	fmt.Fprintf(&b, "\nnext: trady clip list %s", shellQuote(d.Source))
 	return b.String()

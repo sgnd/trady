@@ -100,7 +100,8 @@ whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)). `--frame` cuts
 vertical 9:16 clips ([Vertical clips](#vertical-clips)). `--heading`
 draws the moment's title at the top ([Heading](#heading)), and `--teaser`
-plays the moment's peak before the clip ([Teaser](#teaser)). Beside each clip
+plays the moment's peak before the clip ([Teaser](#teaser)), and `--loudness`
+brings the clip's sound to one level ([Loudness](#loudness)). Beside each clip
 goes a `.json` that says what it is: the recording, the times, the
 moment, the frame, the captions and the words spoken
 ([output.md](output.md#clip-sidecar)); `--sidecar off` writes none.
@@ -305,6 +306,22 @@ one picture and one sound. `--dry-run` shows the graph (`graph`):
 A recording without a picture is joined as sound only
 (`[0:a][1:a]concat=n=2:v=0:a=1[a]`). The sidecar names the teaser's span
 in the recording; the moment starts that many seconds into the clip.
+
+## Loudness
+
+`clip create --loudness on` brings the sound of each clip to one level
+with ffmpeg's one-pass `loudnorm=I=-14:TP=-1.5:LRA=11`: -14 LUFS, a true
+peak of at most -1.5 dB, a common level for short clips in social feeds.
+It is off by default, so clips cut without it sound as before.
+
+A clip of one span gets it as `-af`. A clip with a teaser gets it on the
+joined sound, inside the graph that `--dry-run` shows:
+
+```text
+[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a0];[a0]loudnorm=I=-14:TP=-1.5:LRA=11[a];[c]<the frame's filter>[v]
+```
+
+The sidecar's `loudness` names the filter.
 
 ## Long runs
 

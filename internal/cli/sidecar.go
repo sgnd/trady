@@ -38,9 +38,10 @@ type clipSidecar struct {
 	Width    int             `json:"width,omitempty"`  // 0 when the recording's size is unknown
 	Height   int             `json:"height,omitempty"` // 0 when the recording's size is unknown
 	Captions sidecarCaptions `json:"captions"`
-	Heading  *sidecarHeading `json:"heading,omitempty"` // the heading at the top of the clip; none without one
-	Teaser   *sidecarTeaser  `json:"teaser,omitempty"`  // the span played before the moment; none without one
-	Text     string          `json:"text"`              // the words spoken in the moment; "" without a transcript
+	Heading  *sidecarHeading `json:"heading,omitempty"`  // the heading at the top of the clip; none without one
+	Teaser   *sidecarTeaser  `json:"teaser,omitempty"`   // the span played before the moment; none without one
+	Loudness string          `json:"loudness,omitempty"` // the ffmpeg filter that brought the sound to one level; none without one
+	Text     string          `json:"text"`               // the words spoken in the moment; "" without a transcript
 
 	// Signals say what each signal added to the moment's score, when
 	// `moment create --signals` named more than the words; none without
@@ -77,9 +78,9 @@ func sidecarPath(clipPath string) string {
 }
 
 // sidecarJSON is the sidecar of the clip at path, cut from moment m of src,
-// with its heading and its teaser when it has them.
+// with its heading, its teaser and its loudness when it has them.
 func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame media.Frame, width, height int,
-	mode string, style media.Style, styleFile string, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span) ([]byte, error) {
+	mode string, style media.Style, styleFile string, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span, loudness bool) ([]byte, error) {
 	sc := clipSidecar{
 		Contract: sidecarContract, Version: Version, Clip: filepath.Base(path), Source: src.Name,
 		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked, Signals: m.Signals,
@@ -90,6 +91,9 @@ func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame me
 	}
 	if teaser != nil {
 		sc.Teaser = &sidecarTeaser{StartSec: teaser.Start, EndSec: teaser.End}
+	}
+	if loudness {
+		sc.Loudness = media.Loudnorm
 	}
 	if srt != "" {
 		sc.Captions.SRT = filepath.Base(srt)

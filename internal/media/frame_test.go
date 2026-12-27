@@ -487,3 +487,55 @@ func TestCutHeadingNeedsAPicture(t *testing.T) {
 		t.Errorf("heading %v, ffmpeg arguments:\n%s", res.Heading, strings.Join(args, "\n"))
 	}
 }
+
+// --loudness on brings the clip's sound to one level with loudnorm: a
+// clip of one span gets it as -af, a clip of several spans on the joined
+// sound inside -filter_complex, with a picture or without. Off adds
+// nothing. The arguments are written out by hand.
+func TestCutLoudnessArguments(t *testing.T) {
+	const ln = "loudnorm=I=-14:TP=-1.5:LRA=11"
+	two := []Span{{9.8, 12}, {5, 40}}
+	cases := []struct {
+		name      string
+		parts     []Span
+		f         Frame
+		noPicture bool
+		loudness  bool
+		want      []string // the arguments after the inputs, before the encoder's
+	}{
+		{"one span", []Span{{5, 40}}, FrameOriginal, false, true, []string{"-af", ln}},
+		{"one span, crop", []Span{{5, 40}}, FrameCrop, false, true, []string{"-vf", FrameCrop.Filter(), "-af", ln}},
+		{"one span, off", []Span{{5, 40}}, FrameOriginal, false, false, nil},
+		{"two spans", two, FrameOriginal, false, true,
+			[]string{"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a0];[a0]" + ln + "[a]", "-map", "[v]", "-map", "[a]"}},
+		{"two spans, crop", two, FrameCrop, false, true,
+			[]string{"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a0];[a0]" + ln + "[a];[c]" + FrameCrop.Filter() + "[v]", "-map", "[v]", "-map", "[a]"}},
+		{"two spans, no picture", two, FrameOriginal, true, true,
+			[]string{"-filter_complex", "[0:a][1:a]concat=n=2:v=0:a=1[a0];[a0]" + ln + "[a]", "-map", "[a]"}},
+		{"two spans, off", two, FrameOriginal, false, false,
+			[]string{"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]"}},
+	}
+	tail := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart"}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := fakeFFmpeg(t)
+			out := filepath.Join(t.TempDir(), "clip.mp4")
+			if _, err := Cut(context.Background(), CutJob{Src: "in.mp4", Parts: c.parts, Out: out, Frame: c.f,
+				NoPicture: c.noPicture, Loudness: c.loudness}); err != nil {
+				t.Fatal(err)
+			}
+			args := argLines(t, rec+".args")
+			var inputs []string
+			if len(c.parts) == 1 {
+				inputs = []string{"-y", "-ss", "5.000", "-protocol_whitelist", "file", "-i", "in.mp4", "-t", "35.000"}
+			} else {
+				inputs = []string{"-y", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", "in.mp4",
+					"-ss", "5.000", "-t", "35.000", "-protocol_whitelist", "file", "-i", "in.mp4"}
+			}
+			want := slices.Concat(inputs, c.want, tail)
+			if !slices.Equal(args[:len(args)-1], want) {
+				t.Errorf("ffmpeg arguments:\n%s\nwant:\n%s", strings.Join(args, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
