@@ -22,7 +22,7 @@ changes go into one release; not every merge gets a tag.
 
 ### Changed
 
-- Nothing changes for you unless you run `trady config set links on`. With links off, Trady fetches nothing, starts no yt-dlp, and `source add` of a file works as before.
+- Nothing changes for you unless you run `trady config set links on`. With links off, Trady fetches nothing and never runs yt-dlp to fetch (`engine test` only asks an installed yt-dlp for its version), and `source add` of a file works as before.
 - The `network` line of `trady doctor`, the root help and the privacy docs say "Trady has no network code"; with links on, doctor says what goes where. `doctor` has a new `links` field.
 - The MCP server serves `config_get` and `config_set`; `source_add` gets `keep_info`, and takes only an absolute path, so it never adds a link.
 
