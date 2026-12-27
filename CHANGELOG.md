@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.7.0 - 2026-12-28
+
 ### Added
 
 - `trady clip create --loudness on` brings the sound of each clip to one level with ffmpeg's one-pass `loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000` (-14 LUFS), on the joined sound when the clip has a teaser. Off by default: clips cut without it, and runs started before it, sound as before. The result and `--dry-run` say `loudness` (`on` or `off`); the sidecar `.json` gains `loudness`, the filter, when the clip has it.
