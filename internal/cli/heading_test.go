@@ -108,7 +108,7 @@ func TestClipCreateHeadingNeedsAPicture(t *testing.T) {
 		t.Errorf("HEADING_UNSUPPORTED started a run: %v", runs)
 	}
 	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "a"), "--teaser", "on", "--dry-run")
-	if d := dataOf(env); code != 0 || d["graph"] != media.TeaserGraph(media.FrameOriginal, true) {
+	if d := dataOf(env); code != 0 || d["graph"] != media.TeaserGraph(media.FrameOriginal, true, false) {
 		t.Errorf("audio --teaser on: exit %d, %v", code, env)
 	}
 }
@@ -143,7 +143,7 @@ func TestClipCreateHeadingTeaserDryRun(t *testing.T) {
 	args := []string{"clip", "create", "ep1", "--to", to, "--heading-text", "Watch this", "--heading-for", "all", "--teaser", "on", "--frame", "crop", "--dry-run"}
 	code, env = trady(t, args...)
 	d = dataOf(env)
-	graph := media.TeaserGraph(media.FrameCrop, false)
+	graph := media.TeaserGraph(media.FrameCrop, false, false)
 	if code != 0 || d["heading"] != "on" || d["heading_text"] != "Watch this" || d["heading_for"] != "all" || d["teaser"] != "on" || d["graph"] != graph {
 		t.Errorf("heading and teaser: exit %d, %v", code, env)
 	}
