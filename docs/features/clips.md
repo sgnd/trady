@@ -310,7 +310,7 @@ in the recording; the moment starts that many seconds into the clip.
 ## Loudness
 
 `clip create --loudness on` brings the sound of each clip to one level
-with ffmpeg's one-pass `loudnorm=I=-14:TP=-1.5:LRA=11`: -14 LUFS, a true
+with ffmpeg's one-pass `loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000`: -14 LUFS, a true
 peak of at most -1.5 dB, a common level for short clips in social feeds.
 It is off by default, so clips cut without it sound as before.
 
@@ -318,7 +318,7 @@ A clip of one span gets it as `-af`. A clip with a teaser gets it on the
 joined sound, inside the graph that `--dry-run` shows:
 
 ```text
-[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a0];[a0]loudnorm=I=-14:TP=-1.5:LRA=11[a];[c]<the frame's filter>[v]
+[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a0];[a0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a];[c]<the frame's filter>[v]
 ```
 
 The sidecar's `loudness` names the filter.

@@ -47,7 +47,7 @@ func TestClipCreateLoudnessDryRun(t *testing.T) {
 	if d := dataOf(env); code != 0 || d["loudness"] != "on" || d["graph"] != graph || !strings.Contains(graph, "[a0]"+media.Loudnorm+"[a]") {
 		t.Errorf("--loudness on: exit %d, %v", code, env)
 	}
-	if _, text, _ := tradyText(t, args...); !strings.Contains(text, "\nloudness: one level, ffmpeg -af "+media.Loudnorm) {
+	if _, text, _ := tradyText(t, args...); !strings.Contains(text, "\nloudness: one level, ffmpeg filter "+media.Loudnorm) {
 		t.Errorf("dry run text:\n%s", text)
 	}
 }

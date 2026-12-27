@@ -493,7 +493,7 @@ func TestCutHeadingNeedsAPicture(t *testing.T) {
 // sound inside -filter_complex, with a picture or without. Off adds
 // nothing. The arguments are written out by hand.
 func TestCutLoudnessArguments(t *testing.T) {
-	const ln = "loudnorm=I=-14:TP=-1.5:LRA=11"
+	const ln = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
 	two := []Span{{9.8, 12}, {5, 40}}
 	cases := []struct {
 		name      string

@@ -129,7 +129,7 @@ type CutJob struct {
 
 // Loudnorm is the ffmpeg filter of `clip create --loudness on`: one pass
 // to -14 LUFS, true peak -1.5 dB, a common level for short clips in feeds.
-const Loudnorm = "loudnorm=I=-14:TP=-1.5:LRA=11"
+const Loudnorm = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
 
 // Cut cuts job.Out as MP4 (re-encode for reliability) in one ffmpeg run:
 // the spans of job.Parts, joined in order when there are more than one,

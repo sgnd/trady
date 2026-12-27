@@ -90,7 +90,7 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), `srt`, the file name of the `.srt` beside the clip when Trady wrote one, and `style_file`, the file name of the style file without its folder when the style came from one |
 | `heading` | Only when the clip was cut with a heading: `text` as given, `start_sec` and `end_sec` (when it comes and goes, in seconds from the clip's start; it comes where the moment starts, after a teaser) and `burned` (it is in the picture) |
 | `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
-| `loudness` | Only when the clip was cut with `--loudness on`: the ffmpeg filter that brought its sound to one level (`loudnorm=I=-14:TP=-1.5:LRA=11`) |
+| `loudness` | Only when the clip was cut with `--loudness on`: the ffmpeg filter that brought its sound to one level (`loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000`) |
 | `text` | The words spoken in the moment, from the transcript; empty without a transcript |
 | `signals` | Only when the moment was scored with `moment create --signals`: what each signal added to its score, as the moment has it ([clips.md](clips.md#signals)) |
 

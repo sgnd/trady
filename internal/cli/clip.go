@@ -211,7 +211,7 @@ func (p clipPlan) Text() string {
 		fmt.Fprintf(&b, "\nteaser: 2 to 3 s of the moment's speech before it; ffmpeg -filter_complex %s", p.Graph)
 	}
 	if p.Loudness == modeOn {
-		fmt.Fprintf(&b, "\nloudness: one level, ffmpeg -af %s", media.Loudnorm)
+		fmt.Fprintf(&b, "\nloudness: one level, ffmpeg filter %s", media.Loudnorm)
 	}
 	for _, f := range p.Files {
 		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
