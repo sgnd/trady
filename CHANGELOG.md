@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.6.0 - 2026-12-27
+
 ### Added
 
 - Links: `trady source add [NAME] LINK` adds the one video of a YouTube or TikTok link (`youtube.com/watch?v=`, `/shorts/`, `/live/`, `youtu.be/`, `tiktok.com/@user/video/`). Trady does not fetch it itself: it runs the yt-dlp you installed (2026.10.26 or newer) as a separate program, with a fixed argument list (no cookies, no logins, no yt-dlp config files or plugins, one video, no live stream, at most 4 hours, 1080p when the site offers it, 4 GiB and 60 minutes) and only a short list of your environment variables. The video goes into a new folder, `~/.trady/sources/<id>/source.<ext>`; the name is only the label. `--keep-info` also keeps yt-dlp's info file, cut to title, uploader, date, length, chapters, language and link, and the subtitles. The result and `--dry-run` show the whole call. See `docs/features/links.md`.
@@ -20,7 +22,7 @@ changes go into one release; not every merge gets a tag.
 
 ### Changed
 
-- Nothing changes for you unless you run `trady config set links on`. With links off, Trady fetches nothing, starts no yt-dlp, and `source add` of a file works as before.
+- Nothing changes for you unless you run `trady config set links on`. With links off, Trady fetches nothing and never runs yt-dlp to fetch (`engine test` only asks an installed yt-dlp for its version), and `source add` of a file works as before.
 - The `network` line of `trady doctor`, the root help and the privacy docs say "Trady has no network code"; with links on, doctor says what goes where. `doctor` has a new `links` field.
 - The MCP server serves `config_get` and `config_set`; `source_add` gets `keep_info`, and takes only an absolute path, so it never adds a link.
 
