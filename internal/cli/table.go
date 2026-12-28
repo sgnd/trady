@@ -39,7 +39,7 @@ var (
 	flagSidecar     = flag{"--sidecar", "MODE", "on (a .json beside each clip that says what it is: the recording, the times, the moment, the frame and the captions) or off; on when not given"}
 	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
-	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from the start of the clip: 1 to 60 seconds, or all for the whole clip; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
+	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from where the moment starts (after a teaser, when the clip has one): 1 to 60 seconds, or all for the whole moment; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
 	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}

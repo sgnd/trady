@@ -298,6 +298,35 @@ func TestPeakMoments(t *testing.T) {
 	}
 }
 
+// A chat spike at 0:50 to 0:52 of a 60 s recording makes a flat top of
+// parts (the 10 s sum is clamped to 1 from 0:46 to 0:57): the moment is
+// named after the middle of that top, not its first second, and its
+// window starts 20 s before it, kept inside the recording.
+func TestPeakMomentsTakeTheMiddleOfAFlatTop(t *testing.T) {
+	counts := make([]float64, 60)
+	counts[50], counts[51], counts[52] = 10, 10, 10
+	ms := PeakMoments("p", Signals{Parts: map[Signal][]float64{SignalChat: ChatParts(counts)}}, 60, 1)
+	if len(ms) != 1 || ms[0].Title != "Moment at 0:51" || ms[0].StartSec != 30 || ms[0].EndSec != 60 {
+		t.Fatalf("got %+v; want Moment at 0:51, 30 to 60", ms)
+	}
+	counts = make([]float64, 600)
+	counts[300], counts[301], counts[302] = 10, 10, 10
+	ms = PeakMoments("p", Signals{Parts: map[Signal][]float64{SignalChat: ChatParts(counts)}}, 600, 1)
+	if len(ms) != 1 || ms[0].Title != "Moment at 5:01" || ms[0].StartSec != 281 {
+		t.Errorf("got %+v; want Moment at 5:01 from 281", ms)
+	}
+}
+
+// A peak without a tie keeps its own second.
+func TestPeakMomentsKeepASinglePeak(t *testing.T) {
+	loud := spike(100, 50)
+	loud[49], loud[51] = 0.5, 0.5
+	ms := PeakMoments("p", Signals{Parts: map[Signal][]float64{SignalLoudness: loud}}, 100, 1)
+	if len(ms) != 1 || ms[0].Title != "Moment at 0:50" || ms[0].StartSec != 30 {
+		t.Errorf("got %+v; want Moment at 0:50 from 30", ms)
+	}
+}
+
 // The chat category wins where chat adds the most points.
 func TestPeakMomentsCategoryIsTheStrongestSignal(t *testing.T) {
 	loud := make([]float64, 100)

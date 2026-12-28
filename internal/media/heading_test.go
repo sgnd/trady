@@ -38,15 +38,19 @@ func TestHeadingASSVertical(t *testing.T) {
 }
 
 // Words in a title cannot restyle the heading or start a new line of the
-// file: style blocks and markup characters go (the backslash of \N too),
-// line breaks become spaces.
+// file: style blocks and braces go, a backslash stays as a plain
+// character (a word joiner after it keeps \N from breaking the line),
+// < and > stay (libass does not read them), line breaks become spaces.
 // A title with nothing left, or a heading that lasts no time, gives none.
 func TestHeadingASSText(t *testing.T) {
 	got := HeadingASS("{\\an2}Big <b>news</b>\nnow\\N, ok", 0, 3, 1920, 1080, FrameOriginal, DefaultStyle)
-	if !strings.HasSuffix(got, "{\\fad(200,200)}Big news nowN, ok\n") || strings.Count(got, "Dialogue:") != 1 {
-		t.Errorf("heading text:\n%s", got)
+	if !strings.HasSuffix(got, "{\\fad(200,200)}Big <b>news</b> now\\\u2060N, ok\n") || strings.Count(got, "Dialogue:") != 1 {
+		t.Errorf("heading text:\n%q", got)
 	}
-	for _, text := range []string{"", "  ", "{\\b1}", "<i></i>"} {
+	if got := HeadingASS("a < b > c \\ d", 0, 3, 1920, 1080, FrameOriginal, DefaultStyle); !strings.HasSuffix(got, "}a < b > c \\\u2060 d\n") {
+		t.Errorf("plain characters: %q", got)
+	}
+	for _, text := range []string{"", "  ", "{\\b1}", "{}"} {
 		if got := HeadingASS(text, 0, 3, 1920, 1080, FrameOriginal, DefaultStyle); got != "" {
 			t.Errorf("%q: heading %q, want none", text, got)
 		}

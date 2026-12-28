@@ -434,3 +434,28 @@ func TestSilencesReadsTheSpan(t *testing.T) {
 		}
 	}
 }
+
+// A recording with a picture but no sound joins a teaser and the moment
+// as picture only: concat asks for no sound stream, none is mapped, and
+// loudness has nothing to level. ffmpeg stops (exit 234) when concat asks
+// for a sound stream that is not there.
+func TestJoinPartsWithoutSound(t *testing.T) {
+	cases := []struct {
+		chain    string
+		loudness bool
+		want     []string
+	}{
+		{"", false, []string{"-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]"}},
+		{"crop=ih*9/16:ih", true, []string{"-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[c];[c]crop=ih*9/16:ih[v]", "-map", "[v]"}},
+	}
+	for _, c := range cases {
+		if got := joinParts(2, false, true, c.chain, c.loudness); !slices.Equal(got, c.want) {
+			t.Errorf("chain %q, loudness %v: got %q, want %q", c.chain, c.loudness, got, c.want)
+		}
+	}
+	// with sound the join is as before
+	want := []string{"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]"}
+	if got := joinParts(2, false, false, "", false); !slices.Equal(got, want) {
+		t.Errorf("with sound: got %q, want %q", got, want)
+	}
+}

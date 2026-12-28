@@ -123,8 +123,11 @@ type CutJob struct {
 	// NoPicture says ffprobe found no picture in the recording: parts are
 	// joined as sound only, and nothing is drawn.
 	NoPicture bool
-	Loudness  bool // the sound is brought to one level (Loudnorm)
-	Replace   bool // a file at Out (and at its .srt) may be replaced
+	// NoSound says the recording has a picture but no sound: parts are
+	// joined as picture only, and there is no sound to bring to a level.
+	NoSound  bool
+	Loudness bool // the sound is brought to one level (Loudnorm)
+	Replace  bool // a file at Out (and at its .srt) may be replaced
 }
 
 // Loudnorm is the ffmpeg filter of `clip create --loudness on`: one pass
@@ -216,7 +219,7 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 		if chain != "" {
 			args = append(args, "-vf", chain)
 		}
-		if job.Loudness {
+		if job.Loudness && !job.NoSound {
 			args = append(args, "-af", Loudnorm)
 		}
 	} else {
@@ -228,7 +231,7 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 		if !draws {
 			chain = ""
 		}
-		args = append(args, joinParts(len(job.Parts), job.NoPicture, chain, job.Loudness)...)
+		args = append(args, joinParts(len(job.Parts), job.NoPicture, job.NoSound, chain, job.Loudness)...)
 	}
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
@@ -263,13 +266,17 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 // recording each, in order with concat, then draw chain (the frame, the
 // captions, the heading; "" for none) on the joined picture, and with
 // loudness bring the joined sound to one level (Loudnorm). A recording
-// without a picture is joined as sound only.
-func joinParts(n int, noPicture bool, chain string, loudness bool) []string {
+// without a picture is joined as sound only, and one without sound as
+// picture only: concat fails when it asks for a stream that is not there.
+func joinParts(n int, noPicture, noSound bool, chain string, loudness bool) []string {
 	var in strings.Builder
 	for i := range n {
-		if noPicture {
+		switch {
+		case noPicture:
 			fmt.Fprintf(&in, "[%d:a]", i)
-		} else {
+		case noSound:
+			fmt.Fprintf(&in, "[%d:v]", i)
+		default:
 			fmt.Fprintf(&in, "[%d:v][%d:a]", i, i)
 		}
 	}
@@ -278,6 +285,10 @@ func joinParts(n int, noPicture bool, chain string, loudness bool) []string {
 		audio, level = "[a0]", ";[a0]"+Loudnorm+"[a]"
 	}
 	switch {
+	case noSound && chain == "":
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[v]", in.String(), n), "-map", "[v]"}
+	case noSound:
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[c];[c]%s[v]", in.String(), n, chain), "-map", "[v]"}
 	case noPicture:
 		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=0:a=1%s%s", in.String(), n, audio, level), "-map", "[a]"}
 	case chain == "":
@@ -291,7 +302,7 @@ func joinParts(n int, noPicture bool, chain string, loudness bool) []string {
 // loudness, without the captions and the heading, which each clip has or
 // not.
 func TeaserGraph(f Frame, noPicture, loudness bool) string {
-	return joinParts(2, noPicture, f.Filter(), loudness)[1]
+	return joinParts(2, noPicture, false, f.Filter(), loudness)[1]
 }
 
 // WriteFile writes data to path the way Cut writes a clip: into a new

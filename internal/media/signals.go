@@ -233,6 +233,7 @@ func PeakMoments(sourceID string, sig Signals, durationSec float64, most int) []
 		if len(out) == most || sum[at] <= 0 {
 			break
 		}
+		at = flatTopMiddle(sum, at)
 		start := min(max(float64(at)-peakLead, 0), total-length)
 		end := start + length
 		if slices.ContainsFunc(out, func(m inventory.Moment) bool { return start < m.EndSec && m.StartSec < end }) {
@@ -257,6 +258,22 @@ func PeakMoments(sourceID string, sig Signals, durationSec float64, most int) []
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].StartSec < out[b].StartSec })
 	return out
+}
+
+// flatTopMiddle is the middle second of the run of seconds around at
+// whose sums equal sum[at]: a smoothed and clamped signal (ChatParts)
+// gives a flat top that starts before the spike, and its middle is
+// nearer the spike than its first second. A second without a tie is
+// itself.
+func flatTopMiddle(sum []float64, at int) int {
+	lo, hi := at, at
+	for lo > 0 && sum[lo-1] == sum[at] {
+		lo--
+	}
+	for hi < len(sum)-1 && sum[hi+1] == sum[at] {
+		hi++
+	}
+	return (lo + hi) / 2
 }
 
 // SignalSeconds is how many seconds of a recording of durationSec a
