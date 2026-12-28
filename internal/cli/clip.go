@@ -256,19 +256,19 @@ func (h heading) mode() string {
 	return modeOff
 }
 
-// seconds is how long the heading stands, 0 for the whole clip.
+// seconds is how long the heading stands, 0 for the whole moment.
 func (h heading) seconds() float64 {
 	sec, _ := strconv.ParseFloat(h.For, 64) // all, or a number parseHeading checked
 	return sec
 }
 
 func (h heading) describe() string {
-	text, long := "the moment's title", "the whole clip"
+	text, long := "the moment's title", "the whole moment"
 	if h.Text != "" {
 		text = strconv.Quote(h.Text)
 	}
 	if h.For != headingForAll {
-		long = "the first " + h.For + " s"
+		long = "the first " + h.For + " s of the moment"
 	}
 	return text + ", " + long + ", at the top"
 }

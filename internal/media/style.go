@@ -69,7 +69,7 @@ type HeadingStyle struct {
 	Text        string  `json:"text"`
 	Box         string  `json:"box"`
 	// ForSec is how long it stands from where the moment starts, when
-	// --heading-for does not say: 1 to 60 seconds, or 0 for the whole clip.
+	// --heading-for does not say: 1 to 60 seconds, or 0 for the whole moment.
 	ForSec float64 `json:"for_sec"`
 	// FadeMS is how long it takes to fade in, and to fade out at its end.
 	FadeMS int `json:"fade_ms"`

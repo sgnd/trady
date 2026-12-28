@@ -245,10 +245,11 @@ names the frame and the size of the clips (`frame`, `width`, `height`).
 ## Heading
 
 `clip create --heading on` draws a heading at the top of each clip: the
-moment's title, for the first 3 seconds (the style's `for_sec`). `--heading-text TEXT` gives the
+moment's title, for the first 3 seconds of the moment (the style's `for_sec`). `--heading-text TEXT` gives the
 text of every clip instead (plain text, at most 120 characters), and
-`--heading-for SEC` how long it stands, 1 to 60 seconds or `all` for the
-whole clip. Either of them turns the heading on; with `--heading off`
+`--heading-for SEC` how long it stands from where the moment starts, 1 to
+60 seconds or `all` for the whole moment (after a teaser, when the clip
+has one). Either of them turns the heading on; with `--heading off`
 they are a usage error. The heading is off by default.
 
 ```bash
@@ -270,8 +271,9 @@ sentence. A moment without a title of its own gets no heading from
 and on). Its clip is cut without a heading, `clip list` notes why, and
 the result's `heading_note` counts those clips; give the moment a
 `--title`, or use `--heading-text`, which every clip gets. Markup in a
-title cannot restyle the heading: style blocks such as `{\an8}` are
-dropped. When this ffmpeg has no libass, or a title has no text left
+title cannot restyle the heading: style blocks such as `{\an8}` and
+braces are dropped; `<`, `>` and a backslash stay as plain characters
+(a backslash gets an invisible word joiner after it, so `\N` stays text). When this ffmpeg has no libass, or a title has no text left
 once markup is dropped, the clip is cut without a heading, and
 `clip list` notes why. A
 recording that ffprobe read and found no picture in has nothing to draw

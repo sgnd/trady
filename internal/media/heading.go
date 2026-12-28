@@ -3,8 +3,12 @@ package media
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 )
+
+// assBlocks are the override blocks of an ASS line, such as {\an8}.
+var assBlocks = regexp.MustCompile(`\{[^}]*\}`)
 
 // HeadingUntil is how long the heading over a moment momentSec long
 // stands, in seconds from the moment's start: forSec, or the whole moment
@@ -16,6 +20,26 @@ func HeadingUntil(forSec, momentSec float64) float64 {
 	return math.Min(forSec, momentSec)
 }
 
+// headingText makes a title safe for the heading's ASS line and keeps
+// what it can as plain characters: style blocks ({\b1}) and braces go,
+// since libass reads them as override tags; a backslash stays, with a
+// word joiner after it so \N, \n and \h cannot turn into a line break
+// or a hard space; < and > stay, since libass does not read them; line
+// breaks and other control characters become spaces.
+func headingText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '{' || r == '}':
+			return -1
+		case r < 0x20 || r == 0x7f || r == '\u2028' || r == '\u2029':
+			return ' '
+		}
+		return r
+	}, assBlocks.ReplaceAllString(s, ""))
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.ReplaceAll(s, `\`, "\\\u2060")
+}
+
 // HeadingASS is the heading of a clip as an Advanced SubStation file: the
 // text at the top of frame f, wrapped when it is long, in the heading look
 // of style st (font, size, bold, text colour, in a box of its box colour);
@@ -23,10 +47,10 @@ func HeadingUntil(forSec, momentSec float64) float64 {
 // where the moment starts, after a teaser), fading in and out over the
 // style's fade.
 // width and height are the video's size (0 when unknown). Words in the
-// text cannot restyle it (cleanWord). It returns "" when no text is left
+// text cannot restyle it (headingText). It returns "" when no text is left
 // or until is not after from.
 func HeadingASS(text string, from, until float64, width, height int, f Frame, st Style) string {
-	text = cleanWord(text)
+	text = headingText(text)
 	if text == "" || until <= from {
 		return ""
 	}

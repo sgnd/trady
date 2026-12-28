@@ -151,7 +151,7 @@ func TestClipCreateHeadingTeaserDryRun(t *testing.T) {
 		t.Errorf("graph %s", graph)
 	}
 	_, text, _ = tradyText(t, args...)
-	for _, want := range []string{"\nheading: \"Watch this\", the whole clip, at the top\n",
+	for _, want := range []string{"\nheading: \"Watch this\", the whole moment, at the top\n",
 		"\nteaser: 2 to 3 s of the moment's speech before it; ffmpeg -filter_complex " + graph} {
 		if !strings.Contains(text, want) {
 			t.Errorf("dry run text lacks %q:\n%s", want, text)
@@ -159,9 +159,9 @@ func TestClipCreateHeadingTeaserDryRun(t *testing.T) {
 	}
 }
 
-// --heading on draws the moment's title for the first 3 seconds, after the
-// captions; --heading-text and --heading-for all change the text and make
-// it stand the whole clip. The sidecar and the result say so.
+// --heading on draws the moment's title for the first 3 seconds of the
+// moment, after the captions; --heading-text and --heading-for all change
+// the text and make it stand the whole moment. The sidecar and the result say so.
 func TestClipCreateHeadingRun(t *testing.T) {
 	_, m, to := withSpeech(t)
 	rec := recordArgs(t)

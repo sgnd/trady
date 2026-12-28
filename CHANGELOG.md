@@ -10,6 +10,16 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- A moment found on a chat spike (`moment create --signals chat`) is named after the spike and its window placed around it: the 10-second chat count is clamped, so the seconds around a spike tie at the top, and the first of them, a few seconds early, used to name the moment. The middle of such a flat top is taken now; a peak without a tie keeps its own second.
+- Cutting a clip with a teaser from a recording that has a picture but no sound joins the two parts as picture only, instead of asking ffmpeg for a sound stream that is not there (ffmpeg stopped with exit 234). Trady does not reach this case today: a teaser needs word times from the sound.
+- A heading keeps `<`, `>` and a backslash from its title as plain characters; they used to be dropped. Style blocks such as `{\an8}` and braces are still dropped, and a backslash gets an invisible word joiner after it, so `\N` in a title stays text.
+
+### Changed
+
+- `--heading-for` help, the `--dry-run` text and the docs say the heading stands from where the moment starts (after a teaser, when the clip has one), and `all` is the whole moment; they used to say the start of the clip and the whole clip. What a clip shows is the same.
+
 ## v1.7.0 - 2026-12-28
 
 ### Added
