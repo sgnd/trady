@@ -144,7 +144,11 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	targets := clipTargets(abs, moments, writesSRT(c.ctx, mode), sidecar == sidecarOn)
+	noCaptions, err := noCaptionsWhy(c.ctx, src)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	targets := clipTargets(abs, moments, noCaptions == "" && writesSRT(c.ctx, mode), sidecar == sidecarOn)
 	if known {
 		made, err := madeByTrady(c.ctx, src.ID)
 		if err != nil {
@@ -157,7 +161,11 @@ func clipCreate(c call) int {
 	if c.on("--dry-run") {
 		out.P.DryRun()
 		w, h := frame.Size(src.Width, src.Height)
-		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: mode, Frame: frame,
+		captions := mode
+		if noCaptions != "" && mode != captionsOff {
+			captions = "off: " + noCaptions
+		}
+		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: captions, Frame: frame,
 			Width: w, Height: h, Filter: frame.Filter(), Heading: head.mode(), HeadingText: head.Text, HeadingFor: head.For,
 			Teaser: teaser, Loudness: loudness, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
 		if teaser == modeOn {
@@ -177,7 +185,7 @@ type clipPlan struct {
 	// StyleFile is the style file of --style, made absolute; none for a
 	// built-in style.
 	StyleFile string      `json:"style_file,omitempty"`
-	Captions  string      `json:"captions"`
+	Captions  string      `json:"captions"` // burn, file or off; "off: " and why when the run can make no captions
 	Frame     media.Frame `json:"frame"`
 	Width     int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height    int         `json:"height,omitempty"` // of each clip
@@ -380,6 +388,26 @@ func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Mome
 		return nil, false, "scored from the transcript the run makes first", nil
 	}
 	return nil, false, "scored in the run", nil
+}
+
+// noWhisperNote is why a run makes no captions when the recording has no
+// transcript and none can be made.
+const noWhisperNote = "install whisper-cli and a model for captions (see `trady doctor`)"
+
+// noCaptionsWhy says why a run of `clip create` would make no captions for
+// src: it has no saved transcript, and whisper.cpp or its model is not
+// here to make one. It is "" when the run can caption.
+func noCaptionsWhy(ctx context.Context, src inventory.Source) (string, error) {
+	_, err := inventory.GetTranscript(ctx, src.ID)
+	switch {
+	case err == nil:
+		return "", nil
+	case !isNotFound(err):
+		return "", err
+	case media.WhisperPath() == "" || media.ModelPath() == "":
+		return noWhisperNote, nil
+	}
+	return "", nil
 }
 
 // writesSRT says whether a run in caption mode writes an .srt beside each
@@ -805,7 +833,7 @@ func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs [
 		return t.Segments, t.Language, "from the saved transcript", false
 	}
 	if media.WhisperPath() == "" || media.ModelPath() == "" {
-		return nil, "", "install whisper-cli and a model for captions (see `trady doctor`)", false
+		return nil, "", noWhisperNote, false
 	}
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)

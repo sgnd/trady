@@ -111,7 +111,9 @@ create` replaces a clip that a clip record says Trady made, and the `.srt`
 and `.json` beside it when the record says Trady wrote them, also one that a
 stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
-write.
+write. When the recording has no transcript and whisper-cli or its model
+is missing, the run makes no captions: the dry run then says `captions:
+off` with the reason and lists no `.srt`.
 
 ffmpeg cuts each clip into a new folder of Trady's own beside it
 (`.trady-cut-*`), and Trady then moves the clip, its `.srt` and its `.json`
