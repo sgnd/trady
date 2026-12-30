@@ -251,6 +251,24 @@ func quietIn(ctx context.Context, src inventory.Source) media.Quiet {
 	}
 }
 
+// momentsToCut are the moments of a recording that `clip create` cuts and
+// `moment export` writes: the picked ones when there are any, and picked is
+// true, else the scored ones.
+func momentsToCut(all []inventory.Moment) (cut []inventory.Moment, picked bool) {
+	var picks, scored []inventory.Moment
+	for _, m := range all {
+		if m.Picked {
+			picks = append(picks, m)
+		} else {
+			scored = append(scored, m)
+		}
+	}
+	if len(picks) > 0 {
+		return picks, true
+	}
+	return scored, false
+}
+
 // chooseMoments returns the moments `clip create` cuts: the picked ones
 // when there are any; else the scored ones already saved, unless rescore;
 // else new ones scored from segs in the language lang. The note says which.
@@ -259,19 +277,12 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	if err != nil {
 		return nil, "", err
 	}
-	var picks, scored []inventory.Moment
-	for _, m := range existing {
-		if m.Picked {
-			picks = append(picks, m)
-		} else {
-			scored = append(scored, m)
-		}
-	}
+	cut, picked := momentsToCut(existing)
 	switch {
-	case len(picks) > 0:
-		return picks, "picked with `trady moment add`", nil
-	case len(scored) > 0 && !rescore:
-		return scored, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
+	case picked:
+		return cut, "picked with `trady moment add`", nil
+	case len(cut) > 0 && !rescore:
+		return cut, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
 	}
 	moments, note, _, err := scoreMoments(ctx, src, segs, lang, media.Signals{})
 	return moments, note, err

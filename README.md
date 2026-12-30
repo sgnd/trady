@@ -207,6 +207,7 @@ N`, `--stop` and `--remove`.
 | `trady moment create NAME` | Score the transcript and save the best moments; picks stay; `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file |
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |
 | `trady moment list NAME` | List the moments of a recording |
+| `trady moment export NAME --to FILE` | Write the moments to one edit list for a video editor: a file ending in `.edl` or `.csv`; `--overwrite` replaces one Trady wrote |
 | `trady moment remove NAME ITEM` | Remove one moment, or the picks (`--picked`), or all (`--all`) |
 | `trady clip create NAME` | Cut the moments into captioned clips, as a long run, each with a `.json` beside it (`--to DIR`, `--style NAME\|FILE`, `--captions burn\|file\|off`, `--frame original\|crop\|blur`, `--heading on\|off`, `--heading-text TEXT`, `--heading-for SEC\|all`, `--teaser on\|off`, `--loudness on\|off`, `--sidecar on\|off`, `--overwrite`) |
 | `trady clip list NAME` | List the clips of a recording |

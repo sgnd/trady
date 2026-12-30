@@ -241,6 +241,37 @@ a generated 10-minute recording (640x360, 25 frames a second) on an Apple
 silicon Mac, loudness took about 0.5 s and scene about 1.5 s; scene
 decodes every frame, so it grows with the size of the picture.
 
+## Edit list
+
+```bash
+trady moment export ep1 --to ./ep1.edl
+trady moment export ep1 --to ./ep1.csv
+```
+
+`moment export` writes the moments `clip create` would cut (the picks when
+there are any, else the scored ones), in the order of the recording, to
+one file, so you can finish the cut in a video editor. Nothing is cut. The
+file's ending says the form:
+
+| Ending | What it is |
+|---|---|
+| `.edl` | A CMX 3600 edit list: one cut of picture and sound per moment, one after the other, with the recording's file name and the moment's title as comments. It needs ffprobe, for the frame rate |
+| `.csv` | A table: `moment` (the ID), `title`, `category`, `score`, `picked`, `start_sec`, `end_sec`, `duration_sec`, `start`, `end` (`H:MM:SS.mmm`) and `file`. It needs no program |
+
+An `.edl` counts in frames, so its times are rounded to the nearest one.
+Set the editor's timeline to the `frame_rate` in the result. The timecode is
+non-drop, and the recording's own clock is taken to start at
+`00:00:00:00`: with a camera file whose timecode starts elsewhere, or a
+recording with a changing frame rate, check the first cut, or use the
+`.csv`. A recording without a picture, one of 100 frames a second or
+more, and a moment that ends past 24 hours have no `.edl` (`USAGE`, exit
+2). In the `.csv`, a text that starts with `=`, `+`, `-` or `@` gets a
+`'` in front, so a spreadsheet shows it and does not run it.
+
+A file that is there is replaced only with `--overwrite`, and only when
+it is still as Trady wrote it, as with
+[`transcript export`](captions.md#subtitles-of-the-whole-recording).
+
 ## Vertical clips
 
 `clip create --frame MODE` says which picture each clip gets:

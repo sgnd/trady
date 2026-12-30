@@ -544,6 +544,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"moment_add", map[string]any{"name": "ep1", "start": 20, "end": 30, "dry_run": true},
 			[]string{"moment", "add", "ep1", "--start", "20", "--end", "30", "--dry-run"}},
 		{"moment_list", map[string]any{"name": "ep1"}, []string{"moment", "list", "ep1"}},
+		{"moment_export", map[string]any{"name": "ep1", "to": filepath.Join(to, "ep1.csv"), "dry_run": true},
+			[]string{"moment", "export", "ep1", "--to", filepath.Join(to, "ep1.csv"), "--dry-run"}},
 		{"moment_remove", map[string]any{"name": "ep1", "picked": true, "dry_run": true}, []string{"moment", "remove", "ep1", "--picked", "--dry-run"}},
 		{"clip_create", map[string]any{"name": "ep1", "to": to, "frame": "crop", "dry_run": true},
 			[]string{"clip", "create", "ep1", "--to", to, "--frame", "crop", "--dry-run"}},

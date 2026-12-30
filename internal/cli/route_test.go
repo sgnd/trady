@@ -276,6 +276,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},
+		{[]string{"moment", "export", "ep1", "--to", filepath.Join(t.TempDir(), "ep1.csv")}, "wrote 1 picked moment of ep1"},
 		{[]string{"clip", "create", "ep1", "--to", t.TempDir()}, "cut 1 of 1 clips"},
 		{[]string{"clip", "list", "ep1"}, "rendered"},
 		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moment of ep1, with its clip records"},

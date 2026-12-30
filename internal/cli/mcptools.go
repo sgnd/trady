@@ -77,6 +77,7 @@ var toolArgs = map[string][]toolArg{
 	"moment create":     {argName},
 	"moment add":        {argName},
 	"moment list":       {argName},
+	"moment export":     {argName},
 	"moment remove":     {argName, argItem},
 	"clip create":       {argName},
 	"clip list":         {argName},

@@ -81,7 +81,9 @@ changed. `transcript read` gives such a transcript with `imported` (`srt`
 or `vtt`), an empty `model`, and segments without `words`.
 
 `transcript export` gives `file` (the absolute path), `format` (`srt`)
-and `cue_count`.
+and `cue_count`. `moment export` gives `file`, `format` (`edl` or `csv`),
+`count`, `selection` (`picked` or `scored`) and, for an `.edl`,
+`frame_rate`.
 
 The MCP server (`trady agent mcp start`) gives each tool's result as this
 envelope too ([mcp.md](mcp.md)).

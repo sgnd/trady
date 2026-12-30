@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -126,4 +128,97 @@ func wroteOrWould(dryRun bool) string {
 		return "would write"
 	}
 	return "wrote"
+}
+
+// momentExport writes the moments `clip create` would cut as one edit
+// list: an .edl for a video editor, or a .csv table, by the ending of --to.
+func momentExport(c call) int {
+	src, err := findSource(c)
+	if err != nil {
+		return c.fail(err)
+	}
+	to, format, err := exportTo(c, media.EditListEDL, media.EditListCSV)
+	if err != nil {
+		return c.fail(err)
+	}
+	all, err := inventory.ListMoments(c.ctx, src.ID)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	moments, picked := momentsToCut(all)
+	if len(moments) == 0 {
+		return c.fail(errc(codeMomentNotFound, "recording %q has no moments", src.Name).
+			WithHint("make them with `trady moment create " + shellQuote(src.Name) + "`"))
+	}
+	slices.SortStableFunc(moments, func(a, b inventory.Moment) int { return cmp.Compare(a.StartSec, b.StartSec) })
+	if err := mayExport(c, to); err != nil {
+		return c.fail(err)
+	}
+	d := momentExportData{Source: src.Name, File: to, Format: format, Count: len(moments), Selection: "scored"}
+	if picked {
+		d.Selection = "picked"
+	}
+	clip, body := filepath.Base(src.Path), ""
+	if format == media.EditListEDL {
+		if d.FrameRate, err = frameRate(c, src); err != nil {
+			return c.fail(err)
+		}
+		body, err = media.EDL(src.Name, clip, d.FrameRate, moments)
+	} else {
+		body, err = media.MomentsCSV(clip, moments)
+	}
+	if errors.Is(err, media.ErrPastOneDay) {
+		return c.fail(c.usage("moment export: %v; give a file ending in .csv", err))
+	}
+	if err != nil {
+		return c.fail(err)
+	}
+	if c.on("--dry-run") {
+		out.P.DryRun()
+		d.dryRun = true
+	} else if err := export(c.ctx, src, to, body, c.on("--overwrite")); err != nil {
+		return c.fail(err)
+	}
+	out.P.Print(d)
+	return 0
+}
+
+// frameRate is the frame rate of src's picture, which an .edl counts in.
+func frameRate(c call, src inventory.Source) (float64, error) {
+	if !isFile(src.Path) {
+		return 0, errc(codeFileNotFound, "the recording is not at %s, and an .edl needs its frame rate", pathLine(src.Path)).
+			WithHint("put the file back, or give a file ending in .csv")
+	}
+	ctx, cancel := media.WithTimeout(c.ctx)
+	defer cancel()
+	rate, err := media.FrameRate(ctx, src.Path)
+	switch {
+	case errors.Is(err, media.ErrNoFFprobe):
+		return 0, errc(codeEngineMissing, "an .edl needs the recording's frame rate, and ffprobe, which reads it, is not installed").
+			WithHint("`trady engine install ffmpeg` shows how to install it; a file ending in .csv needs none")
+	case errors.Is(err, media.ErrNoFrameRate):
+		return 0, c.usage("moment export: %v; give a file ending in .csv", err)
+	case err != nil:
+		return 0, errc(codeEngineFailed, "ffprobe did not read the frame rate of %s", pathLine(src.Path)).
+			WithHint("`trady engine test ffmpeg` checks ffprobe; a file ending in .csv needs no frame rate")
+	}
+	return rate, nil
+}
+
+type momentExportData struct {
+	Source    string  `json:"source"`
+	File      string  `json:"file"`
+	Format    string  `json:"format"` // edl or csv
+	Count     int     `json:"count"`
+	Selection string  `json:"selection"`            // picked, when there are picked moments, else scored
+	FrameRate float64 `json:"frame_rate,omitempty"` // of an .edl: the frames a second its times count in
+	dryRun    bool
+}
+
+func (d momentExportData) Text() string {
+	rate := ""
+	if d.FrameRate > 0 {
+		rate = fmt.Sprintf(" at %.5g frames a second", d.FrameRate)
+	}
+	return fmt.Sprintf("%s %s of %s%s to %s", wroteOrWould(d.dryRun), plural(d.Count, d.Selection+" moment"), out.SafeText(d.Source), rate, pathLine(d.File))
 }

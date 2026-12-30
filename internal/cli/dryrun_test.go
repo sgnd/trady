@@ -68,13 +68,14 @@ func TestDryRunChangesNothing(t *testing.T) {
 		{[]string{"transcript", "remove", "ep1"}, "would remove the transcript"},
 		{[]string{"moment", "create", "ep1"}, "would score"},
 		{[]string{"moment", "add", "ep1", "--start", "500", "--end", "530"}, "would pick"},
+		{[]string{"moment", "export", "ep1", "--to", filepath.Join(elsewhere, "ep1.csv")}, "would write 4 picked moments of ep1"},
 		{[]string{"moment", "remove", "ep1", "--all"}, "would remove 4 moments"},
 		{[]string{"moment", "remove", "ep1", ms[0].ID}, "would remove moment"},
 		{[]string{"clip", "create", "ep1", "--to", clips}, "would write"},
 		{[]string{"engine", "install", "ffmpeg"}, "to install it on"},
 		{[]string{"model", "install", "base", "--from", model}, "would copy"},
 		{[]string{"agent", "skill", "install", "--project"}, "would create"},
-		{[]string{"agent", "mcp", "start"}, "would serve 31 tools over MCP"},
+		{[]string{"agent", "mcp", "start"}, "would serve 32 tools over MCP"},
 		{[]string{"config", "set", "links", "on"}, "would ask a person at a terminal"},
 		{[]string{"style", "export", "boxed", "--to", filepath.Join(elsewhere, "boxed.json")}, "would write the style boxed"},
 	}
@@ -106,7 +107,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{clips, filepath.Join(elsewhere, ".claude"), filepath.Join(elsewhere, ".agents"), filepath.Join(elsewhere, "boxed.json"), filepath.Join(elsewhere, "ep1.srt")} {
+	for _, path := range []string{clips, filepath.Join(elsewhere, ".claude"), filepath.Join(elsewhere, ".agents"), filepath.Join(elsewhere, "boxed.json"), filepath.Join(elsewhere, "ep1.srt"), filepath.Join(elsewhere, "ep1.csv")} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("a dry run made %s", path)
 		}

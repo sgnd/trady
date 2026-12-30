@@ -57,6 +57,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
+- `trady moment export`: write the moments `clip create` would cut to one edit list for a video editor (`--to FILE.edl` or `FILE.csv`, `--overwrite`)
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
 - `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME|FILE`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--heading on|off` with `--heading-text TEXT` and `--heading-for SEC|all` for a line at the top, `--teaser on|off` for the moment's peak before the clip, `--loudness on|off` for one sound level, `--sidecar on|off`, `--overwrite`); a long run whose result has the full path of every file it wrote (`files`)
 - `trady style list`: list the caption styles

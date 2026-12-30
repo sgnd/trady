@@ -395,24 +395,17 @@ func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Mome
 	if err != nil {
 		return nil, false, "", err
 	}
-	var picks, scored []inventory.Moment
-	for _, m := range all {
-		if m.Picked {
-			picks = append(picks, m)
-		} else {
-			scored = append(scored, m)
-		}
-	}
+	cut, picked := momentsToCut(all)
 	_, terr := inventory.GetTranscript(ctx, src.ID)
 	if terr != nil && !isNotFound(terr) {
 		return nil, false, "", terr
 	}
 	newTranscript := terr != nil && media.WhisperPath() != "" && media.ModelPath() != ""
 	switch {
-	case len(picks) > 0:
-		return picks, true, fmt.Sprintf("the %d picked with `trady moment add`", len(picks)), nil
-	case len(scored) > 0 && !newTranscript:
-		return scored, true, fmt.Sprintf("the %d an earlier scoring saved", len(scored)), nil
+	case picked:
+		return cut, true, fmt.Sprintf("the %d picked with `trady moment add`", len(cut)), nil
+	case len(cut) > 0 && !newTranscript:
+		return cut, true, fmt.Sprintf("the %d an earlier scoring saved", len(cut)), nil
 	case newTranscript:
 		return nil, false, "scored from the transcript the run makes first", nil
 	}
