@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/skills"
 )
@@ -275,5 +276,83 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 	_, help, _ := tradyText(t, "--help")
 	if !strings.Contains(strings.Join(strings.Fields(help), " "), "To uninstall, see docs/features/install.md") {
 		t.Errorf("the overview does not point at the uninstall steps:\n%s", help)
+	}
+}
+
+// personOnlySignals are the environment variables that mark an AI agent's
+// shell, written out here rather than read from the list under test.
+var personOnlySignals = []struct{ env, value string }{
+	{"TRADY_AGENT", "1"},
+	{"CLAUDECODE", "0"},
+	{"CLAUDE_CODE_ENTRYPOINT", "cli"},
+	{"GEMINI_CLI", "1"},
+	{"CODEX_SANDBOX", "seatbelt"},
+	{"CODEX_THREAD_ID", "t1"},
+	{"CURSOR_AGENT", "1"},
+	{"AI_AGENT", ""},
+}
+
+// At a terminal, each agent signal makes every person-only command refuse:
+// engine install, model install and config set links on with NEEDS_PERSON,
+// a removal of more than 3 items without --yes with CONFIRM_REQUIRED. Nothing
+// changes.
+func TestPersonOnlyCommandsRefuseEveryAgentSignal(t *testing.T) {
+	for _, s := range personOnlySignals {
+		t.Run(s.env, func(t *testing.T) {
+			ctx, src := withRecording(t, 600)
+			fakeModel(t)
+			atTerminal(t)
+			oldRead := readPhrase
+			readPhrase = func() (string, error) { return linksPhrase, nil }
+			t.Cleanup(func() { readPhrase = oldRead })
+			t.Setenv(s.env, s.value)
+
+			for _, args := range [][]string{
+				{"engine", "install", "whisper-cli"},
+				{"model", "install", "base"},
+				{"config", "set", "links", "on"},
+			} {
+				code, env := trady(t, args...)
+				if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson {
+					t.Errorf("%v: exit %d, %v", args, code, env)
+				}
+			}
+			if _, on, _ := linksSetting(ctx); on {
+				t.Error("links turned on")
+			}
+
+			addMoments(t, src, 4, true)
+			code, env := trady(t, "moment", "remove", "ep1", "--all")
+			if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeConfirmRequired {
+				t.Errorf("moment remove --all: exit %d, %v", code, env)
+			}
+			if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+				t.Errorf("a refused remove left %d moments, want 4", len(ms))
+			}
+		})
+	}
+}
+
+// A plain terminal session with no agent signal is a person: the same
+// commands run.
+func TestPersonOnlyCommandsRunForAPersonAtATerminal(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	atTerminal(t)
+	oldRead := readPhrase
+	readPhrase = func() (string, error) { return linksPhrase, nil }
+	t.Cleanup(func() { readPhrase = oldRead })
+
+	if code, env := trady(t, "engine", "install", "whisper-cli"); code != 0 {
+		t.Errorf("engine install: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "config", "set", "links", "on"); code != 0 {
+		t.Errorf("config set links on: exit %d, %v", code, env)
+	}
+	if _, on, _ := linksSetting(ctx); !on {
+		t.Error("links stayed off")
+	}
+	addMoments(t, src, 4, true)
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+		t.Errorf("moment remove --all: exit %d, %v", code, env)
 	}
 }

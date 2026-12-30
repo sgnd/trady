@@ -16,7 +16,7 @@ trady config set links off
 | Rule | What it means |
 |---|---|
 | Off by default | Until a person turns links on, every link gets `LINKS_ON_REQUIRED` (exit 6), also with `--dry-run`, and yt-dlp never runs |
-| A person, at a terminal | `config set links on` asks you to type `fetch links`. It refuses (`NEEDS_PERSON`, exit 6) when stdin is not a terminal, when `TRADY_AGENT=1` is set, when a variable that AI agent tools set in their shell is set (`CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`; this list cannot be complete), and over MCP |
+| A person, at a terminal | `config set links on` asks you to type `fetch links`. It refuses (`NEEDS_PERSON`, exit 6) when stdin is not a terminal, when `TRADY_AGENT=1` is set, when an ssh login comes from this computer, when a variable that AI agent tools set in their shell is set, whatever its value (the list in [output](output.md); it cannot be complete), and over MCP |
 | Stored | The setting is a sealed record in the store, with when and how it was set; `trady doctor` and `config get` show both. A different `TRADY_HOME` is a different store, with links off |
 | No switch in the environment | No environment variable or flag turns links on |
 | Off for anyone | `config set links off` needs no question; an AI agent may run it |

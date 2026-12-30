@@ -70,7 +70,8 @@ A tool is named after its command, with `_` for the spaces: `source add`
 is `source_add`. It serves every command an AI agent may run
 (`trady schema` says which), except `agent mcp start` itself and `agent
 skill install`. Commands for a person only (`engine install`, `model
-install`) are not served.
+install`) are not served; on the command line they refuse an AI agent the
+way [output](output.md) describes.
 
 | Tools | Commands |
 |---|---|

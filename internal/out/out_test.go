@@ -179,3 +179,39 @@ func TestDryRunMeta(t *testing.T) {
 		t.Fatalf("dry_run kept after Reset: %s", b.String())
 	}
 }
+
+// CallerIsAgent treats every komando agent signal as an agent, whatever the
+// variable's value, and a plain terminal session as a person.
+func TestCallerIsAgent(t *testing.T) {
+	cases := []struct {
+		name     string
+		env      map[string]string
+		terminal bool
+		agent    bool
+	}{
+		{"plain terminal", map[string]string{"TERM": "xterm"}, true, false},
+		{"no terminal", nil, false, true},
+		{"TRADY_AGENT=1", map[string]string{"TRADY_AGENT": "1"}, true, true},
+		{"TRADY_AGENT=0", map[string]string{"TRADY_AGENT": "0"}, true, false},
+		{"CLAUDECODE", map[string]string{"CLAUDECODE": "1"}, true, true},
+		{"CLAUDECODE=0", map[string]string{"CLAUDECODE": "0"}, true, true},
+		{"CLAUDECODE empty", map[string]string{"CLAUDECODE": ""}, true, true},
+		{"CLAUDE_CODE_ENTRYPOINT", map[string]string{"CLAUDE_CODE_ENTRYPOINT": "cli"}, true, true},
+		{"GEMINI_CLI", map[string]string{"GEMINI_CLI": "1"}, true, true},
+		{"CODEX_SANDBOX", map[string]string{"CODEX_SANDBOX": "seatbelt"}, true, true},
+		{"CODEX_THREAD_ID", map[string]string{"CODEX_THREAD_ID": "t1"}, true, true},
+		{"CURSOR_AGENT", map[string]string{"CURSOR_AGENT": "1"}, true, true},
+		{"AI_AGENT", map[string]string{"AI_AGENT": "x"}, true, true},
+		{"ssh from this computer", map[string]string{"SSH_CONNECTION": "127.0.0.1 50000 127.0.0.1 22"}, true, true},
+		{"ssh from this computer, IPv6", map[string]string{"SSH_CONNECTION": "::1 50000 ::1 22"}, true, true},
+		{"ssh from another computer", map[string]string{"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.1 22"}, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lookup := func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+			if got := CallerIsAgent(lookup, c.terminal); got != c.agent {
+				t.Errorf("CallerIsAgent = %v, want %v", got, c.agent)
+			}
+		})
+	}
+}

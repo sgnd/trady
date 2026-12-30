@@ -161,9 +161,6 @@ func configSet(c call) int {
 		if isAgent() {
 			return c.fail(out.NeedsPerson("turning links on"))
 		}
-		if v := out.AgentVariable(); v != "" {
-			return c.fail(errc(codeNeedsPerson, "turning links on needs a person at a terminal, and %s is set, which an AI agent's shell sets", v))
-		}
 		fmt.Fprintf(out.P.Err, "%s\nType %q to turn links on: ", linksOnNote, linksPhrase)
 		typed, err := readPhrase()
 		if err != nil || typed != linksPhrase {

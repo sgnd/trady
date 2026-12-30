@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -209,35 +210,61 @@ func (p *Printer) FailData(err error, data any) int {
 	return e.Exit
 }
 
-// IsAgent is true when prompts must not run.
-func IsAgent() bool {
-	if os.Getenv("TRADY_AGENT") == "1" {
+// StdinTerminal says whether stdin is a terminal a person could type at.
+func StdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+
+// CallerIsAgent says whether the caller an environment lookup describes is
+// an AI agent or a script, so prompts must not run and person-only commands
+// refuse. It is the one check every person-only command uses, with the
+// signals komando reads: TRADY_AGENT=1, any agent variable (agentVariables),
+// stdin that is not a terminal, or an ssh login from this computer (a
+// program that logs in to its own machine gets a terminal from sshd, so
+// that terminal proves no person).
+func CallerIsAgent(lookup func(string) (string, bool), terminal bool) bool {
+	if v, _ := lookup("TRADY_AGENT"); v == "1" {
 		return true
 	}
-	return !term.IsTerminal(int(os.Stdin.Fd()))
+	if AgentVariableIn(lookup) != "" {
+		return true
+	}
+	return !terminal || fromThisComputer(lookup)
+}
+
+// fromThisComputer reports an ssh login whose client is a loopback address.
+func fromThisComputer(lookup func(string) (string, bool)) bool {
+	v, _ := lookup("SSH_CONNECTION")
+	client, _, _ := strings.Cut(v, " ")
+	ip := net.ParseIP(client)
+	return ip != nil && ip.IsLoopback()
 }
 
 // agentVariables are environment variables that AI agent tools set in the
-// shell they run commands in. The list is best effort: a tool can rename
-// them, and CODEX_SANDBOX is set only inside Codex's sandbox. It is the one
-// list; AgentVariable reads it.
-var agentVariables = []string{"CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"}
+// shell they run commands in, the same list komando reads; AI_AGENT is for
+// any other agent. A tool that sets more than one is listed with each, so
+// clearing one does not make the agent a person. The list cannot be
+// complete. It is the one list; AgentVariableIn reads it.
+var agentVariables = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "AI_AGENT"}
 
-// AgentVariable is the first agent variable that is set (not empty), or "".
-func AgentVariable() string {
+// AgentVariableIn is the first agent variable the lookup has, or "". A
+// variable that is there counts whatever its value, also 0, false and
+// empty: an agent told to run `CLAUDECODE=0 trady ...` stays an agent.
+func AgentVariableIn(lookup func(string) (string, bool)) string {
 	for _, v := range agentVariables {
-		if os.Getenv(v) != "" {
+		if _, ok := lookup(v); ok {
 			return v
 		}
 	}
 	return ""
 }
 
-// AgentVariables is the list AgentVariable reads, for docs and tests.
+// AgentVariables is the list AgentVariableIn reads, for docs and tests.
 func AgentVariables() []string { return append([]string(nil), agentVariables...) }
 
 // NeedsPerson stops an agent that needs a human at a TTY.
 func NeedsPerson(what string) *Error {
+	if v := AgentVariableIn(os.LookupEnv); v != "" {
+		return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal, and %s is set, which an AI agent's shell sets", what, v)
+	}
 	return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal", what)
 }
 

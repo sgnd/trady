@@ -39,12 +39,16 @@ func turnLinksOn(t *testing.T, ctx context.Context) {
 	}
 }
 
-// noAgentVariables clears the variables of AI agent tools, which may be set
-// in the shell that runs the tests.
+// noAgentVariables unsets the variables of AI agent tools and TRADY_AGENT,
+// which may be set in the shell that runs the tests. An agent variable
+// counts even when empty, so each is unset; t.Setenv restores it after.
 func noAgentVariables(t *testing.T) {
 	t.Helper()
-	for _, v := range out.AgentVariables() {
+	for _, v := range append(out.AgentVariables(), "TRADY_AGENT") {
 		t.Setenv(v, "")
+		if err := os.Unsetenv(v); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -112,8 +116,7 @@ func TestConfigSetLinksOn(t *testing.T) {
 	}
 	stillOff("a dry run")
 
-	asAgent(t, false)
-	noAgentVariables(t)
+	atTerminal(t)
 	t.Setenv("CLAUDECODE", "1")
 	code, env = trady(t, "config", "set", "links", "on")
 	if c, msg, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson || !strings.Contains(msg, "CLAUDECODE") {
