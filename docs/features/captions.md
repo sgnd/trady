@@ -26,20 +26,17 @@ command that shows how to get it.
 macOS:
 
 ```bash
-brew install ffmpeg whisper-cpp
-```
-
-Homebrew's `ffmpeg` is built without libass, so it cannot burn captions into
-a clip. With it, `clip create` still cuts every clip and saves its captions
-as an `.srt` file beside it. For burned-in captions Trady needs an ffmpeg
-built with libass; the Homebrew formula `ffmpeg-full` is. It is keg-only,
-so put its folder first on your `PATH`, then check:
-
-```bash
-brew install ffmpeg-full
-export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"   # add this line to your shell profile to keep it
+brew install ffmpeg-full && export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"
+brew install whisper-cpp
 trady doctor
 ```
+
+Captions are burned in with libass. Homebrew's `ffmpeg` is built without
+it, so the line installs the formula `ffmpeg-full`, which has it. That
+formula is keg-only, so the line puts its folder first on your `PATH`; add
+the `export` line to your shell profile to keep it. With an ffmpeg without
+libass, `clip create` still cuts every clip and saves its captions as an
+`.srt` file beside it.
 
 Trady uses the first `ffmpeg` on your `PATH`, and `trady doctor` says
 whether it can burn captions.
