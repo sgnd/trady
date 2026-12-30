@@ -808,3 +808,18 @@ func TestClipCreateKeepsAPathWithALineBreakOnOneLine(t *testing.T) {
 		t.Errorf("JSON files %q, want %q", got, want)
 	}
 }
+
+// Without a saved transcript, captions off plans no .srt for a recording,
+// with or without a teaser.
+func TestSrtPlannedCaptionsOff(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for _, teaser := range []bool{false, true} {
+		may, err := srtPlanned(ctx, captionsOff, src, teaser, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if may(inventory.Moment{}) {
+			t.Errorf("captions off, teaser %v: an .srt is planned", teaser)
+		}
+	}
+}
