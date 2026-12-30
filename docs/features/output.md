@@ -138,6 +138,16 @@ its exit code, meaning and usual hint (`errors`). A code is
 An error envelope may carry `data` too: a run still going says how to
 come back to it, and a run that failed gives its log.
 
+As text, an error goes to stderr in the shape Komando gives it: what
+happened, the next step, then the code to look up. A stop for safety
+(exit 6) starts with `Stopped:` and says that nothing was changed.
+
+```text
+Error: no recording named "ep1"
+Hint: see the names with `trady source list`
+(code SOURCE_NOT_FOUND, exit 3)
+```
+
 ## Exit codes
 
 The exit codes are Komando's, so an agent that knows one knows the other.

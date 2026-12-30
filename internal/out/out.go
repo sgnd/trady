@@ -181,6 +181,23 @@ func (p *Printer) Print(data any) {
 
 func (p *Printer) Fail(err error) int { return p.FailData(err, nil) }
 
+// text is the error for a person, in komando's shape: what happened, the
+// next step, then the code and exit code to look up. A stop for safety
+// comes before anything ran, so it says that nothing was changed.
+func (e *Error) text() string {
+	s := "Error: " + e.Message
+	if e.Exit == ExitPolicy {
+		s = "Stopped: " + e.Message
+		if !strings.Contains(e.Message, "nothing was changed") {
+			s += "; nothing was changed"
+		}
+	}
+	if e.Hint != "" {
+		s += "\nHint: " + e.Hint
+	}
+	return fmt.Sprintf("%s\n(code %s, exit %d)\n", s, e.Code, e.Exit)
+}
+
 // FailData prints err with data beside it: in JSON both are in the
 // envelope; as text the data goes to stdout and the error to stderr.
 func (p *Printer) FailData(err error, data any) int {
@@ -201,10 +218,7 @@ func (p *Printer) FailData(err error, data any) int {
 		if t, ok := data.(Texter); ok {
 			fmt.Fprintln(p.Out, t.Text())
 		}
-		fmt.Fprintf(p.Err, "%s: %s\n", e.Code, e.Message)
-		if e.Hint != "" {
-			fmt.Fprintf(p.Err, "hint: %s\n", e.Hint)
-		}
+		fmt.Fprint(p.Err, e.text())
 	}
 	return e.Exit
 }
