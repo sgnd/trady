@@ -63,6 +63,10 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	}
 	f, err := os.Open(abs)
 	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err // the caller names the path
+		}
 		return inventory.Source{}, fmt.Errorf("%w: %v", ErrUnreadable, err)
 	}
 	f.Close()

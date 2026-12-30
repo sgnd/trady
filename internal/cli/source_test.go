@@ -191,6 +191,8 @@ func TestSourceAddSaysWhenItMayNotReadTheFile(t *testing.T) {
 	code, env := trady(t, "source", "add", "talk", locked)
 	if got, msg, _ := errorOf(env); code != out.ExitNotFound || got != codeFileNotFound || !strings.Contains(msg, "cannot open") {
 		t.Errorf("exit %d, %v", code, env["error"])
+	} else if strings.Count(msg, locked) != 1 {
+		t.Errorf("the message names the path %d times: %q", strings.Count(msg, locked), msg)
 	}
 	if all, _ := inventory.ListSources(ctx); len(all) != 1 {
 		t.Errorf("%d recordings, want the 1 there before", len(all))

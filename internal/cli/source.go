@@ -101,7 +101,8 @@ func sourceAdd(c call) int {
 			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", out.SafeText(e.path), err))
 		}
 		if errors.Is(err, media.ErrUnreadable) {
-			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", out.SafeText(e.path), out.SafeText(err.Error())).
+			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", out.SafeText(e.path),
+				out.SafeText(strings.TrimPrefix(err.Error(), media.ErrUnreadable.Error()+": "))).
 				WithHint("check that you may read the file, then add it again"))
 		}
 		if errors.Is(err, media.ErrProbeFailed) {
