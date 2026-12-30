@@ -294,7 +294,8 @@ taken only when no later one fits, since the clip plays those seconds
 right after it; between two teasers that score the same, the earlier one
 wins. A moment without 2 to 3 seconds of speech with word times (no
 transcript, a transcript made by v0.0.1, silence) is cut without a
-teaser, and `clip list` notes why.
+teaser: `clip list` notes why, and the result's `teaser_note` counts those
+clips.
 
 The teaser and the moment are cut in one ffmpeg run: the recording is
 read twice, once for each span, and the spans are joined with `concat`

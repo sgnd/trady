@@ -522,7 +522,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	// this run wrote
 	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
-	rendered, untitled := 0, 0
+	rendered, untitled, noTeaser := 0, 0, 0
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -553,6 +553,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 				parts = append([]media.Span{t}, parts...)
 				teaser = &t
 			} else {
+				noTeaser++
 				notes = append(notes, "no teaser: the moment has no 2 to 3 seconds of speech with word times")
 			}
 		}
@@ -644,6 +645,10 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
 			untitled, len(moments), shellQuote(src.Name))
 	}
+	if noTeaser > 0 {
+		d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
+			noTeaser, len(moments), shellQuote(src.Name))
+	}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -712,6 +717,7 @@ type clipCreateData struct {
 	Heading     string      `json:"heading"`                // on: a heading at the top of each clip; `clip list` notes a clip without one
 	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading because their moment has no title of its own
 	Teaser      string      `json:"teaser"`                 // on: the moment's peak before each clip; `clip list` notes a clip without one
+	TeaserNote  string      `json:"teaser_note,omitempty"`  // how many clips have no teaser because their moment has no speech with word times
 	Loudness    string      `json:"loudness"`               // on: the sound of each clip brought to one level
 	Sidecar     string      `json:"sidecar"`                // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
@@ -734,6 +740,9 @@ func (d clipCreateData) Text() string {
 	}
 	if d.Teaser == modeOn {
 		b.WriteString("\nteaser: on")
+		if d.TeaserNote != "" {
+			b.WriteString("; " + d.TeaserNote)
+		}
 	}
 	if d.Loudness == modeOn {
 		b.WriteString("\nloudness: on")
