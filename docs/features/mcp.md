@@ -121,6 +121,7 @@ its log and record; neither waits, so they take no `wait`.
 |---|---|
 | The command failed | A tool result with `isError: true`. The envelope (as text, and as `structuredContent`) has `error.code` and `error.hint`; `trady schema` gives each code's exit code ([output.md](output.md#exit-codes)) |
 | An argument that does not fit the tool's input schema: an unknown name, a wrong type, a missing `name`, a path that is not absolute | A tool result with `isError: true` and the envelope of the tool's command with `error.code` `USAGE`, so the agent can fix the call. The command did not run |
+| `model_install` with a `from` that is missing, is not a regular file or is not the model | A tool result with `isError: true` and `error.code` `MODEL_CHECKSUM_MISMATCH`, with the same message in each case; nothing is copied. `trady model install` on the command line says which it is |
 | Trady failed inside a call (a bug) | A tool result with `isError: true` and `error.code` `ERROR`; the server goes on |
 | No tool of that name, or `arguments` that are not an object | A JSON-RPC error `-32602`; its `data` holds Trady's code `USAGE`, the hint and exit 2 |
 | A request whose `id` is not a string or a number, or that has no `"jsonrpc": "2.0"` or no method | A JSON-RPC error `-32600` |

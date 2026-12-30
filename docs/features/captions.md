@@ -74,7 +74,9 @@ trady model install base --from ggml-base.bin
 ```
 
 `model install --from` refuses a file whose size or SHA-256 is not the
-model's (`MODEL_CHECKSUM_MISMATCH`) and copies nothing. On Windows the
+model's (`MODEL_CHECKSUM_MISMATCH`) and copies nothing. The command line
+says what is wrong with the file; the MCP tool `model_install` gives one
+answer for every path it cannot use ([mcp.md](mcp.md#errors)). On Windows the
 download is `curl.exe`; the same line runs in cmd and in PowerShell.
 `trady model test` checks the model you have.
 

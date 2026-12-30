@@ -326,7 +326,9 @@ func modelInstall(c call) int {
 
 // copyModel checks the file at from against m and copies it to target. The
 // checksum is of the bytes copied, not of a second read, and the copy takes
-// the target's name only once it is whole.
+// the target's name only once it is whole. The command line says what is
+// wrong with the file; over MCP every file that is not the model gets one
+// answer.
 func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, *out.Error) {
 	abs, err := filepath.Abs(from)
 	if err != nil {
@@ -336,11 +338,24 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	// file or anything beside it, so only a listed model is copied in
 	d := modelCopied{Name: m.Name, From: abs, Path: target, SHA256: m.SHA256, Bytes: m.Size, Action: "copied", dryRun: dry}
 	mismatch := func(what string) *out.Error {
+		if overMCP {
+			return errc(codeModelChecksumMismatch, "%s cannot be used as model %s: it is missing, is not a regular file, or is not that model; nothing was copied", out.SafeText(abs), m.Name).
+				WithHint("check the path, or download the model again: `trady model install " + m.Name + "` shows the command")
+		}
 		return errc(codeModelChecksumMismatch, "%s is not model %s: %s; nothing was copied", out.SafeText(abs), m.Name, what).
 			WithHint("download it again: `trady model install " + m.Name + "` shows the command")
 	}
 	fi, err := os.Stat(abs) // a link to the file is followed
 	switch {
+	case overMCP:
+		// checked whole before the target is looked at, so no later answer
+		// tells one wrong file from another
+		if err != nil || !fi.Mode().IsRegular() {
+			return d, mismatch("")
+		}
+		if sum, err := fileSHA256(abs, m.Size); err != nil || sum != m.SHA256 {
+			return d, mismatch("")
+		}
 	case err == nil && fi.IsDir():
 		return d, errc(codeFileNotFound, "%s is a folder, not the model file", out.SafeText(abs)).
 			WithHint("give the path of the model file you downloaded")
