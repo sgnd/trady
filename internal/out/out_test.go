@@ -202,6 +202,8 @@ func TestCallerIsAgent(t *testing.T) {
 		{"CODEX_THREAD_ID", map[string]string{"CODEX_THREAD_ID": "t1"}, true, true},
 		{"CURSOR_AGENT", map[string]string{"CURSOR_AGENT": "1"}, true, true},
 		{"AI_AGENT", map[string]string{"AI_AGENT": "x"}, true, true},
+		{"KOMANDO_AGENT", map[string]string{"KOMANDO_AGENT": "1"}, true, true},
+		{"KOMANDO_SSH_GATE", map[string]string{"KOMANDO_SSH_GATE": "deploy-key"}, true, true},
 		{"ssh from this computer", map[string]string{"SSH_CONNECTION": "127.0.0.1 50000 127.0.0.1 22"}, true, true},
 		{"ssh from this computer, IPv6", map[string]string{"SSH_CONNECTION": "::1 50000 ::1 22"}, true, true},
 		{"ssh from another computer", map[string]string{"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.1 22"}, true, false},

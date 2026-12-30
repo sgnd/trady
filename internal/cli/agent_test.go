@@ -290,6 +290,8 @@ var personOnlySignals = []struct{ env, value string }{
 	{"CODEX_THREAD_ID", "t1"},
 	{"CURSOR_AGENT", "1"},
 	{"AI_AGENT", ""},
+	{"KOMANDO_AGENT", "1"},
+	{"KOMANDO_SSH_GATE", "deploy-key"},
 }
 
 // At a terminal, each agent signal makes every person-only command refuse:

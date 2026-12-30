@@ -239,11 +239,12 @@ func fromThisComputer(lookup func(string) (string, bool)) bool {
 }
 
 // agentVariables are environment variables that AI agent tools set in the
-// shell they run commands in, the same list komando reads; AI_AGENT is for
-// any other agent. A tool that sets more than one is listed with each, so
+// shell they run commands in, the same list komando reads; KOMANDO_AGENT
+// and AI_AGENT are for any other agent. A tool that sets more than one is listed with each, so
 // clearing one does not make the agent a person. The list cannot be
-// complete. It is the one list; AgentVariableIn reads it.
-var agentVariables = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "AI_AGENT"}
+// complete. KOMANDO_SSH_GATE is set by komando's ssh gate for a
+// session through it. It is the one list; AgentVariableIn reads it.
+var agentVariables = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "KOMANDO_AGENT", "AI_AGENT", "KOMANDO_SSH_GATE"}
 
 // AgentVariableIn is the first agent variable the lookup has, or "". A
 // variable that is there counts whatever its value, also 0, false and
