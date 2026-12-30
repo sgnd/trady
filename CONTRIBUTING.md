@@ -31,6 +31,17 @@ make test     # unit tests
 
 `make help` lists everything.
 
+## Mutation testing
+
+Before a tag, the Go files changed since the last release run through
+[gremlins](https://github.com/go-gremlins/gremlins) v0.5.0: it changes the
+code in small ways, and the tests must fail on each change. The workflow
+[`mutation.yml`](.github/workflows/mutation.yml) runs one job per changed
+file, with a time limit inside each job. To run it, open the Actions tab,
+choose "Mutation" and "Run workflow"; set the list of files and the base tag
+in the workflow first. The logs and the artifacts hold counts only. A change
+that no test catches gets its test before the tag.
+
 ## Before you add something
 
 - It fits local media / clip work, or the shared foundation (store, output).
