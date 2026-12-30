@@ -18,22 +18,26 @@ func repoFile(t *testing.T, name string) string {
 	return string(b)
 }
 
-// windowsArchives are the Windows archives `make dist` builds, read from
+// archives are the archives `make dist` builds for goos, read from
 // PLATFORMS in the Makefile.
-func windowsArchives(t *testing.T) []string {
+func archives(t *testing.T, goos string) []string {
 	t.Helper()
 	m := regexp.MustCompile(`(?m)^PLATFORMS \?= (.+)$`).FindStringSubmatch(repoFile(t, "Makefile"))
 	if m == nil {
 		t.Fatal("Makefile has no PLATFORMS line")
 	}
+	ext := ".tar.gz"
+	if goos == "windows" {
+		ext = ".zip"
+	}
 	var got []string
 	for _, p := range strings.Fields(m[1]) {
-		if goos, arch, _ := strings.Cut(p, "/"); goos == "windows" {
-			got = append(got, "trady_windows_"+arch+".zip")
+		if g, arch, _ := strings.Cut(p, "/"); g == goos {
+			got = append(got, "trady_"+goos+"_"+arch+ext)
 		}
 	}
 	if len(got) == 0 {
-		t.Fatal("PLATFORMS builds no Windows archive")
+		t.Fatalf("PLATFORMS builds no %s archive", goos)
 	}
 	return got
 }
@@ -55,7 +59,7 @@ func TestInstallDocsNameEveryWay(t *testing.T) {
 		"install.sh":               nil,
 	}
 	for file, lines := range want {
-		lines = append(append(lines, scoop...), windowsArchives(t)...)
+		lines = append(append(lines, scoop...), archives(t, "windows")...)
 		body := repoFile(t, file)
 		for _, l := range lines {
 			if !strings.Contains(body, l) {
@@ -69,6 +73,20 @@ func TestInstallDocsNameEveryWay(t *testing.T) {
 	for _, l := range append([]string{brew, "install.sh"}, scoop...) {
 		if !strings.Contains(skill, l) {
 			t.Errorf("skills/trady/SKILL.md does not name %q", l)
+		}
+	}
+}
+
+// A Mac without Homebrew has a way in: the README and the install guide
+// name install.sh and every macOS archive, with the quarantine step a
+// browser download needs. The download page once showed macOS only brew.
+func TestInstallDocsGiveMacOSAWayWithoutHomebrew(t *testing.T) {
+	for _, file := range []string{"README.md", "docs/features/install.md"} {
+		body := repoFile(t, file)
+		for _, l := range append(archives(t, "darwin"), "install.sh", "xattr -d com.apple.quarantine") {
+			if !strings.Contains(body, l) {
+				t.Errorf("%s does not name %q", file, l)
+			}
 		}
 	}
 }

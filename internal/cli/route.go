@@ -333,6 +333,7 @@ func rootHelp() helpList {
 State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM. Trady has no network code; with links on
 (` + "`trady config set links on`" + `, a person at a terminal), the yt-dlp you installed fetches the links you give.
 AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.
+Without Homebrew, on macOS too: install.sh, or a release archive (trady_darwin_arm64.tar.gz on Apple silicon); see docs/features/install.md.
 To uninstall, see docs/features/install.md: removing ~/.trady deletes your records.`,
 	}
 	for _, c := range commands {

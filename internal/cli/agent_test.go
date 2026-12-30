@@ -277,3 +277,15 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 		t.Errorf("the overview does not point at the uninstall steps:\n%s", help)
 	}
 }
+
+// The overview names a way in for a Mac without Homebrew: install.sh and
+// the macOS archive, with the guide that holds the steps.
+func TestRootHelpNamesAMacInstallWithoutHomebrew(t *testing.T) {
+	_, help, _ := tradyText(t, "--help")
+	flat := strings.Join(strings.Fields(help), " ")
+	for _, w := range []string{"Without Homebrew, on macOS too: install.sh", "trady_darwin_arm64.tar.gz", "see docs/features/install.md."} {
+		if !strings.Contains(flat, w) {
+			t.Errorf("the overview lacks %q:\n%s", w, help)
+		}
+	}
+}
