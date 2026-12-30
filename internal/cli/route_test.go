@@ -272,6 +272,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
 		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segment,"},
 		{[]string{"transcript", "import", "ep2", "--from", subtitleFile(t, "ep2.srt", talkSRT)}, "imported the transcript of ep2"},
+		{[]string{"transcript", "export", "ep1", "--to", filepath.Join(t.TempDir(), "ep1.srt")}, "wrote the subtitles of ep1, 1 cue"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},

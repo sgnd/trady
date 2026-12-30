@@ -80,6 +80,9 @@ transcript) and `note`, what the transcript lacks and what of the file was
 changed. `transcript read` gives such a transcript with `imported` (`srt`
 or `vtt`), an empty `model`, and segments without `words`.
 
+`transcript export` gives `file` (the absolute path), `format` (`srt`)
+and `cue_count`.
+
 The MCP server (`trady agent mcp start`) gives each tool's result as this
 envelope too ([mcp.md](mcp.md)).
 

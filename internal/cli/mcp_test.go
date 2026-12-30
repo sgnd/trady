@@ -535,6 +535,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"transcript_import", map[string]any{"name": "ep1", "from": subs, "language": "id", "dry_run": true},
 			[]string{"transcript", "import", "ep1", "--from", subs, "--language", "id", "--dry-run"}},
 		{"transcript_read", map[string]any{"name": "ep1"}, []string{"transcript", "read", "ep1"}},
+		{"transcript_export", map[string]any{"name": "ep1", "to": filepath.Join(to, "ep1.srt"), "dry_run": true},
+			[]string{"transcript", "export", "ep1", "--to", filepath.Join(to, "ep1.srt"), "--dry-run"}},
 		{"transcript_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "remove", "ep1", "--dry-run"}},
 		{"moment_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"moment", "create", "ep1", "--dry-run"}},
 		{"moment_add", map[string]any{"name": "ep1", "start": 100, "end": 130.5, "title": "Why", "dry_run": true},

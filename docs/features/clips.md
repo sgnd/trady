@@ -45,6 +45,7 @@ unknown.
 | `transcript` | Timed text of a source, made locally or read from a subtitle file (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
 | `clip` | The file of one moment, named before its cut starts, the `.srt` and `.json` Trady wrote beside it, and whether it was rendered or why its cut failed |
+| `written` | One file an export command wrote: its path, size and SHA-256 |
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the

@@ -278,6 +278,23 @@ one in another encoding, and one with no cue Trady can use stop with
 that is not a file is `FILE_NOT_FOUND` (exit 3). The file itself is only
 read.
 
+## Subtitles of the whole recording
+
+```bash
+trady transcript export ep1 --to ./ep1.srt
+```
+
+It writes the transcript as one `.srt` on the recording's own clock, one
+cue per segment, for a video player, a video site or a translator. A
+translated file comes back in with `transcript import`. The file ends in
+`.srt`, its folder is there already, and it is the owner's only (mode
+0600), as the `.srt` beside a clip is.
+
+A file that is there stops it with `FILE_EXISTS` (exit 8). With
+`--overwrite` it replaces a file that Trady wrote there and that is still
+as Trady wrote it: a file you edited since is yours, and stays. After
+`source remove` Trady no longer knows the file as its own.
+
 ## Use
 
 ```bash

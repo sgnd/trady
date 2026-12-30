@@ -36,6 +36,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript import`: use an .srt or .vtt file as the transcript (`--from FILE`, `--language CODE`), in place of the one it has; it has no word times
 - `trady transcript read`: print the transcript
+- `trady transcript export`: write the subtitles of the whole recording to one .srt file (`--to FILE`, `--overwrite`)
 - `trady transcript remove`: remove the transcript
 - `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
@@ -70,7 +71,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 9. Every command that changes something takes `--dry-run`, which says what would change and changes nothing. Use it before a change you are unsure of.
 10. For phones, `clip create NAME --frame crop` (vertical 9:16, the middle of the picture) or `--frame blur` (the whole picture over a blurred copy). `FRAME_UNSUPPORTED` (exit 2) means the recording has no picture; cut it with `--frame original`.
 11. For a hook, `clip create NAME --heading on` draws the moment's title at the top for the moment's first 3 seconds (the caption style's `heading.for_sec`), after a teaser when there is one; `--heading-text TEXT` puts your own words on every clip, and `--heading-for all` keeps it the whole moment. A moment without a title of its own (a pick without `--title`, `Moment 1`) gets no heading: give it a `--title` or use `--heading-text`. `--teaser on` plays the moment's strongest 2 to 3 seconds of speech before the clip. `HEADING_UNSUPPORTED` (exit 2) means the recording has no picture. A clip without a teaser or a heading says why in `clip list`.
-12. `clip create` never writes over a file: `FILE_EXISTS` (exit 8) means a file is where a clip would go. Add `--overwrite` only to replace clips Trady made, or give another `--to`.
+12. `clip create` and `transcript export` never write over a file: `FILE_EXISTS` (exit 8) means a file is where the result would go. Add `--overwrite` only to replace what Trady made, or give another `--to`. An export that was edited since Trady wrote it is never replaced.
 13. Each clip gets a `.json` beside it (`3f2a9c1d.mp4`, `3f2a9c1d.json`): the recording, the times, the moment's title and score, the frame, the captions, the heading and the teaser when the clip has them, and the words spoken. Read it to pick or describe a clip; `--sidecar off` writes none.
 14. Over MCP (`trady agent mcp start`), each tool is the command of the same name (`source_add` is `source add`), its arguments are the command's flags and words, paths are absolute, and its result is the command's JSON envelope. These rules hold there too.
 15. Run `trady agent skill install` only when the human asks. As an agent you may add `--project` (the folder you work in, not the home folder) or `--dry-run`; the home-wide install answers `NEEDS_PERSON` and is the human's to run.

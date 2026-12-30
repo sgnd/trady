@@ -126,7 +126,7 @@ func (c *command) flag(name string) (flag, bool) {
 // groups are the words that stand before a verb, with what they hold.
 var groups = map[string]string{
 	"source":      "Recordings in Trady's list: add, list, show, remove",
-	"transcript":  "The timed text of a recording: create, import, read, remove",
+	"transcript":  "The timed text of a recording: create, import, read, export, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
 	"style":       "Caption styles, built in or in a file you change: list, show, export",
@@ -199,6 +199,10 @@ func init() {
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
+		{Path: "transcript export", Usage: []string{"trady transcript export NAME --to FILE [--overwrite] [--dry-run]"},
+			Short: "Write the subtitles of the whole recording to one .srt file", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagTo, flagOverwrite, flagDryRun},
+			Examples: []string{"trady transcript export ep1 --to ./ep1.srt", "trady transcript export ep1 --to ./ep1.srt --overwrite", "trady transcript export ep1 --to ./ep1.srt --dry-run"}, run: transcriptExport},
 		{Path: "transcript remove", Usage: []string{"trady transcript remove NAME [--dry-run]"}, Short: "Remove the transcript of a recording",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady transcript remove ep1", "trady transcript remove ep1 --dry-run"}, run: transcriptRemove},

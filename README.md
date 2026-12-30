@@ -202,6 +202,7 @@ N`, `--stop` and `--remove`.
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
 | `trady transcript import NAME --from FILE` | Use an `.srt` or `.vtt` file as the transcript instead of transcribing; it has no word times, so captions show one line per segment |
 | `trady transcript read NAME` | Print the transcript |
+| `trady transcript export NAME --to FILE` | Write the subtitles of the whole recording to one `.srt` file; `--overwrite` replaces one Trady wrote |
 | `trady transcript remove NAME` | Remove the transcript |
 | `trady moment create NAME` | Score the transcript and save the best moments; picks stay; `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file |
 | `trady moment add NAME --start SEC --end SEC` | Pick a moment yourself |

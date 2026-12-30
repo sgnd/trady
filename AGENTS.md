@@ -52,6 +52,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
 - `trady transcript import`: use an .srt or .vtt file as the transcript (`--from FILE`, `--language CODE`), in place of the one it has; it has no word times
 - `trady transcript read`: print the transcript
+- `trady transcript export`: write the subtitles of the whole recording to one .srt file (`--to FILE`, `--overwrite`)
 - `trady transcript remove`: remove the transcript
 - `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)

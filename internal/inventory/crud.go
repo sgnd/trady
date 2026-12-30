@@ -79,7 +79,8 @@ func GetSource(ctx context.Context, idOrName string) (Source, error) {
 }
 
 // RemoveSource takes a recording out of trady's list with every record that
-// hangs on it: its transcript, moments, clips and runs. Files on disk stay.
+// hangs on it: its transcript, moments, clips, runs and the records of the
+// files an export wrote. Files on disk stay.
 func RemoveSource(ctx context.Context, idOrName string) error {
 	s, err := GetSource(ctx, idOrName)
 	if err != nil {
@@ -98,6 +99,17 @@ func RemoveSource(ctx context.Context, idOrName string) error {
 	for _, r := range runs {
 		if r.SourceID == s.ID {
 			if err := deleteID(ctx, r.ID); err != nil {
+				return err
+			}
+		}
+	}
+	files, err := listWritten(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if f.SourceID == s.ID {
+			if err := deleteID(ctx, f.ID); err != nil {
 				return err
 			}
 		}

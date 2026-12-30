@@ -56,6 +56,7 @@ func TestParseSubtitles(t *testing.T) {
 		{"two cues at one time", "00:00:01,000 --> 00:00:04,000\na\n\n00:00:01,000 --> 00:00:05,000\nb\n", "1-5 a b", func(s Subtitles) bool { return s.Overlaps == 1 }},
 		{"broken, backward and endless times", "00:00:02,000 --> 00:00:01,000\nx\n\n00:99:00,000 --> 00:99:01,000\nx\n\n99999999:00:00,000 --> 99999999:00:01,000\nx\n\n00:00:01,000 -->\nx\n\n00:00:01,000 --> 00:00:02,000\nok --> fine\n",
 			"1-2 ok --> fine", func(s Subtitles) bool { return s.Skipped == 4 }},
+		{"a backward cue at the time of a good one", "00:00:01,000 --> 00:00:02,000\na\n\n00:00:01,000 --> 00:00:00,500\nx\n", "1-2 a", func(s Subtitles) bool { return s.Skipped == 1 }},
 		{"sounds and empty cues", "00:00:01,000 --> 00:00:02,000\n[Music]\n\n00:00:02,000 --> 00:00:03,000\n\n00:00:03,000 --> 00:00:04,000\n(low) yes (loud)\n\n00:00:04,000 --> 00:00:05,000\n...\n",
 			"3-4 (low) yes (loud)", func(s Subtitles) bool { return s.Skipped == 3 }},
 		{"past the end of the recording", "00:01:39,000 --> 00:01:45,000\nlast\n\n00:01:40,000 --> 00:01:41,000\ngone\n", "99-100 last", func(s Subtitles) bool { return s.Outside == 1 }},
