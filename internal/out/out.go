@@ -209,35 +209,101 @@ func (p *Printer) FailData(err error, data any) int {
 	return e.Exit
 }
 
-// IsAgent is true when prompts must not run.
-func IsAgent() bool {
-	if os.Getenv("TRADY_AGENT") == "1" {
+// PersonTerminal says whether a person could answer at a terminal: stdin
+// and stderr are both terminals, as komando checks.
+func PersonTerminal() bool {
+	return bothTerminals(term.IsTerminal, int(os.Stdin.Fd()), int(os.Stderr.Fd()))
+}
+
+// bothTerminals says whether isTerminal holds for both file descriptors.
+func bothTerminals(isTerminal func(int) bool, stdin, stderr int) bool {
+	return isTerminal(stdin) && isTerminal(stderr)
+}
+
+// CallerIsAgent says whether the caller an environment lookup describes is
+// an AI agent or a script, so prompts must not run and person-only commands
+// refuse. It is the one check every person-only command uses, with the
+// signals komando reads: TRADY_AGENT=1, any agent variable (agentVariables),
+// stdin or stderr that is not a terminal, or an ssh login from this computer (a
+// program that logs in to its own machine gets a terminal from sshd, so
+// that terminal proves no person).
+func CallerIsAgent(lookup func(string) (string, bool), terminal bool) bool {
+	return AgentSignal(lookup) || !terminal
+}
+
+// AgentSignal says whether the environment alone marks an AI agent:
+// TRADY_AGENT=1, an agent variable, or an ssh login from this computer.
+// A caller without one whose stdin or stderr is not a terminal may be a
+// person running a script; person-only commands ask such a caller at the
+// terminal device instead of refusing.
+func AgentSignal(lookup func(string) (string, bool)) bool {
+	if v, _ := lookup("TRADY_AGENT"); v == "1" {
 		return true
 	}
-	return !term.IsTerminal(int(os.Stdin.Fd()))
+	return AgentVariableIn(lookup) != "" || fromThisComputer(lookup)
+}
+
+// fromThisComputer reports an ssh login (SSH_CONNECTION or SSH_CLIENT)
+// whose client is a loopback address. It reads the text only: trady holds
+// no network code.
+func fromThisComputer(lookup func(string) (string, bool)) bool {
+	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT"} {
+		v, _ := lookup(k)
+		if client, _, _ := strings.Cut(strings.TrimSpace(v), " "); isLoopback(client) {
+			return true
+		}
+	}
+	return false
+}
+
+// isLoopback says whether a written address is this computer: localhost,
+// ::1, or 127.x.y.z, also as ::ffff:127.x.y.z.
+func isLoopback(addr string) bool {
+	addr = strings.ToLower(addr)
+	if addr == "localhost" || addr == "::1" {
+		return true
+	}
+	addr = strings.TrimPrefix(addr, "::ffff:")
+	parts := strings.Split(addr, ".")
+	if len(parts) != 4 || parts[0] != "127" {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || len(p) > 3 || strings.Trim(p, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // agentVariables are environment variables that AI agent tools set in the
-// shell they run commands in. The list is best effort: a tool can rename
-// them, and CODEX_SANDBOX is set only inside Codex's sandbox. It is the one
-// list; AgentVariable reads it.
-var agentVariables = []string{"CLAUDECODE", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"}
+// shell they run commands in, the same list komando reads; KOMANDO_AGENT
+// and AI_AGENT are for any other agent. A tool that sets more than one is listed with each, so
+// clearing one does not make the agent a person. The list cannot be
+// complete. KOMANDO_SSH_GATE is set by komando's ssh gate for a
+// session through it. It is the one list; AgentVariableIn reads it.
+var agentVariables = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "KOMANDO_AGENT", "AI_AGENT", "KOMANDO_SSH_GATE"}
 
-// AgentVariable is the first agent variable that is set (not empty), or "".
-func AgentVariable() string {
+// AgentVariableIn is the first agent variable the lookup has, or "". A
+// variable that is there counts whatever its value, also 0, false and
+// empty: an agent told to run `CLAUDECODE=0 trady ...` stays an agent.
+func AgentVariableIn(lookup func(string) (string, bool)) string {
 	for _, v := range agentVariables {
-		if os.Getenv(v) != "" {
+		if _, ok := lookup(v); ok {
 			return v
 		}
 	}
 	return ""
 }
 
-// AgentVariables is the list AgentVariable reads, for docs and tests.
+// AgentVariables is the list AgentVariableIn reads, for docs and tests.
 func AgentVariables() []string { return append([]string(nil), agentVariables...) }
 
 // NeedsPerson stops an agent that needs a human at a TTY.
 func NeedsPerson(what string) *Error {
+	if v := AgentVariableIn(os.LookupEnv); v != "" {
+		return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal, and %s is set, which an AI agent's shell sets", what, v)
+	}
 	return Errf(ExitPolicy, "NEEDS_PERSON", NeedsPersonHint, "%s needs a person at a terminal", what)
 }
 

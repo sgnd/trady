@@ -69,8 +69,7 @@ serves nothing.
 A tool is named after its command, with `_` for the spaces: `source add`
 is `source_add`. It serves every command an AI agent may run
 (`trady schema` says which), except `agent mcp start` itself and `agent
-skill install`. Commands for a person only (`engine install`, `model
-install`) are not served.
+skill install`. `config set links on` stops with `NEEDS_PERSON` over MCP.
 
 | Tools | Commands |
 |---|---|
@@ -79,7 +78,7 @@ install`) are not served.
 | `transcript_create`, `transcript_read`, `transcript_remove` | Transcripts |
 | `moment_create`, `moment_add`, `moment_list`, `moment_remove` | Moments |
 | `clip_create`, `clip_list` | Clips |
-| `style_list`, `style_show`, `style_export`, `engine_list`, `engine_test`, `model_list`, `model_test` | Styles, programs and models |
+| `style_list`, `style_show`, `style_export`, `engine_list`, `engine_test`, `engine_install`, `model_list`, `model_test`, `model_install` | Styles, programs and models |
 
 The arguments of a tool are its command's flags and words:
 

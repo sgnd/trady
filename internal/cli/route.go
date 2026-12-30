@@ -77,6 +77,15 @@ func confirmMany(c call, n int, what, seeThem string) *out.Error {
 	if n <= maxRemoveWithoutYes || c.on("--yes") || !isAgent() {
 		return nil
 	}
+	if !hasAgentSignal() { // a person whose stdin or stderr is not a terminal
+		typed, ok := askAtDevice(fmt.Sprintf("trady: remove %d %s? Type %q to go on: ", n, what, personPhrase))
+		if !ok {
+			return noDevice(fmt.Sprintf("removing %d %s without --yes", n, what))
+		}
+		if typed == personPhrase {
+			return nil
+		}
+	}
 	return errc(codeConfirmRequired, "removing %d %s at once needs the person's yes", n, what).
 		WithHint("see them with `" + seeThem + "`, check with --dry-run, ask the user; once they agree, run it again with --yes")
 }

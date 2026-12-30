@@ -179,3 +179,92 @@ func TestDryRunMeta(t *testing.T) {
 		t.Fatalf("dry_run kept after Reset: %s", b.String())
 	}
 }
+
+// CallerIsAgent treats every komando agent signal as an agent, whatever the
+// variable's value, and a plain terminal session as a person.
+func TestCallerIsAgent(t *testing.T) {
+	cases := []struct {
+		name     string
+		env      map[string]string
+		terminal bool
+		agent    bool
+	}{
+		{"plain terminal", map[string]string{"TERM": "xterm"}, true, false},
+		{"no terminal", nil, false, true},
+		{"TRADY_AGENT=1", map[string]string{"TRADY_AGENT": "1"}, true, true},
+		{"TRADY_AGENT=0", map[string]string{"TRADY_AGENT": "0"}, true, false},
+		{"CLAUDECODE", map[string]string{"CLAUDECODE": "1"}, true, true},
+		{"CLAUDECODE=0", map[string]string{"CLAUDECODE": "0"}, true, true},
+		{"CLAUDECODE empty", map[string]string{"CLAUDECODE": ""}, true, true},
+		{"CLAUDE_CODE_ENTRYPOINT", map[string]string{"CLAUDE_CODE_ENTRYPOINT": "cli"}, true, true},
+		{"GEMINI_CLI", map[string]string{"GEMINI_CLI": "1"}, true, true},
+		{"CODEX_SANDBOX", map[string]string{"CODEX_SANDBOX": "seatbelt"}, true, true},
+		{"CODEX_THREAD_ID", map[string]string{"CODEX_THREAD_ID": "t1"}, true, true},
+		{"CURSOR_AGENT", map[string]string{"CURSOR_AGENT": "1"}, true, true},
+		{"AI_AGENT", map[string]string{"AI_AGENT": "x"}, true, true},
+		{"KOMANDO_AGENT", map[string]string{"KOMANDO_AGENT": "1"}, true, true},
+		{"KOMANDO_SSH_GATE", map[string]string{"KOMANDO_SSH_GATE": "deploy-key"}, true, true},
+		{"ssh from this computer", map[string]string{"SSH_CONNECTION": "127.0.0.1 50000 127.0.0.1 22"}, true, true},
+		{"ssh from this computer, IPv6", map[string]string{"SSH_CONNECTION": "::1 50000 ::1 22"}, true, true},
+		{"ssh from another computer", map[string]string{"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.1 22"}, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lookup := func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+			if got := CallerIsAgent(lookup, c.terminal); got != c.agent {
+				t.Errorf("CallerIsAgent = %v, want %v", got, c.agent)
+			}
+		})
+	}
+}
+
+// A person is counted only when stdin and stderr are both terminals.
+func TestBothTerminals(t *testing.T) {
+	const stdin, stderr = 0, 2
+	cases := []struct {
+		name      string
+		terminals map[int]bool
+		want      bool
+	}{
+		{"both", map[int]bool{stdin: true, stderr: true}, true},
+		{"stdin only", map[int]bool{stdin: true}, false},
+		{"stderr only", map[int]bool{stderr: true}, false},
+		{"neither", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := bothTerminals(func(fd int) bool { return c.terminals[fd] }, stdin, stderr); got != c.want {
+				t.Errorf("bothTerminals = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// fromThisComputer reads the ssh client address as text: loopback forms
+// are this computer, a remote address or junk is not.
+func TestFromThisComputer(t *testing.T) {
+	cases := []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"SSH_CONNECTION": "127.0.0.1 50000 127.0.0.1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "127.1.2.3 50000 127.0.0.1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "::1 50000 ::1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "::ffff:127.0.0.1 50000 ::1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "localhost 50000 localhost 22"}, true},
+		{map[string]string{"SSH_CLIENT": "127.0.0.1 50000 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.1 22"}, false},
+		{map[string]string{"SSH_CLIENT": "2001:db8::1 50000 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "127.0.0 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "127.0.0.x 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "1127.0.0.1 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": ""}, false},
+		{nil, false},
+	}
+	for _, c := range cases {
+		lookup := func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+		if got := fromThisComputer(lookup); got != c.want {
+			t.Errorf("%v: fromThisComputer = %v, want %v", c.env, got, c.want)
+		}
+	}
+}
