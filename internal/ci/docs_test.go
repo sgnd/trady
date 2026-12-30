@@ -164,3 +164,33 @@ func TestCaptionsDocShowsALargerModel(t *testing.T) {
 		}
 	}
 }
+
+// The go install line in the README and the install guide builds the
+// program of this module: its path is go.mod's module and the folder of
+// package main, and both say that no release checksum is checked.
+func TestGoInstallLineMatchesGoMod(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^module (\S+)$`).FindStringSubmatch(repoFile(t, "go.mod"))
+	if m == nil {
+		t.Fatal("go.mod has no module line")
+	}
+	if !strings.Contains(repoFile(t, "cmd/trady/main.go"), "package main") {
+		t.Fatal("cmd/trady is not the program")
+	}
+	want := m[1] + "/cmd/trady@latest"
+	line := regexp.MustCompile(`(?m)^go install (\S+)$`)
+	for _, file := range []string{"README.md", "docs/features/install.md"} {
+		body := repoFile(t, file)
+		found := line.FindAllStringSubmatch(body, -1)
+		if len(found) == 0 {
+			t.Errorf("%s has no go install line", file)
+		}
+		for _, f := range found {
+			if f[1] != want {
+				t.Errorf("%s installs %s, want %s", file, f[1], want)
+			}
+		}
+		if !strings.Contains(strings.Join(strings.Fields(body), " "), "does not check a release's `checksums.txt`") {
+			t.Errorf("%s does not say what go install leaves out", file)
+		}
+	}
+}

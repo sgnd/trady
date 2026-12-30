@@ -57,6 +57,17 @@ The manifest installs the release archive for your CPU and checks it
 against the SHA-256 from the release's `checksums.txt`; update with
 `scoop update` and then `scoop update trady`.
 
+With [Go](https://go.dev/dl/) installed, on any system:
+
+```bash
+go install github.com/sgnd/trady/cmd/trady@latest
+```
+
+This builds Trady from source on your computer. Go checks the source
+against its public checksum database; it does not check a release's
+`checksums.txt`, so the ways above stay the recommended ones
+([Install](docs/features/install.md#go-install)).
+
 Or download the archive for your computer from
 [Releases](https://github.com/sgnd/trady/releases), check it against
 `checksums.txt`, unpack it, and put `trady` (`trady.exe` on Windows) in a

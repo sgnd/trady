@@ -78,6 +78,23 @@ downloaded until the `xattr` line removes its quarantine mark. A file that
 curl downloaded has no such mark, so `xattr` then says there is none. Put
 `~/.local/bin` on your `PATH` when `trady version` is not found.
 
+## go install
+
+With Go (the version in [go.mod](../../go.mod), or one that can fetch it):
+
+```bash
+go install github.com/sgnd/trady/cmd/trady@latest
+```
+
+Put `@vX.Y.Z` in place of `@latest` for one release. Go builds Trady from
+source and puts it in `$(go env GOPATH)/bin`, or in `GOBIN` when that is
+set: that folder has to be on your `PATH`. Run the line again to update.
+
+Go checks the source against its public checksum database. It does not
+check a release's `checksums.txt`, and the program it builds has no build
+provenance, so the release files (install.sh, Homebrew, Scoop or by hand)
+stay the recommended way.
+
 ## From source
 
 ```bash
@@ -97,7 +114,8 @@ stay. Copy what you want to keep first.
 
 1. Remove the program: `brew uninstall trady`, `scoop uninstall trady`,
    or delete the `trady` file that install.sh put in `/usr/local/bin`,
-   `~/.local/bin` or `TRADY_INSTALL_DIR`.
+   `~/.local/bin` or `TRADY_INSTALL_DIR`, or that `go install` put in
+   `$(go env GOPATH)/bin`.
 2. Remove the store: `rm -rf ~/.trady`, or the folder `TRADY_HOME` names.
    With `TRADY_KEYCHAIN=off` the store key is `store.key` in that folder,
    so this removes it too; with `TRADY_VAULT_PASS` the key is your
