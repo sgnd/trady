@@ -25,8 +25,13 @@ permissions:
 jobs:
   versions:
     name: Pick the release and the one before it
-    # after a Release run only when it published (green); head_branch is its tag
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # after a Release run only when it published (green) and a tag push in
+    # this repository started it; head_branch is then its tag
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
