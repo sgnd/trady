@@ -40,12 +40,16 @@ type runner struct {
 	bin  string
 	home string
 	pass string
+	path string // PATH for trady; none: the test's own
 }
 
 func (r runner) run(args ...string) (envelope, int) {
 	r.t.Helper()
 	cmd := exec.Command(r.bin, append(args, "-o", "json")...)
 	cmd.Env = append(os.Environ(), "TRADY_HOME="+r.home, "TRADY_VAULT_PASS="+r.pass, "TRADY_AGENT=1")
+	if r.path != "" {
+		cmd.Env = append(cmd.Env, "PATH="+r.path)
+	}
 	b, err := cmd.Output()
 	code := 0
 	var ee *exec.ExitError
@@ -78,6 +82,24 @@ func (r runner) fail(wantCode string, wantExit int, args ...string) {
 	}
 }
 
+// stubProbePath is PATH with an ffprobe in front that reads every file as
+// a recording with sound, 60 s long, so a test's stand-in file is added as
+// one; ffmpeg stays the machine's own, so a cut of that file still fails.
+func stubProbePath(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	name, body := "ffprobe", "#!/bin/sh\necho '"+probeJSON+"'\n"
+	if runtime.GOOS == "windows" {
+		name, body = "ffprobe.bat", "@echo "+probeJSON+"\r\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+const probeJSON = `{"format":{"duration":"60"},"streams":[{"codec_type":"audio","codec_name":"aac"}]}`
+
 func count(t *testing.T, e envelope) int {
 	t.Helper()
 	var d struct {
@@ -94,7 +116,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Skip("builds the binary")
 	}
 	home := t.TempDir()
-	r := runner{t: t, bin: buildBinary(t), home: home, pass: "4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f"}
+	r := runner{t: t, bin: buildBinary(t), home: home, pass: "4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f", path: stubProbePath(t)}
 	media := filepath.Join(home, "ep.mp4")
 	if err := os.WriteFile(media, []byte("not really a video"), 0o600); err != nil {
 		t.Fatal(err)

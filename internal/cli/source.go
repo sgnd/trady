@@ -84,8 +84,12 @@ func sourceAdd(c call) int {
 		out.P.Print(d)
 		return 0
 	}
-	// every file is read before any is added, so a file that is no
-	// recording stops the command with nothing added
+	// the store is opened first, so a store or passphrase problem is
+	// reported as such; then every file is read before any is added, so a
+	// file that is no recording stops the command with nothing added
+	if err := inventory.Ready(c.ctx); err != nil {
+		return c.fail(storeErr(err))
+	}
 	probes := make([]inventory.Source, len(add))
 	for i, e := range add {
 		pctx, cancel := media.WithTimeout(c.ctx)

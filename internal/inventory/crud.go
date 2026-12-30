@@ -35,6 +35,12 @@ func decodeRun(b []byte) (Run, error) {
 // ErrConflict means a source with that name already exists.
 var ErrConflict = errors.New("already exists")
 
+// Ready opens the store, making it when there is none, and lets it go:
+// a command checks the store and its key with it before slower work.
+func Ready(ctx context.Context) error {
+	return withDB(ctx, true, func(*sealdb.DB) error { return nil })
+}
+
 func AddSource(ctx context.Context, name, path string, probe Source) (Source, error) {
 	if name == "" {
 		name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))

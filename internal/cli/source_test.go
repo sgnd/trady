@@ -156,3 +156,19 @@ func TestSourceAddRefusesAFileWithNoSoundOrPicture(t *testing.T) {
 		t.Errorf("sound only: %+v, %v", s, err)
 	}
 }
+
+// The store is opened before any file is read, so a made-up passphrase
+// for a new store is reported as STORE_PASSPHRASE_INVALID, also for a file
+// that is no recording.
+func TestSourceAddChecksTheStoreBeforeTheFiles(t *testing.T) {
+	withRecording(t, 600)
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", "a-test-passphrase-long-enough")
+	fakeProbe(t, "")
+	notes := filepath.Join(t.TempDir(), "notes.txt")
+	writeFile(t, notes, "hello")
+	code, env := trady(t, "source", "add", notes)
+	if got, _, _ := errorOf(env); code != out.ExitUsage || got != codeStorePassphraseInvalid {
+		t.Errorf("exit %d, %v", code, env["error"])
+	}
+}
