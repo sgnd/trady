@@ -84,15 +84,24 @@ func sourceAdd(c call) int {
 		out.P.Print(d)
 		return 0
 	}
-	d := sourceAddData{Sources: []inventory.Source{}}
-	for _, e := range add {
+	// every file is read before any is added, so a file that is no
+	// recording stops the command with nothing added
+	probes := make([]inventory.Source, len(add))
+	for i, e := range add {
 		pctx, cancel := media.WithTimeout(c.ctx)
 		probe, err := media.Probe(pctx, e.path)
 		cancel()
+		if errors.Is(err, media.ErrNotMedia) {
+			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", out.SafeText(e.path), err))
+		}
 		if err != nil {
 			return c.fail(err)
 		}
-		s, err := inventory.AddSource(c.ctx, e.name, e.path, probe)
+		probes[i] = probe
+	}
+	d := sourceAddData{Sources: []inventory.Source{}}
+	for i, e := range add {
+		s, err := inventory.AddSource(c.ctx, e.name, e.path, probes[i])
 		if errors.Is(err, inventory.ErrConflict) {
 			return c.fail(errc(codeSourceExists, "a recording named %q is in Trady's list already", e.name))
 		}

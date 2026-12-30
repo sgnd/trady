@@ -26,6 +26,14 @@ func LookPath() (ffmpeg, ffprobe string) {
 	return ffmpeg, ffprobe
 }
 
+// ErrNotMedia is the error of Probe for a file that ffprobe read and found
+// to be no recording: it cannot read it, or it has no sound and no picture.
+var ErrNotMedia = errors.New("not a recording")
+
+// Probe reads the length, size and codec of the recording at path with
+// ffprobe. Without ffprobe, or when its output cannot be read, the
+// recording is kept with a note. A file ffprobe cannot read, or one with
+// no audio and no video stream, gives ErrNotMedia, with what it found.
 func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -50,8 +58,12 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	if err := cmd.Run(); err != nil {
-		out.ProbeNote = "ffprobe failed: " + strings.TrimSpace(buf.String())
-		return out, nil
+		if ctx.Err() != nil { // stopped or out of time: says nothing of the file
+			out.ProbeNote = "ffprobe failed: " + ctx.Err().Error()
+			return out, nil
+		}
+		out.ProbeNote = "ffprobe cannot read it as video or audio"
+		return out, fmt.Errorf("%w: %s", ErrNotMedia, out.ProbeNote)
 	}
 	var raw struct {
 		Format struct {
@@ -71,11 +83,17 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	if d, err := strconv.ParseFloat(raw.Format.Duration, 64); err == nil {
 		out.DurationSec = d
 	}
+	hasStream := false
 	for _, s := range raw.Streams {
+		hasStream = hasStream || s.CodecType == "audio" || s.CodecType == "video"
 		if s.CodecType == "video" {
 			out.Width, out.Height, out.Codec = s.Width, s.Height, s.CodecName
 			break
 		}
+	}
+	if !hasStream {
+		out.ProbeNote = "it has no sound and no picture"
+		return out, fmt.Errorf("%w: %s", ErrNotMedia, out.ProbeNote)
 	}
 	return out, nil
 }

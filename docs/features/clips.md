@@ -25,7 +25,11 @@ trady clip create ep1         # cut the moments that are left
 PATH...` adds each file under the name of its file. With two words, the
 first is a path when it is a file, or when it has a `/` or a recording's
 file ending (`.mp4`, `.mov`, `.wav` and the like): such a word that is not
-there stops with `FILE_NOT_FOUND`, and nothing is added.
+there stops with `FILE_NOT_FOUND`, and nothing is added. ffprobe reads
+each file before any is added: a file it cannot read as video or audio,
+or one with no sound and no picture (a text file), stops with
+`FILE_UNSUPPORTED` (exit 2), and nothing is added. Without ffprobe the
+file is added with a note, and its length stays unknown.
 
 ## Records (sealed)
 

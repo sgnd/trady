@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -99,5 +101,58 @@ func TestSourceShowAndRemove(t *testing.T) {
 	}
 	if code, _ := trady(t, "source", "remove", "ep1"); code != out.ExitNotFound {
 		t.Errorf("second remove: exit %d", code)
+	}
+}
+
+// fakeProbe puts an ffprobe on PATH that reads a .txt file as the streams
+// in txt (its "streams" list), or fails on it as ffprobe fails on a file it
+// cannot read when txt is "". Any other file has sound only, 12.5 s long.
+func fakeProbe(t *testing.T, txt string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	bad := "echo 'Invalid data found when processing input' >&2; exit 1"
+	if txt != "" {
+		bad = "printf '%s' '{\"format\":{},\"streams\":" + txt + "}'"
+	}
+	body := "#!/bin/sh\neval f=\\${$#}\ncase \"$f\" in\n*.txt) " + bad + " ;;\n" +
+		"*) printf '%s' '{\"format\":{\"duration\":\"12.5\"},\"streams\":[{\"codec_type\":\"audio\",\"codec_name\":\"aac\"}]}' ;;\nesac\n"
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+}
+
+// A file ffprobe cannot read, or one with no sound and no picture (a text
+// file), is no recording: source add stops with FILE_UNSUPPORTED, exit 2,
+// and adds none of the files it was given, also not the good one before
+// it. A file with sound only is a recording.
+func TestSourceAddRefusesAFileWithNoSoundOrPicture(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	dir := t.TempDir()
+	good, notes := filepath.Join(dir, "talk.mp4"), filepath.Join(dir, "notes.txt")
+	writeFile(t, good, "x")
+	writeFile(t, notes, "hello")
+	for _, c := range []struct{ name, streams string }{
+		{"ffprobe cannot read it", ""},
+		{"no audio or video stream", `[{"codec_type":"data"}]`},
+	} {
+		fakeProbe(t, c.streams)
+		code, env := trady(t, "source", "add", good, notes)
+		got, msg, _ := errorOf(env)
+		if code != out.ExitUsage || got != codeFileUnsupported || !strings.Contains(msg, "notes.txt") {
+			t.Errorf("%s: exit %d, %v", c.name, code, env["error"])
+		}
+		if all, _ := inventory.ListSources(ctx); len(all) != 1 {
+			t.Errorf("%s: a refused add left %d recordings, want 1", c.name, len(all))
+		}
+	}
+	if code, env := trady(t, "source", "add", "pod", good); code != 0 {
+		t.Fatalf("sound only: exit %d, %v", code, env)
+	}
+	if s, err := inventory.GetSource(ctx, "pod"); err != nil || s.DurationSec != 12.5 || s.ProbeNote != "" {
+		t.Errorf("sound only: %+v, %v", s, err)
 	}
 }
