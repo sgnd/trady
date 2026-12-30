@@ -86,7 +86,9 @@ func sourceAdd(c call) int {
 	}
 	// the store is opened first, so a store or passphrase problem is
 	// reported as such; then every file is read before any is added, so a
-	// file that is no recording stops the command with nothing added
+	// file that is no recording stops the command with nothing added.
+	// Ready makes the store when there is none, so a refused first add
+	// leaves an empty store behind; that store is what the next add uses.
 	if err := inventory.Ready(c.ctx); err != nil {
 		return c.fail(storeErr(err))
 	}
