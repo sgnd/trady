@@ -194,3 +194,31 @@ func TestGoInstallLineMatchesGoMod(t *testing.T) {
 		}
 	}
 }
+
+// The skill's header follows the Agent Skills format
+// (agentskills.io/specification), so a directory that reads the file from
+// the repository can list it: the name is its folder's, and the
+// description is one plain line of at most 1024 characters.
+func TestSkillHeaderFollowsTheFormat(t *testing.T) {
+	parts := strings.SplitN(repoFile(t, "skills/trady/SKILL.md"), "---\n", 3)
+	if len(parts) != 3 || parts[0] != "" {
+		t.Fatal("SKILL.md does not start with a header")
+	}
+	fields := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(parts[1]), "\n") {
+		k, v, ok := strings.Cut(line, ": ")
+		if !ok || strings.Contains(v, ": ") || strings.Contains(v, " #") {
+			t.Errorf("the header line %q is not a plain key: value", line)
+		}
+		fields[k] = v
+	}
+	if fields["name"] != "trady" {
+		t.Errorf("name %q, want the folder's, trady", fields["name"])
+	}
+	if d := fields["description"]; d == "" || len([]rune(d)) > 1024 {
+		t.Errorf("a description of %d characters", len([]rune(d)))
+	}
+	if fields["license"] != "AGPL-3.0-only" {
+		t.Errorf("license %q", fields["license"])
+	}
+}

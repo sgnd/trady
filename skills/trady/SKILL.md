@@ -1,6 +1,7 @@
 ---
 name: trady
 description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves Trady, local recordings, transcripts, moments, clips, or ~/.trady.
+license: AGPL-3.0-only
 ---
 
 # Trady
