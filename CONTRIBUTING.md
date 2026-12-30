@@ -33,14 +33,11 @@ make test     # unit tests
 
 ## Mutation testing
 
-Before a tag, the Go files changed since the last release run through
-[gremlins](https://github.com/go-gremlins/gremlins) v0.5.0: it changes the
-code in small ways, and the tests must fail on each change. The workflow
-[`mutation.yml`](.github/workflows/mutation.yml) runs one job per changed
-file, with a time limit inside each job. To run it, open the Actions tab,
-choose "Mutation" and "Run workflow"; set the list of files and the base tag
-in the workflow first. The logs and the artifacts hold counts only. A change
-that no test catches gets its test before the tag.
+Before a tag, the Go files changed since the last release go through
+mutation testing: the code is changed in small ways, and the tests must
+fail on each change. It runs outside public CI, because its report lists
+the changes no test caught. A change that no test catches gets its test
+before the tag.
 
 ## Before you add something
 
@@ -87,6 +84,28 @@ line for that tag. `install.sh` reads the latest
 release from GitHub, which skips pre-releases, so a pre-release reaches only
 someone who asks for it with `TRADY_VERSION=v1.0.0-rc.1`. It is immutable
 like any release: a second test takes the next number (`v1.0.0-rc.2`).
+
+## Make a release
+
+A tag waits until these checks are green on the commit it tags:
+
+1. **CI** ([`ci.yml`](.github/workflows/ci.yml)): lint, unit tests, the
+   transcription run, the build on every platform, the Windows run and the security
+   checks. `release.yml` runs it again before it builds.
+2. **Budgets** ([`budgets.yml`](.github/workflows/budgets.yml)): the
+   linux/amd64 release binary stays under its size limit, and
+   `trady version` starts under its time limit. The limits and how they
+   were chosen are written in the workflow; raise one only in its own
+   pull request that says why.
+3. **Install check** ([`install-check.yml`](.github/workflows/install-check.yml)):
+   push a pre-release tag first (see below). When its release is
+   published, the check installs it with `install.sh` on Linux and macOS
+   and from the zip on Windows, runs `trady version` and
+   `trady doctor -o json`, then installs the release before it with
+   `TRADY_VERSION` to prove the rollback. It runs again after the release
+   itself, and by hand from the Actions tab for any tag.
+4. **Mutation testing** (see "Mutation testing"): every change on the
+   changed lines is caught.
 
 ## The Homebrew formula
 
