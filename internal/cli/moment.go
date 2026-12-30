@@ -67,7 +67,7 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	if peaks := media.PeakMoments(src.ID, sig, src.DurationSec, media.MomentCount(src.DurationSec)); len(peaks) > 0 {
 		return peaks, "found on the peaks of " + andList(sig.Local()) + " (" + why + ")"
 	}
-	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (" + why + ")"
+	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows, not analysed, so no score (" + why + ")"
 }
 
 // wordsNote says how the windows of a transcript in the language lang were
@@ -478,7 +478,11 @@ func (d momentListData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-8s %-6s %-12s %7s %7s  %s\n", "ID", "SCORE", "CATEGORY", "START", "END", "TITLE")
 	for _, m := range d.Moments {
-		fmt.Fprintf(&b, "%-8s %-6d %-12s %7.1f %7.1f  %s\n", shortID(m.ID), m.Score, m.Category, m.StartSec, m.EndSec, out.SafeText(m.Title))
+		score := strconv.Itoa(m.Score)
+		if m.Score == 0 { // a window nothing analysed; a scored one has 1 to 99, a pick 100
+			score = "-"
+		}
+		fmt.Fprintf(&b, "%-8s %-6s %-12s %7.1f %7.1f  %s\n", shortID(m.ID), score, m.Category, m.StartSec, m.EndSec, out.SafeText(m.Title))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }

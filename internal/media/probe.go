@@ -430,7 +430,12 @@ func silenceValue(line, key string) (float64, bool) {
 	return v, err == nil
 }
 
-// SuggestMoments builds evenly spaced placeholder moments when AI scoring is not available.
+// NoCategory is the category of a window nothing analysed.
+const NoCategory = "none"
+
+// SuggestMoments builds evenly spaced windows when nothing could score the
+// recording. Nothing analysed them, so they get no score (0) and the
+// category NoCategory.
 func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 	if durationSec <= 0 {
 		durationSec = 60
@@ -444,7 +449,6 @@ func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 	if n > MaxMoments {
 		n = MaxMoments
 	}
-	cats := []string{"story", "quotable", "informational", "hot take"}
 	for i := 0; i < n; i++ {
 		start := float64(i) * (durationSec / float64(n))
 		end := start + clipLen
@@ -454,15 +458,10 @@ func SuggestMoments(sourceID string, durationSec float64) []inventory.Moment {
 		if end-start < 5 {
 			continue
 		}
-		score := 90 - i*5
-		if score < 50 {
-			score = 50
-		}
 		out = append(out, inventory.Moment{
 			SourceID: sourceID,
 			Title:    fmt.Sprintf("Moment %d", i+1), // evenTitle
-			Category: cats[i%len(cats)],
-			Score:    score,
+			Category: NoCategory,
 			StartSec: start,
 			EndSec:   end,
 		})

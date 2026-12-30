@@ -345,11 +345,11 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 // speech holds no window to score.
 func TestScoredNoteSaysWhyItFellBack(t *testing.T) {
 	src := inventory.Source{ID: "s", DurationSec: 600}
-	if _, how := scored(context.Background(), src, nil, "", media.Signals{}); how != "evenly spaced windows (no transcript, or no speech in it)" {
+	if _, how := scored(context.Background(), src, nil, "", media.Signals{}); how != "evenly spaced windows, not analysed, so no score (no transcript, or no speech in it)" {
 		t.Errorf("no transcript: note %q", how)
 	}
 	speech := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "and then we talked"}}
-	if _, how := scored(context.Background(), src, speech, "", media.Signals{}); how != "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)" {
+	if _, how := scored(context.Background(), src, speech, "", media.Signals{}); how != "evenly spaced windows, not analysed, so no score (no 15 to 60 s span of the transcript ends on a sentence end)" {
 		t.Errorf("speech without a full stop: note %q", how)
 	}
 }
@@ -415,5 +415,15 @@ func TestMomentRemoveSaysClipFilesStay(t *testing.T) {
 		if _, err := os.Stat(file); err != nil {
 			t.Errorf("%v: the clip file went: %v", args, err)
 		}
+	}
+}
+
+// A window that nothing analysed lists "-" for its score and "none" for
+// its category, never a number that reads as a ranking.
+func TestMomentListShowsNoScoreForBlindWindows(t *testing.T) {
+	d := momentListData{Count: 1, Moments: []inventory.Moment{{ID: "abcdefgh1", Title: "Moment 1", Category: media.NoCategory, StartSec: 0, EndSec: 45}}}
+	fields := strings.Fields(strings.Split(d.Text(), "\n")[1])
+	if len(fields) < 3 || fields[1] != "-" || fields[2] != "none" {
+		t.Errorf("row %q", fields)
 	}
 }

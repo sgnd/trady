@@ -63,7 +63,9 @@ the next word, never before its own last word starts. Speech that runs on with o
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
-windows. The `selection` field in the result says which and why.
+windows. Nothing analysed those, so they get no score (`score` 0, `-` in
+`moment list`) and the category `none`. The `selection` field in the
+result says which and why.
 `--signals` adds loudness, chat and scene changes to the score
 ([Signals](#signals)).
 
