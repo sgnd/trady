@@ -263,7 +263,7 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	want := []string{"rm -rf ~/.trady", "deletes your records", "TRADY_HOME", "store.key",
-		"security delete-generic-password -a trady", "brew uninstall trady", "scoop uninstall trady"}
+		"security delete-generic-password -a trady -s \"trady vault", "security find-generic-password -a trady", "brew uninstall trady", "scoop uninstall trady"}
 	for _, dir := range skillDirs {
 		want = append(want, "~/"+dir+"/trady/SKILL.md", "`"+dir+"/trady/SKILL.md")
 	}

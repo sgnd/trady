@@ -76,10 +76,12 @@ stay. Copy what you want to keep first.
    With `TRADY_KEYCHAIN=off` the store key is `store.key` in that folder,
    so this removes it too; with `TRADY_VAULT_PASS` the key is your
    passphrase.
-3. On macOS, remove the store key from the Keychain. See it with
-   `security find-generic-password -a trady`, then remove it with
-   `security delete-generic-password -a trady`. Each run removes one key;
-   run it again for each other `TRADY_HOME` you used, until it says the
+3. On macOS, remove the store key from the Keychain. Its service is
+   `trady vault` and 12 letters and digits, one per `TRADY_HOME`. See it
+   with `security find-generic-password -a trady`, in the line
+   `"svce"<blob>="trady vault ..."`, then remove that item by its name:
+   `security delete-generic-password -a trady -s "trady vault <letters>"`.
+   Repeat for each other `TRADY_HOME` you used, until the find says the
    item could not be found.
 4. Remove the agent skill. `trady agent skill install` writes
    `~/.claude/skills/trady/SKILL.md` and `~/.agents/skills/trady/SKILL.md`;
