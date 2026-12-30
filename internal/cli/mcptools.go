@@ -70,6 +70,7 @@ var toolArgs = map[string][]toolArg{
 	"source show":       {argName},
 	"source remove":     {argName},
 	"transcript create": {argName},
+	"transcript import": {argName},
 	"transcript read":   {argName},
 	"transcript remove": {argName},
 	"moment create":     {argName},

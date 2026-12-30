@@ -200,6 +200,7 @@ N`, `--stop` and `--remove`.
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
 | `trady source remove NAME` | Take a recording and its records out of Trady's list; your files stay; a link's video goes with the folder Trady made for it |
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
+| `trady transcript import NAME --from FILE` | Use an `.srt` or `.vtt` file as the transcript instead of transcribing; it has no word times, so captions show one line per segment |
 | `trady transcript read NAME` | Print the transcript |
 | `trady transcript remove NAME` | Remove the transcript |
 | `trady moment create NAME` | Score the transcript and save the best moments; picks stay; `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file |

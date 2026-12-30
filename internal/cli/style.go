@@ -79,7 +79,7 @@ func boxText(box string) string {
 }
 
 // styleNote says what a style does not cover.
-const styleNote = "a style shapes word-by-word captions and the heading; a transcript without word times gets one plain line per segment, and `trady transcript create` again gives it word times"
+const styleNote = "a style shapes word-by-word captions and the heading; a transcript without word times gets one plain line per segment, and `trady transcript create` gives it word times"
 
 func styleShow(c call) int {
 	if err := c.want("STYLE"); err != nil {

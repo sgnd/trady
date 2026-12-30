@@ -951,7 +951,7 @@ func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs [
 
 // captionsNote says how the captions of a run are made: burned in or saved
 // beside each clip, word by word when the transcript has word times, else
-// one line per segment (an older transcript); or why there are none.
+// one line per segment (an imported or an older transcript); or why there are none.
 func captionsNote(mode, from string, segs []inventory.Segment) string {
 	switch {
 	case mode == captionsOff:
@@ -971,7 +971,7 @@ func captionsNote(mode, from string, segs []inventory.Segment) string {
 	if mode == captionsFile {
 		return fmt.Sprintf("%s, %s (%s)", how, from, plural(len(segs), "segment"))
 	}
-	return fmt.Sprintf("%s one line per segment, %s (%s); run `trady transcript create` again for word by word", how, from, plural(len(segs), "segment"))
+	return fmt.Sprintf("%s one line per segment, %s (%s); the transcript has no word times; `trady transcript create` makes one that has", how, from, plural(len(segs), "segment"))
 }
 
 func clipList(c call) int {

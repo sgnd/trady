@@ -513,6 +513,7 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "out")
 	modelFile := filepath.Join(t.TempDir(), "good.bin")
 	writeFile(t, modelFile, string(fakeModel(t)))
+	subs := subtitleFile(t, "ep1.srt", talkSRT)
 	c := startMCP(t)
 	cases := []struct {
 		tool string
@@ -531,6 +532,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"source_show", map[string]any{"name": "nosuch"}, []string{"source", "show", "nosuch"}},
 		{"source_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"source", "remove", "ep1", "--dry-run"}},
 		{"transcript_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "create", "ep1", "--dry-run"}},
+		{"transcript_import", map[string]any{"name": "ep1", "from": subs, "language": "id", "dry_run": true},
+			[]string{"transcript", "import", "ep1", "--from", subs, "--language", "id", "--dry-run"}},
 		{"transcript_read", map[string]any{"name": "ep1"}, []string{"transcript", "read", "ep1"}},
 		{"transcript_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "remove", "ep1", "--dry-run"}},
 		{"moment_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"moment", "create", "ep1", "--dry-run"}},

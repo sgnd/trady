@@ -42,7 +42,7 @@ unknown.
 | Record | What it holds |
 |---|---|
 | `source` | Path of a local media file, plus duration and size when ffprobe is installed |
-| `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
+| `transcript` | Timed text of a source, made locally or read from a subtitle file (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
 | `clip` | The file of one moment, named before its cut starts, the `.srt` and `.json` Trady wrote beside it, and whether it was rendered or why its cut failed |
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
@@ -86,6 +86,11 @@ words. An Indonesian word also counts with the particle
 need no words (questions, exclamations, numbers, speech pace), and
 `selection` says it was scored without cue words. A transcript without a
 language, made before Trady kept one, is scored in English as before.
+A transcript imported from a subtitle file
+([captions.md](captions.md#use-a-subtitle-file)) has no word times, so its
+windows sit on the edges of its cues: a moment can start in the middle of
+a sentence when a cue does. An edge moves only into a silence outside the
+cues, since one inside a cue can be a pause between its words.
 `moment create` replaces the scored moments of the last scoring. A
 window it makes again (the same start and end) keeps its moment ID and
 its clip records, so the clips Trady cut for it stay Trady's and
@@ -324,7 +329,7 @@ wholly inside the moment. A teaser in the moment's first 3 seconds is
 taken only when no later one fits, since the clip plays those seconds
 right after it; between two teasers that score the same, the earlier one
 wins. A moment without 2 to 3 seconds of speech with word times (no
-transcript, a transcript made by v0.0.1, silence) is cut without a
+transcript, one imported from a subtitle file or made by v0.0.1, silence) is cut without a
 teaser: `clip list` notes why, and the result's `teaser_note` counts those
 clips.
 

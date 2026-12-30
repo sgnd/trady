@@ -73,6 +73,13 @@ words, and each scored moment then has `signals`: `signal` (`words`,
 `points`, what it added to the score ([clips.md](clips.md#signals)).
 Without them the result is as before.
 
+`transcript import` gives `file` (the absolute path), `format` (`srt` or
+`vtt`), `segment_count`, `word_count` (always 0: a subtitle file gives no
+word its own time), `skipped_count`, `replaced` (the recording had a
+transcript) and `note`, what the transcript lacks and what of the file was
+changed. `transcript read` gives such a transcript with `imported` (`srt`
+or `vtt`), an empty `model`, and segments without `words`.
+
 The MCP server (`trady agent mcp start`) gives each tool's result as this
 envelope too ([mcp.md](mcp.md)).
 
@@ -144,7 +151,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `LINK_FETCH_FAILED`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `FILE_UNSUPPORTED`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STYLE_INVALID`, `LINK_INVALID`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FILE_UNSUPPORTED`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `SUBTITLE_INVALID`, `STYLE_INVALID`, `LINK_INVALID`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED`, `LINKS_ON_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |

@@ -230,6 +230,54 @@ later. The result of `clip create` and its `--dry-run` name the style
 (`style`) and the file (`style_file`); the `.json` beside each clip
 names the file without its folder ([Output](output.md#clip-sidecar)).
 
+## Use a subtitle file
+
+When you have subtitles of the recording, use them instead of
+transcribing. This needs no whisper-cli and no model:
+
+```bash
+trady transcript import ep1 --from ./ep1.srt
+trady transcript import ep1 --from ./ep1.id.vtt --language id
+trady moment create ep1       # score the moments from it
+```
+
+The file takes the place of the transcript the recording has; `--dry-run`
+says so and changes nothing. `--language` names the file's language for
+the cue words moments are scored with; without it, moments are scored in
+English.
+
+| | With `transcript create` | With `transcript import` |
+|---|---|---|
+| Word times | Each word has its own | None |
+| Captions in a clip | Word by word, in the style | One plain line per segment; the style's word colours do not apply |
+| Teaser | Yes | None: a clip is cut without it, with a note |
+| Scored moments | Edges by word | Edges by cue |
+
+A `.vtt` with a time inside its lines for each word is read by the line
+too. The result says that word times are missing, and so does the
+`captions` field of `clip create`.
+
+What Trady makes of the file:
+
+- What the file holds decides its form, not its name: a file that starts
+  with `WEBVTT` is a `.vtt`, else it is an `.srt`. The text is UTF-8, or
+  UTF-16 with a byte order mark.
+- Tags (`<i>`, `<font>`, `<v Name>`, `{\an8}`), control characters and
+  characters that turn the direction of the text are dropped.
+- Cues out of order are put in order. A cue that runs into the next one
+  ends where the next one starts; two cues at the same time become one.
+- A line that a rolling caption shows again from the cue before it is
+  kept once.
+- A cue that is only a sound (`[Music]`), has no text, has broken times,
+  is over 1,000 characters, or starts after the end of the recording is
+  skipped, and the result counts it.
+
+A file over 16 MiB, one with more than 100,000 cues or 400 in a minute,
+one in another encoding, and one with no cue Trady can use stop with
+`SUBTITLE_INVALID` (exit 2), and the transcript stays as it was. A path
+that is not a file is `FILE_NOT_FOUND` (exit 3). The file itself is only
+read.
+
 ## Use
 
 ```bash

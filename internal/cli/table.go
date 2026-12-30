@@ -40,7 +40,7 @@ var (
 	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from where the moment starts (after a teaser, when the clip has one): 1 to 60 seconds, or all for the whole moment; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
-	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
+	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; when not given, whisper.cpp finds it (auto), and an imported file's is not known"}
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
@@ -126,7 +126,7 @@ func (c *command) flag(name string) (flag, bool) {
 // groups are the words that stand before a verb, with what they hold.
 var groups = map[string]string{
 	"source":      "Recordings in Trady's list: add, list, show, remove",
-	"transcript":  "The timed text of a recording: create, read, remove",
+	"transcript":  "The timed text of a recording: create, import, read, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
 	"style":       "Caption styles, built in or in a file you change: list, show, export",
@@ -192,6 +192,10 @@ func init() {
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
 			Flags: append([]flag{flagLanguage}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
 			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
+		{Path: "transcript import", Usage: []string{"trady transcript import NAME --from FILE [--language CODE] [--dry-run]"},
+			Short: "Use an .srt or .vtt file as the transcript of a recording", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagFrom, flagLanguage, flagDryRun},
+			Examples: []string{"trady transcript import ep1 --from ./ep1.srt", "trady transcript import ep1 --from ./ep1.id.vtt --language id", "trady transcript import ep1 --from ./ep1.srt --dry-run"}, run: transcriptImport},
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},

@@ -54,6 +54,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 	model := filepath.Join(elsewhere, "ggml-base.bin")
 	writeFile(t, model, string(fakeModel(t)))
 	ms, _ := inventory.ListMoments(ctx, src.ID)
+	subs := subtitleFile(t, "ep1.srt", talkSRT)
 
 	rows := []struct {
 		args []string
@@ -62,6 +63,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		{[]string{"source", "add", "ep2", media}, "would add ep2"},
 		{[]string{"source", "remove", "ep1"}, "would remove ep1"},
 		{[]string{"transcript", "create", "ep1"}, "in place of the one it has"},
+		{[]string{"transcript", "import", "ep1", "--from", subs}, "in place of the one it has"},
 		{[]string{"transcript", "remove", "ep1"}, "would remove the transcript"},
 		{[]string{"moment", "create", "ep1"}, "would score"},
 		{[]string{"moment", "add", "ep1", "--start", "500", "--end", "530"}, "would pick"},
@@ -71,7 +73,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		{[]string{"engine", "install", "ffmpeg"}, "to install it on"},
 		{[]string{"model", "install", "base", "--from", model}, "would copy"},
 		{[]string{"agent", "skill", "install", "--project"}, "would create"},
-		{[]string{"agent", "mcp", "start"}, "would serve 29 tools over MCP"},
+		{[]string{"agent", "mcp", "start"}, "would serve 30 tools over MCP"},
 		{[]string{"config", "set", "links", "on"}, "would ask a person at a terminal"},
 		{[]string{"style", "export", "boxed", "--to", filepath.Join(elsewhere, "boxed.json")}, "would write the style boxed"},
 	}

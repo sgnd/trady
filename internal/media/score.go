@@ -148,11 +148,19 @@ func windowEnd(segs []inventory.Segment, j int) float64 {
 // quietStart moves the start of a window that opens on segs[i] into the
 // last silence of the audio before its first word, after the start of the
 // word before: leadIn before the speech starts, or the start of that
-// silence when it is shorter. Without such a silence the start stays.
+// silence when it is shorter. Without such a silence the start stays. When
+// the segment before has no word times, a silence inside it may be a pause
+// between its words, so only the time after its end is searched.
 func quietStart(segs []inventory.Segment, i int, start float64, quiet Quiet) float64 {
 	word, from := segs[i].StartSec, max(segs[i].StartSec-search, 0)
 	if i > 0 {
 		from = max(from, min(lastWordStart(segs[i-1]), word))
+		if len(segs[i-1].Words) == 0 {
+			from = max(from, min(segs[i-1].EndSec, word))
+		}
+	}
+	if from >= word {
+		return start
 	}
 	spans := quiet(from, word)
 	if len(spans) == 0 {
@@ -166,7 +174,9 @@ func quietStart(segs []inventory.Segment, i int, start float64, quiet Quiet) flo
 // silence of the audio after its last word starts and before the next
 // segment: leadIn after the speech ends, or the end of that silence when
 // it is shorter. A silence from the last word's start on (a soft
-// recording) does not show where the word ends, so the end stays.
+// recording) does not show where the word ends, so the end stays. When
+// segs[j] has no word times, a silence that ends inside it may be a pause
+// between its words, so the end stays too.
 func quietEnd(segs []inventory.Segment, j int, end float64, quiet Quiet) float64 {
 	from, to := lastWordStart(segs[j]), segs[j].EndSec+search
 	if j+1 < len(segs) {
@@ -177,6 +187,9 @@ func quietEnd(segs []inventory.Segment, j int, end float64, quiet Quiet) float64
 		return end
 	}
 	s := spans[len(spans)-1]
+	if len(segs[j].Words) == 0 && s.End < min(segs[j].EndSec, to) {
+		return end
+	}
 	return min(s.Start+leadIn, s.End)
 }
 
@@ -196,10 +209,14 @@ func scoreText(text string, dur float64, cues cueList) (float64, string) {
 	words := strings.Fields(lower)
 	score := baseScore
 	best, bestHits := "story", 0
+	bare := make([]string, len(words)) // without the punctuation around them
+	for i, w := range words {
+		bare[i] = strings.TrimFunc(w, notLetter)
+	}
 	for _, cat := range categories {
 		hits := 0
 		for _, cue := range cues.words[cat] {
-			hits += countPhrase(words, cue, cues.endings)
+			hits += countPhrase(bare, cue, cues.endings)
 		}
 		score += float64(min(hits, 4)) * 6
 		if hits > bestHits {
@@ -221,15 +238,24 @@ func scoreText(text string, dur float64, cues cueList) (float64, string) {
 	return score, best
 }
 
-// countPhrase counts phrase in words. A word matches its cue word as it
-// is, or with one of endings after it.
+// countPhrase counts phrase in words, which have no punctuation around
+// them. A word matches its cue word as it is, or with one of endings after
+// it.
 func countPhrase(words []string, phrase string, endings []string) int {
-	p := strings.Fields(phrase)
 	n := 0
+	if !strings.Contains(phrase, " ") {
+		for _, w := range words {
+			if cueMatch(w, phrase, endings) {
+				n++
+			}
+		}
+		return n
+	}
+	p := strings.Fields(phrase)
 	for i := 0; i+len(p) <= len(words); i++ {
 		ok := true
 		for k, w := range p {
-			if !cueMatch(strings.TrimFunc(words[i+k], notLetter), w, endings) {
+			if !cueMatch(words[i+k], w, endings) {
 				ok = false
 				break
 			}

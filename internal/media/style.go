@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -134,7 +133,10 @@ func IsStyleFile(v string) bool {
 // style file gives ErrStyleInvalid. Only a regular file is read, so a
 // pipe or a device cannot make it wait or read without end.
 func ReadStyleFile(path string) (Style, error) {
-	f, err := openStyleFile(path)
+	f, err := OpenRegular(path)
+	if errors.Is(err, ErrNotRegular) {
+		return Style{}, fmt.Errorf("%w: %w", ErrStyleInvalid, err)
+	}
 	if err != nil {
 		return Style{}, err
 	}
@@ -144,25 +146,6 @@ func ReadStyleFile(path string) (Style, error) {
 		return Style{}, err
 	}
 	return ParseStyle(b)
-}
-
-// openStyleFile opens path without waiting for a writer (a pipe put there
-// after a look would make a plain open wait), then checks on the open
-// handle that it is a regular file.
-func openStyleFile(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
-	if err != nil {
-		return nil, err
-	}
-	fi, err := f.Stat()
-	if err == nil && !fi.Mode().IsRegular() {
-		err = fmt.Errorf("%w: it is not a regular file", ErrStyleInvalid)
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
 }
 
 // ParseStyle reads a style file: one JSON object of StyleFormat with every
