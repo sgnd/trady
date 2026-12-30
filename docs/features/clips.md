@@ -275,7 +275,8 @@ title cannot restyle the heading: style blocks such as `{\an8}` and
 braces are dropped; `<`, `>` and a backslash stay as plain characters
 (a backslash gets an invisible word joiner after it, so `\N` stays text). When this ffmpeg has no libass, or a title has no text left
 once markup is dropped, the clip is cut without a heading, and
-`clip list` notes why. A
+`clip list` notes why; `heading_note` also counts the clips cut without
+libass. A
 recording that ffprobe read and found no picture in has nothing to draw
 on: `--heading` stops with `HEADING_UNSUPPORTED` (exit 2) before a run
 starts.

@@ -522,7 +522,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	// this run wrote
 	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
-	rendered, untitled, noTeaser := 0, 0, 0
+	rendered, untitled, unburned, noTeaser := 0, 0, 0, 0
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -617,6 +617,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			if job.Heading != "" {
 				sideHead = &sidecarHeading{Text: headText, StartSec: headFrom, EndSec: headEnd, Burned: res.Heading}
 				if !res.Heading {
+					unburned++
 					notes = append(notes, "heading not burned in (this ffmpeg has no libass)")
 				}
 			}
@@ -641,9 +642,15 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
 		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode}
+	var headNotes []string
 	if untitled > 0 {
-		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
-			untitled, len(moments), shellQuote(src.Name))
+		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own", untitled, len(moments)))
+	}
+	if unburned > 0 {
+		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading burned in: this ffmpeg has no libass (see `trady doctor`)", unburned, len(moments)))
+	}
+	if len(headNotes) > 0 {
+		d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`"
 	}
 	if noTeaser > 0 {
 		d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
@@ -715,7 +722,7 @@ type clipCreateData struct {
 	Width       int         `json:"width,omitempty"`        // of each clip; 0 when the recording's size is unknown
 	Height      int         `json:"height,omitempty"`       // of each clip
 	Heading     string      `json:"heading"`                // on: a heading at the top of each clip; `clip list` notes a clip without one
-	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading because their moment has no title of its own
+	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading: their moment has no title of its own, or this ffmpeg has no libass
 	Teaser      string      `json:"teaser"`                 // on: the moment's peak before each clip; `clip list` notes a clip without one
 	TeaserNote  string      `json:"teaser_note,omitempty"`  // how many clips have no teaser because their moment has no speech with word times
 	Loudness    string      `json:"loudness"`               // on: the sound of each clip brought to one level

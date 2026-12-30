@@ -263,7 +263,8 @@ func TestClipCreateTeaserWithoutSpeech(t *testing.T) {
 func TestClipCreateHeadingWithoutLibass(t *testing.T) {
 	_, m, to := withSpeech(t)
 	t.Setenv("FAKE_NO_ASS", "1")
-	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading", "on"); code != 0 {
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading", "on")
+	if note, _ := resultOf(env)["heading_note"].(string); code != 0 || !strings.Contains(note, "1 of 1 clips have no heading burned in: this ffmpeg has no libass") {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	clips, _ := inventory.ListClips(t.Context(), m.SourceID)

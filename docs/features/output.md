@@ -32,7 +32,7 @@ style file of `--style`; none for a built-in style), `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
 clip when it is known, `heading`, `teaser` and `loudness` (`on` or `off`), with
 `heading_note` when some clips got no heading because their moment has
-no title of its own, `teaser_note` when some clips got no teaser because
+no title of its own or this ffmpeg has no libass, `teaser_note` when some clips got no teaser because
 their moment has no 2 to 3 seconds of speech with word times, and
 `sidecar` (`on` or `off`); `--dry-run` adds `filter`, the ffmpeg video
 filter of a vertical frame, `heading_text` and `heading_for` with a
