@@ -1,0 +1,72 @@
+# Budgets: the release binary for linux/amd64 must stay under a size limit,
+# and `trady version` must start under a time limit. A tag waits for this
+# check (CONTRIBUTING.md, "Make a release").
+#
+# How the limits were chosen:
+# - SIZE_LIMIT: the v1.8.0 release binary for linux/amd64 is 4,706,464 bytes.
+#   5,400,000 is that plus about 15%, room for a few releases of normal
+#   growth; a new dependency or an embedded file that passes it is a choice
+#   made on purpose, in its own pull request that raises the limit.
+# - START_LIMIT_MS: the 18th fastest of 20 starts of `trady version`, in
+#   milliseconds, so one or two slow starts on a shared runner do not fail it. A static Go binary that only prints its version starts in
+#   a few tens of milliseconds on a GitHub runner; 150 leaves room for a slow
+#   runner and still fails when start-up work (opening the store, reading
+#   models, the network) creeps into the path. Each run prints the measured
+#   values, so the limit can be tightened from them.
+name: Budgets
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  budgets:
+    name: Size and start time (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SIZE_LIMIT: "5400000"
+      START_LIMIT_MS: "150"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
+      # the same build as the release archive: make build and make dist share
+      # GOBUILD (CGO_ENABLED=0, -trimpath, -s -w)
+      - name: Build the release binary
+        env:
+          GOOS: linux
+          GOARCH: amd64
+        run: make build BIN="$RUNNER_TEMP/bin/trady"
+      - name: Size
+        run: |
+          size=$(stat -c %s "$RUNNER_TEMP/bin/trady")
+          echo "size: $size bytes (limit $SIZE_LIMIT)"
+          echo "| Size | $size bytes | limit $SIZE_LIMIT |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$size" -le "$SIZE_LIMIT" ] || { echo "::error::the binary is $size bytes, over the limit of $SIZE_LIMIT"; exit 1; }
+      - name: Start time of trady version
+        env:
+          TRADY_HOME: ${{ runner.temp }}/home
+        run: |
+          bin="$RUNNER_TEMP/bin/trady"
+          "$bin" version -o json | jq -e '.ok == true' > /dev/null
+          for _ in $(seq 20); do
+            t0=$(date +%s%N)
+            "$bin" version -o json > /dev/null
+            echo $(( ($(date +%s%N) - t0) / 1000000 ))
+          done | sort -n > "$RUNNER_TEMP/starts.txt"
+          ms=$(sed -n 18p "$RUNNER_TEMP/starts.txt")
+          echo "18th of 20 starts: ${ms} ms, slowest $(tail -n 1 "$RUNNER_TEMP/starts.txt") ms (limit $START_LIMIT_MS)"
+          echo "| Start (18th of 20) | ${ms} ms | limit $START_LIMIT_MS |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$ms" -le "$START_LIMIT_MS" ] || { echo "::error::trady version took ${ms} ms (18th of 20 starts), over the limit of $START_LIMIT_MS"; exit 1; }

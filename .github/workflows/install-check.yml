@@ -1,0 +1,133 @@
+# Install check: installs a published release the way a person does, runs
+# it, then installs the release before it to prove the rollback path
+# (TRADY_VERSION, the line "Rollback:" of the release notes). On Linux and
+# macOS it uses install.sh from main, as the README says; on Windows the
+# release zip, checked against checksums.txt as the README says. It runs
+# when the Release workflow ends green (a release that workflow makes with
+# its GITHUB_TOKEN starts no "release" event) and by hand for any tag. A tag waits for
+# this check on its release candidate (CONTRIBUTING.md, "Make a release").
+name: Install check
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to check (vX.Y.Z or vX.Y.Z-<pre>)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Pick the release and the one before it
+    # after a Release run only when it published (green) and a tag push in
+    # this repository started it; head_branch is then its tag
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      previous: ${{ steps.pick.outputs.previous }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.workflow_run.head_branch || inputs.version }}
+        run: |
+          set -eu
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          [[ "$VERSION" =~ $re ]] || { echo "::error::the version must be vX.Y.Z or vX.Y.Z-<pre>"; exit 1; }
+          gh release view "$VERSION" -R "$GITHUB_REPOSITORY" --json tagName > /dev/null
+          # the newest release that is not a pre-release and sorts below VERSION
+          base=${VERSION%%-*}
+          previous=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-pre-releases --exclude-drafts -L 100 \
+            --json tagName -q '.[].tagName' \
+            | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+            | awk -v v="$VERSION" '$0 != v' \
+            | { cat; echo "$base"; } | sort -uV | awk -v b="$base" '$0 == b { print p; exit } { p = $0 }')
+          [ -n "$previous" ] || { echo "::error::no release before $VERSION to roll back to"; exit 1; }
+          echo "version $VERSION, rollback to $previous"
+          { echo "version=$VERSION"; echo "previous=$previous"; } >> "$GITHUB_OUTPUT"
+
+  unix:
+    name: install.sh (${{ matrix.os }})
+    needs: versions
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      VERSION: ${{ needs.versions.outputs.version }}
+      PREVIOUS: ${{ needs.versions.outputs.previous }}
+      INSTALL: https://raw.githubusercontent.com/sgnd/trady/main/install.sh
+    steps:
+      - name: Install the release, run version and doctor
+        env:
+          TRADY_HOME: ${{ runner.temp }}/home
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL "$INSTALL" | TRADY_INSTALL_DIR="$dir" TRADY_VERSION="$VERSION" sh
+          "$dir/trady" version -o json | jq -e --arg v "$VERSION" '.ok == true and .data.version == $v'
+          "$dir/trady" doctor -o json > "$RUNNER_TEMP/doctor.json"
+          jq -e '.ok == true' "$RUNNER_TEMP/doctor.json" > /dev/null
+      - name: Roll back to the release before it
+        env:
+          TRADY_HOME: ${{ runner.temp }}/home
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/bin"
+          curl --proto '=https' --tlsv1.2 -fsSL "$INSTALL" | TRADY_INSTALL_DIR="$dir" TRADY_VERSION="$PREVIOUS" sh
+          "$dir/trady" version -o json | jq -e --arg v "$PREVIOUS" '.ok == true and .data.version == $v'
+          "$dir/trady" doctor -o json | jq -e '.ok == true' > /dev/null
+
+  windows:
+    name: Release zip (windows-latest)
+    needs: versions
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.versions.outputs.version }}
+      PREVIOUS: ${{ needs.versions.outputs.previous }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # both releases go into one folder, the older over the newer, so the
+      # rollback proves a replace of the installed trady.exe
+      - name: Install the release, then the one before it over it, from the zip
+        env:
+          TRADY_HOME: ${{ runner.temp }}\home
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = Join-Path $env:RUNNER_TEMP 'bin'
+          foreach ($v in @($env:VERSION, $env:PREVIOUS)) {
+            $dir = Join-Path $env:RUNNER_TEMP $v
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            $base = "https://github.com/sgnd/trady/releases/download/$v"
+            $zip = Join-Path $dir 'trady_windows_amd64.zip'
+            Invoke-WebRequest "$base/trady_windows_amd64.zip" -OutFile $zip
+            Invoke-WebRequest "$base/checksums.txt" -OutFile (Join-Path $dir 'checksums.txt')
+            $want = (Select-String -Path (Join-Path $dir 'checksums.txt') -Pattern '  \*?trady_windows_amd64\.zip$').Line.Split(' ')[0]
+            $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+            if (-not $want -or $want -ne $got) { throw "trady_windows_amd64.zip of $v does not match checksums.txt" }
+            Expand-Archive $zip -DestinationPath $bin -Force
+            $exe = Join-Path $bin 'trady.exe'
+            $ver = & $exe version -o json | ConvertFrom-Json
+            if (-not $ver.ok -or $ver.data.version -ne $v) { throw "trady version of $v says $($ver.data.version)" }
+            $doc = & $exe doctor -o json | ConvertFrom-Json
+            if (-not $doc.ok) { throw "trady doctor of $v is not ok" }
+            Write-Output "$v installed and ran"
+          }
