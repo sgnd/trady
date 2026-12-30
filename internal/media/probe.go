@@ -145,9 +145,11 @@ type Captions struct {
 	Burn bool
 }
 
-// CutResult says where the captions of a clip went: burned into it, or the
-// .srt beside it (its path), or nowhere; and whether its heading is in it.
+// CutResult says where the clip is, whether its captions are burned into
+// it, where the .srt beside it is when there is one, and whether its
+// heading is in it.
 type CutResult struct {
+	Clip    string // the clip's path once it is in place, also when its .srt then failed
 	Burned  bool
 	SRT     string
 	Heading bool
@@ -292,6 +294,7 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	if err := place(tmpOut, absOut, job.Replace); err != nil {
 		return res, err
 	}
+	res.Clip = absOut
 	res.Heading = heading
 	if burn {
 		res.Burned = true

@@ -168,9 +168,9 @@ func configSet(c call) int {
 		case hasAgentSignal():
 			return c.fail(out.NeedsPerson("turning links on"))
 		default: // a person whose stdin or stderr is not a terminal
-			var ok bool
-			if typed, ok = askAtDevice(prompt); !ok {
-				return c.fail(noDevice("turning links on"))
+			var why error
+			if typed, why = askAtDevice(prompt); why != nil {
+				return c.fail(notAsked("turning links on", why))
 			}
 		}
 		if err != nil || typed != linksPhrase {

@@ -322,9 +322,12 @@ func flagWords(f flag, raw json.RawMessage) ([]string, error) {
 	return []string{f.Name + "=" + v}, nil
 }
 
-// callMu makes calls one at a time: a call swaps the package's printer
-// and its agent switch, which every command reads.
+// callMu makes calls one at a time: a call swaps the package's printer,
+// its agent switch and overMCP, which commands read.
 var callMu sync.Mutex
+
+// overMCP says whether the command that runs now is an MCP call.
+var overMCP bool
 
 // call runs the tool's command with the arguments, as an AI agent, and
 // returns its JSON envelope and exit code. An argument that does not fit
@@ -337,7 +340,8 @@ func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (envel
 	p := &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
 	oldP, oldAgent, oldSignal := out.P, isAgent, hasAgentSignal
 	out.P, isAgent, hasAgentSignal = p, func() bool { return true }, func() bool { return true }
-	defer func() { out.P, isAgent, hasAgentSignal = oldP, oldAgent, oldSignal }()
+	overMCP = true
+	defer func() { out.P, isAgent, hasAgentSignal, overMCP = oldP, oldAgent, oldSignal, false }()
 	fail := func(err error) (json.RawMessage, int) {
 		buf.Reset()
 		code := p.Fail(err)

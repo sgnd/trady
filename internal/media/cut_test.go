@@ -240,8 +240,13 @@ func TestCutDoesNotWriteThroughALinkAtTheSRT(t *testing.T) {
 		} else {
 			victim = linkTo(t, at)
 		}
-		if _, err := Cut(context.Background(), CutJob{Src: "in.mp4", Parts: []Span{{1, 4}}, Out: out, Frame: FrameOriginal, Captions: Captions{SRT: srt}}); err == nil {
+		res, err := Cut(context.Background(), CutJob{Src: "in.mp4", Parts: []Span{{1, 4}}, Out: out, Frame: FrameOriginal, Captions: Captions{SRT: srt}})
+		if err == nil {
 			t.Errorf("link made during the cut %v: the .srt went on over a link", during)
+		}
+		// the clip was in place before its .srt failed, so the result names it
+		if _, serr := os.Stat(out); serr != nil || res.Clip != out || res.SRT != "" {
+			t.Errorf("link made during the cut %v: result %+v, clip on disk: %v", during, res, serr)
 		}
 		leftUntouched(t, victim, at)
 		noTemporaryFiles(t, dir)

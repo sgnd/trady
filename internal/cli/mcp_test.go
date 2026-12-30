@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -500,7 +501,9 @@ func withoutTimes(env map[string]any) map[string]any {
 
 // Every tool gives what its command gives on the command line, for the
 // same fixtures: the same envelope, error codes too. A change command is
-// called with dry_run here, so both see the same state.
+// called with dry_run here, so both see the same state. The one tool that
+// differs is model_install with a file that is not the model
+// (TestMCPModelInstallRefusesEveryWrongFileTheSame).
 func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 	_, src := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
@@ -508,6 +511,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 	media := filepath.Join(t.TempDir(), "ep2.mp4")
 	writeFile(t, media, "x")
 	to := filepath.Join(t.TempDir(), "out")
+	modelFile := filepath.Join(t.TempDir(), "good.bin")
+	writeFile(t, modelFile, string(fakeModel(t)))
 	c := startMCP(t)
 	cases := []struct {
 		tool string
@@ -551,7 +556,7 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"model_test", nil, []string{"model", "test"}},
 		{"engine_install", map[string]any{"name": "ffmpeg"}, []string{"engine", "install", "ffmpeg"}},
 		{"model_install", map[string]any{"name": "base", "dry_run": true}, []string{"model", "install", "base", "--dry-run"}},
-		{"model_install", map[string]any{"name": "base", "from": media, "dry_run": true}, []string{"model", "install", "base", "--from", media, "--dry-run"}},
+		{"model_install", map[string]any{"name": "base", "from": modelFile, "dry_run": true}, []string{"model", "install", "base", "--from", modelFile, "--dry-run"}},
 		{"config_get", map[string]any{"key": "links"}, []string{"config", "get", "links"}},
 		{"config_set", map[string]any{"key": "links", "value": "off", "dry_run": true}, []string{"config", "set", "links", "off", "--dry-run"}},
 	}
@@ -605,6 +610,60 @@ func TestMCPCallsChangeAndAreAgents(t *testing.T) {
 		t.Error("a call left isAgent changed")
 	}
 }
+
+// Over MCP, model install --from gives one answer for every path that is
+// not the model: a missing one, a folder, a file of another size and a file
+// of the model's size, dry run or not, also with a model in place already.
+// It names no size and no checksum it found. A person at the command line
+// still reads what is wrong. The model itself is copied in.
+func TestMCPModelInstallRefusesEveryWrongFileTheSame(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	asPerson(t)
+	dir := t.TempDir()
+	good, short, same := filepath.Join(dir, "good.bin"), filepath.Join(dir, "short.bin"), filepath.Join(dir, "same.bin")
+	writeFile(t, good, string(body))
+	writeFile(t, short, "seven b")
+	writeFile(t, same, strings.Repeat("x", len(body)))
+	paths := []string{filepath.Join(dir, "none.bin"), dir, short, same}
+	c := startMCP(t)
+	refusals := func(when string) {
+		t.Helper()
+		for _, dry := range []bool{false, true} {
+			first := ""
+			for _, p := range paths {
+				env := envelopeOf(t, c.callTool("model_install", map[string]any{"name": "base", "from": p, "dry_run": dry}))
+				code, msg, hint := errorOf(env)
+				if env["ok"] != false || code != codeModelChecksumMismatch ||
+					msg != p+" cannot be used as model base: it is missing, is not a regular file, or is not that model; nothing was copied" {
+					t.Errorf("%s, dry run %v, %s: %v", when, dry, p, env)
+				}
+				got := code + "|" + strings.TrimPrefix(msg, p) + "|" + hint + "|" + mustJSON(t, env["data"])
+				if first == "" {
+					first = got
+				}
+				if got != first {
+					t.Errorf("%s, dry run %v, %s answers\n%s\nand the first path\n%s", when, dry, p, got, first)
+				}
+			}
+		}
+	}
+	refusals("no model in place")
+
+	if _, msg, _ := errorOf(second(trady(t, "model", "install", "base", "--from", short))); !strings.Contains(msg, "it is 7 bytes") {
+		t.Errorf("a person is not told the size: %q", msg)
+	}
+	env := envelopeOf(t, c.callTool("model_install", map[string]any{"name": "base", "from": good}))
+	if env["ok"] != true || dataOf(env)["action"] != "copied" {
+		t.Fatalf("the model over MCP: %v", env)
+	}
+	refusals("the model in place")
+	writeFile(t, filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin"), "a broken model")
+	refusals("another file in place")
+}
+
+// second is the envelope of a trady call.
+func second(_ int, env map[string]any) map[string]any { return env }
 
 // A long run over MCP returns its run ID when the wait runs out; status
 // lists it; the same tool with attach reads it to its end.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +37,7 @@ func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 // fakeFFmpegWithLibass puts an ffmpeg on PATH that has the ass and subtitles
 // filters and writes an empty file as every clip. When FAKE_FAIL_START is set
 // it fails, as a bad cut would, for the cut that starts at that time. When
+// FAKE_HANG_START is set it writes a part of that cut and goes on for a minute. When
 // FAKE_ARGS is set it writes its arguments there, one a line, and the word
 // captions it was given beside them (FAKE_ARGS.ass).
 func fakeFFmpegWithLibass(t *testing.T) {
@@ -49,7 +51,9 @@ func fakeFFmpegWithLibass(t *testing.T) {
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then [ -n \"$FAKE_NO_ASS\" ] || printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
 		"[ -n \"$FAKE_ARGS\" ] && { : > \"$FAKE_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_ARGS\"; done; [ -f captions.ass ] && cp captions.ass \"$FAKE_ARGS.ass\"; [ -f heading.ass ] && cp heading.ass \"$FAKE_ARGS.heading.ass\"; }\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
-		"eval last=\\${$#}; [ \"$last\" = - ] || : > \"$last\"\n"
+		"eval last=\\${$#}\n" +
+		"for a in \"$@\"; do [ -n \"$FAKE_HANG_START\" ] && [ \"$a\" = \"$FAKE_HANG_START\" ] && { echo part > \"$last\"; exec sleep 60; }; done\n" +
+		"[ \"$last\" = - ] || : > \"$last\"\n"
 	for name, body := range map[string]string{"ffmpeg": script, "ffprobe": "#!/bin/sh\necho 'ffprobe version fake'\n"} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
@@ -488,5 +492,319 @@ func TestClipCreateRefusesAFileAsItsFolder(t *testing.T) {
 	}
 	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
 		t.Errorf("runs %+v: want none", runs)
+	}
+}
+
+// clipFiles are the files under dir, as the disk has them, sorted.
+func clipFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	files := []string{}
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	return files
+}
+
+// filesOf are the files a run's result names, sorted.
+func filesOf(env map[string]any) []string {
+	list, _ := resultOf(env)["files"].([]any)
+	files := []string{}
+	for _, f := range list {
+		files = append(files, f.(string))
+	}
+	slices.Sort(files)
+	return files
+}
+
+// wroteLines are what the lines "wrote PATH" of a text name, sorted.
+func wroteLines(text string) []string {
+	files := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		if f, ok := strings.CutPrefix(line, "wrote "); ok {
+			files = append(files, f)
+		}
+	}
+	slices.Sort(files)
+	return files
+}
+
+// Every result of clip create names each file it wrote by its full path,
+// in JSON and in text: one clip in the default folder, several clips with
+// an .srt, a teaser, a relative --to, a run where one cut failed, and each
+// of them read back with --attach.
+func TestClipCreateNamesEveryFileItWrote(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		more   int // moments beside the one with speech
+		fail   string
+		exit   int
+		suffix []string // of the files, sorted by ending
+	}{
+		{"one clip, default folder", nil, 0, "", 0, []string{".json", ".mp4"}},
+		{"several clips with an .srt", []string{"--to", "clips", "--captions", "file"}, 1, "", 0, []string{".json", ".json", ".mp4", ".mp4", ".srt"}},
+		{"a teaser", []string{"--teaser", "on"}, 0, "", 0, []string{".json", ".mp4"}},
+		{"no sidecar", []string{"--sidecar", "off"}, 0, "", 0, []string{".mp4"}},
+		{"one cut failed", nil, 1, "100.000", out.ExitError, []string{".json", ".mp4"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, _, _ := withSpeech(t)
+			for i := range tc.more {
+				start := float64(100 + 100*i)
+				pickWindow(t, src, start, start+30)
+			}
+			t.Chdir(t.TempDir())
+			wd, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(os.Getenv("TRADY_HOME"), "exports", src.ID)
+			if slices.Contains(tc.args, "clips") {
+				dir = filepath.Join(wd, "clips")
+			}
+			t.Setenv("FAKE_FAIL_START", tc.fail)
+
+			code, env := trady(t, append([]string{"clip", "create", "ep1"}, tc.args...)...)
+			if code != tc.exit {
+				t.Fatalf("exit %d, %v", code, env)
+			}
+			if note := resultOf(env)["teaser_note"]; note != nil {
+				t.Fatalf("the clip has no teaser: %v", note)
+			}
+			want := clipFiles(t, dir)
+			var endings []string
+			for _, f := range want {
+				endings = append(endings, filepath.Ext(f))
+			}
+			slices.Sort(endings)
+			if !slices.Equal(endings, tc.suffix) {
+				t.Fatalf("files on disk %v, want endings %v", want, tc.suffix)
+			}
+			check := func(how string, env map[string]any) {
+				t.Helper()
+				if got := filesOf(env); !slices.Equal(got, want) {
+					t.Errorf("%s: files %v, want %v", how, got, want)
+				}
+			}
+			check("clip create", env)
+			id, _ := dataOf(env)["run"].(string)
+			code, env = trady(t, "clip", "create", "ep1", "--attach", id)
+			if code != tc.exit {
+				t.Fatalf("--attach: exit %d, %v", code, env)
+			}
+			check("--attach", env)
+
+			texts := map[string][]string{
+				"--attach":    {"clip", "create", "ep1", "--attach", id},
+				"clip create": append([]string{"clip", "create", "ep1", "--overwrite"}, tc.args...),
+			}
+			for _, how := range []string{"--attach", "clip create"} {
+				code, stdout, stderr := tradyText(t, texts[how]...)
+				if code != tc.exit {
+					t.Fatalf("%s as text: exit %d, %s", how, code, stderr)
+				}
+				if got := wroteLines(stdout); !slices.Equal(got, want) {
+					t.Errorf("%s as text names %v, want %v:\n%s", how, got, want, stdout)
+				}
+			}
+		})
+	}
+}
+
+// A run that cut no clip has an empty list of files, not null.
+func TestClipCreateWithNoClipWroteNoFiles(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 100, 130)
+	t.Setenv("FAKE_FAIL_START", "100.000")
+	code, env := trady(t, "clip", "create", "ep1")
+	if files, ok := resultOf(env)["files"].([]any); code != out.ExitError || !ok || len(files) != 0 {
+		t.Errorf("exit %d, files %v, want an empty list", code, resultOf(env)["files"])
+	}
+}
+
+// A run that ends in its second cut names the files of the first, and not
+// the half-written one: stopped with --stop, as JSON and as text, or killed
+// with no time to write how it ended. --attach says the same later.
+func TestClipCreateStoppedNamesWhatItWrote(t *testing.T) {
+	for _, how := range []string{"--stop", "--stop as text", "killed"} {
+		t.Run(how, func(t *testing.T) {
+			src, m, to := withSpeech(t)
+			pickWindow(t, src, 100, 130)
+			t.Setenv("FAKE_HANG_START", "100.000")
+			_, env := trady(t, "clip", "create", "ep1", "--to", to, "--wait", "0")
+			id, _ := dataOf(env)["run"].(string)
+			waitUntil(t, "the second cut has written a part", func() bool {
+				part, _ := filepath.Glob(filepath.Join(to, ".trady-cut-*", "clip.mp4"))
+				r, _ := inventory.GetRun(t.Context(), id)
+				return len(part) == 1 && strings.HasPrefix(r.Message, "cutting clip 2 of 2")
+			})
+			want := []string{filepath.Join(to, shortID(m.ID)+".json"), filepath.Join(to, shortID(m.ID)+".mp4")}
+			for _, f := range want {
+				if _, err := os.Stat(f); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			ended := codeRunStopped
+			switch how {
+			case "--stop":
+				code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop")
+				if got := filesOf(env); code != 0 || dataOf(env)["status"] != "stopped" || !slices.Equal(got, want) {
+					t.Errorf("--stop: exit %d, files %v, want %v", code, got, want)
+				}
+			case "--stop as text":
+				code, stdout, _ := tradyText(t, "clip", "create", "ep1", "--attach", id, "--stop")
+				if code != 0 || !strings.HasPrefix(stdout, "stopped run "+id+"\n") || !slices.Equal(wroteLines(stdout), want) {
+					t.Errorf("--stop: exit %d, want %v:\n%s", code, want, stdout)
+				}
+			case "killed":
+				ended = codeRunProcessMissing
+				r, err := inventory.GetRun(t.Context(), id)
+				if err != nil || !stopAndWait(id, r.PID, true) {
+					t.Fatalf("the worker did not end: %v", err)
+				}
+			}
+			for range 2 { // the first --attach reads the log to its end, the second has the record only
+				_, env = trady(t, "clip", "create", "ep1", "--attach", id)
+				if c, _, _ := errorOf(env); c != ended || !slices.Equal(filesOf(env), want) {
+					t.Errorf("--attach: %s, files %v, want %s, %v", c, filesOf(env), ended, want)
+				}
+			}
+			if _, stdout, _ := tradyText(t, "clip", "create", "ep1", "--attach", id); !slices.Equal(wroteLines(stdout), want) {
+				t.Errorf("--attach as text, want %v:\n%s", want, stdout)
+			}
+		})
+	}
+}
+
+// A run that fails on the store after its first cut names the files of
+// that cut.
+func TestClipCreateNamesWhatItWroteBeforeTheStoreFailed(t *testing.T) {
+	src, _, to := withSpeech(t)
+	pickWindow(t, src, 100, 130)
+	log := &runLog{w: &cancelAt{mark: "clip 1: ", cancel: func() { _ = blockStore() }}}
+	flags := map[string]string{"--to": to, "--style": media.DefaultStyle.Name, "--captions": captionsBurn}
+	res := clipWork(t.Context(), src, flags, log)
+	d, _ := res.data.(clipCreateData)
+	got := slices.Sorted(slices.Values(d.Files))
+	if want := clipFiles(t, to); res.status != "failed" || res.err == nil || len(want) != 2 || !slices.Equal(got, want) {
+		t.Errorf("status %s, %v, files %v, want failed and %v", res.status, res.err, got, want)
+	}
+}
+
+// A dry run lists the .srt files the run writes, and no other: none for a
+// moment without speech, and one for the clip of an audio file with a
+// teaser, which has no picture to burn captions into. A person's own .srt
+// beside a clip without speech stops nothing. With no transcript saved
+// and whisper.cpp here, speech is not known, so each .srt is listed.
+func TestClipCreateDryRunListsTheFilesTheRunWrites(t *testing.T) {
+	check := func(t *testing.T, to string, srts int, args ...string) {
+		t.Helper()
+		args = append([]string{"clip", "create", "ep1", "--to", to}, args...)
+		before := clipFiles(t, filepath.Dir(to))
+		code, env := trady(t, append(args, "--dry-run")...)
+		plan := []string{}
+		n := 0
+		files, _ := dataOf(env)["files"].([]any)
+		for _, f := range files {
+			plan = append(plan, f.(string))
+			if strings.HasSuffix(f.(string), ".srt") {
+				n++
+			}
+		}
+		slices.Sort(plan)
+		if code != 0 || n != srts {
+			t.Fatalf("--dry-run: exit %d, %d .srt files, want %d: %v", code, n, srts, plan)
+		}
+		if code, env := trady(t, args...); code != 0 {
+			t.Fatalf("exit %d, %v", code, env)
+		}
+		wrote := slices.DeleteFunc(clipFiles(t, filepath.Dir(to)), func(f string) bool { return slices.Contains(before, f) })
+		if !slices.Equal(plan, wrote) {
+			t.Errorf("the dry run lists %v, the run wrote %v", plan, wrote)
+		}
+	}
+	for _, captions := range []string{captionsFile, captionsBurn} {
+		t.Run("a silent moment, "+captions, func(t *testing.T) {
+			if captions == captionsBurn {
+				t.Setenv("FAKE_NO_ASS", "1") // burn on this ffmpeg saves an .srt
+			}
+			src, m, to := withSpeech(t)
+			pickWindow(t, src, 100, 130)
+			ms, _ := inventory.ListMoments(t.Context(), src.ID)
+			for _, silent := range ms {
+				if silent.ID != m.ID {
+					writeFile(t, media.SRTPath(clipPath(to, silent.ID)), "a person's file")
+				}
+			}
+			check(t, to, 1, "--captions", captions)
+		})
+	}
+	t.Run("audio with a teaser", func(t *testing.T) {
+		ctx, src := withRecording(t, 600)
+		fakeFFmpegWithLibass(t)
+		segs := []inventory.Segment{{StartSec: 10, EndSec: 14, Text: "Hello there friend.", Words: []inventory.Word{
+			{Text: "Hello", StartSec: 10, EndSec: 11}, {Text: "there", StartSec: 11, EndSec: 12}, {Text: "friend.", StartSec: 12, EndSec: 14}}}}
+		if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
+			t.Fatal(err)
+		}
+		pickWindow(t, src, 5, 40)
+		check(t, filepath.Join(t.TempDir(), "out"), 1, "--teaser", "on")
+		check(t, filepath.Join(t.TempDir(), "out"), 0)
+	})
+	t.Run("no transcript yet", func(t *testing.T) {
+		_, src := withRecording(t, 600)
+		fakeFFmpegWithLibass(t)
+		fakeWhisper(t)
+		model := filepath.Join(t.TempDir(), "model.bin")
+		writeFile(t, model, "x")
+		t.Setenv("TRADY_WHISPER_MODEL", model)
+		pickWindow(t, src, 5, 40)
+		_, env := trady(t, "clip", "create", "ep1", "--captions", "file", "--dry-run")
+		if files := mustJSON(t, dataOf(env)["files"]); !strings.Contains(files, ".srt") {
+			t.Errorf("files %s, want the .srt the run may write", files)
+		}
+	})
+}
+
+// A path with a line break stays on one line of the text, so its rest
+// never reads as another file; JSON has the path as it is.
+func TestClipCreateKeepsAPathWithALineBreakOnOneLine(t *testing.T) {
+	src, m, _ := withSpeech(t)
+	to := filepath.Join(t.TempDir(), "a\nwrote ", "b")
+	args := []string{"clip", "create", "ep1", "--to", to}
+	want := []string{filepath.Join(to, shortID(m.ID)+".json"), filepath.Join(to, shortID(m.ID)+".mp4")}
+	shown := []string{}
+	for _, f := range want {
+		shown = append(shown, strings.ReplaceAll(f, "\n", `\n`))
+	}
+	_, stdout, _ := tradyText(t, append(args, "--dry-run")...)
+	for _, f := range shown {
+		if !strings.Contains(stdout, "\nwould write "+f+"\n") && !strings.HasSuffix(stdout, "\nwould write "+f+"\n") {
+			t.Errorf("--dry-run does not name %s on one line:\n%s", f, stdout)
+		}
+	}
+	if got := wroteLines(stdout); len(got) != 0 {
+		t.Errorf("--dry-run has lines that name %v", got)
+	}
+	code, stdout, stderr := tradyText(t, args...)
+	if got := wroteLines(stdout); code != 0 || !slices.Equal(got, shown) {
+		t.Errorf("exit %d %s, lines name %v, want %v:\n%s", code, stderr, got, shown, stdout)
+	}
+	runs, _ := inventory.ListRuns(t.Context())
+	if len(runs) != 1 || runs[0].SourceID != src.ID {
+		t.Fatalf("runs %+v", runs)
+	}
+	_, env := trady(t, "clip", "create", "ep1", "--attach", runs[0].ID)
+	if got := filesOf(env); !slices.Equal(got, want) {
+		t.Errorf("JSON files %q, want %q", got, want)
 	}
 }

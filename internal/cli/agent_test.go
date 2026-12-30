@@ -284,7 +284,8 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 }
 
 // personOnlySignals are the environment variables that mark an AI agent's
-// shell, written out here rather than read from the list under test.
+// shell or an ssh login from this same computer, written out here rather
+// than read from the list under test.
 var personOnlySignals = []struct{ env, value string }{
 	{"TRADY_AGENT", "1"},
 	{"CLAUDECODE", "0"},
@@ -296,6 +297,8 @@ var personOnlySignals = []struct{ env, value string }{
 	{"AI_AGENT", ""},
 	{"KOMANDO_AGENT", "1"},
 	{"KOMANDO_SSH_GATE", "deploy-key"},
+	{"SSH_CONNECTION", "127.0.0.1 50000 127.0.0.1 22"},
+	{"SSH_CLIENT", "::1 50000 22"},
 }
 
 // fakeDevice is a terminal device that answers what its prompt asks for
@@ -435,7 +438,8 @@ func TestPersonOnlyAsksAPipedPersonAtTheTerminalDevice(t *testing.T) {
 }
 
 // With stdin or stderr not a terminal and no terminal device, both stop
-// with NEEDS_PERSON, say why, and point to a terminal or --dry-run.
+// with NEEDS_PERSON, say why, and point to a terminal or --dry-run. Only
+// the removal has --yes, so only its hint names it.
 func TestPersonOnlyRefusesWithoutATerminalDevice(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	piped(t) // TestMain leaves no terminal device
@@ -447,12 +451,19 @@ func TestPersonOnlyRefusesWithoutATerminalDevice(t *testing.T) {
 			!strings.Contains(hint, "terminal") || !strings.Contains(hint, "--dry-run") {
 			t.Errorf("%v: exit %d, %s %q %q", args, code, c, msg, hint)
 		}
+		if named := strings.Contains(hint, "--yes"); named != (args[0] == "moment") {
+			t.Errorf("%v: hint names --yes: %v; %q", args, named, hint)
+		}
 	}
 	if _, on, _ := linksSetting(ctx); on {
 		t.Error("links turned on")
 	}
 	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
 		t.Errorf("%d moments left, want 4", len(ms))
+	}
+	// what the hint says a person in a script can do works
+	if code, env := trady(t, "moment", "remove", "ep1", "--all", "--yes"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+		t.Errorf("moment remove --all --yes: exit %d, %v", code, env)
 	}
 }
 
@@ -531,20 +542,25 @@ func withDeviceAnswer(t *testing.T, answer string) *strings.Builder {
 
 // A terminal device that ends before anyone types is no person: a piped
 // caller is still refused with NEEDS_PERSON, not taken as a wrong answer,
-// and nothing changes.
+// and nothing changes. The device was there, so the message says that no
+// answer came, not that there is no device.
 func TestPersonOnlyRefusesAPipedCallerWhenTheDeviceGivesNoAnswer(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	piped(t)
-	prompts := withDeviceAnswer(t, "")
 	addMoments(t, src, 4, true)
 	for _, args := range [][]string{{"config", "set", "links", "on"}, {"moment", "remove", "ep1", "--all"}} {
+		prompts := withDeviceAnswer(t, "")
 		code, env := trady(t, args...)
-		if c, msg, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson || !strings.Contains(msg, "no terminal device") {
+		c, msg, hint := errorOf(env)
+		if code != out.ExitPolicy || c != codeNeedsPerson || !strings.Contains(msg, "no answer at the terminal") || strings.Contains(msg, "no terminal device") {
 			t.Errorf("%v: exit %d, %v", args, code, env)
 		}
-	}
-	if prompts.Len() == 0 {
-		t.Error("the terminal device was not asked")
+		if named := strings.Contains(hint, "--yes"); named != (args[0] == "moment") {
+			t.Errorf("%v: hint names --yes: %v; %q", args, named, hint)
+		}
+		if prompts.Len() == 0 {
+			t.Errorf("%v: the terminal device was not asked", args)
+		}
 	}
 	if _, on, _ := linksSetting(ctx); on {
 		t.Error("links turned on")

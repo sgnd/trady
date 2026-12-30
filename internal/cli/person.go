@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,27 +23,33 @@ var hasAgentSignal = func() bool { return out.AgentSignal(os.LookupEnv) }
 // or with piped input can still answer. Tests replace it.
 var openTerminalDevice = openTTY
 
-// askAtDevice writes prompt to the terminal device and reads one line. It
-// says no when there is no device.
-func askAtDevice(prompt string) (string, bool) {
+// Why askAtDevice has no answer.
+var (
+	errNoDevice = errors.New("there is no terminal device to ask at")
+	errNoAnswer = errors.New("there was no answer at the terminal")
+)
+
+// askAtDevice writes prompt to the terminal device and reads one line. Its
+// error is errNoDevice or errNoAnswer.
+func askAtDevice(prompt string) (string, error) {
 	dev, err := openTerminalDevice()
 	if err != nil {
-		return "", false
+		return "", errNoDevice
 	}
 	defer func() { _ = dev.Close() }()
 	if _, err := fmt.Fprint(dev, prompt); err != nil {
-		return "", false
+		return "", errNoAnswer
 	}
 	line, err := bufio.NewReader(io.LimitReader(dev, 256)).ReadString('\n')
 	if err != nil && line == "" {
-		return "", false
+		return "", errNoAnswer
 	}
-	return strings.TrimSpace(line), true
+	return strings.TrimSpace(line), nil
 }
 
-// noDevice is the refusal when stdin or stderr is not a terminal and no
-// terminal device can ask the person.
-func noDevice(what string) *out.Error {
-	return errc(codeNeedsPerson, "%s needs a person: stdin or stderr is not a terminal, and there is no terminal device to ask at", what).
+// notAsked is the refusal when stdin or stderr is not a terminal and
+// askAtDevice got no answer; why is its error.
+func notAsked(what string, why error) *out.Error {
+	return errc(codeNeedsPerson, "%s needs a person: stdin or stderr is not a terminal, and %v", what, why).
 		WithHint("run it in a terminal, or add --dry-run to see the steps")
 }
