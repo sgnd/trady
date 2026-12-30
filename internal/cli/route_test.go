@@ -397,3 +397,18 @@ func TestOverviewSaysJSONWhenNotATerminal(t *testing.T) {
 		t.Errorf("the overview does not say when trady prints JSON:\n%s", stdout)
 	}
 }
+
+// A dry run of config set says only what it would do: it does not start
+// with the setting as if it were set.
+func TestConfigSetDryRunSaysOnlyWould(t *testing.T) {
+	withRecording(t, 600)
+	for _, value := range []string{"on", "off"} {
+		code, stdout, _ := tradyText(t, "config", "set", "links", value, "--dry-run")
+		if code != 0 || !strings.HasPrefix(stdout, "would ") || strings.Contains(stdout, "links: ") {
+			t.Errorf("links %s --dry-run: exit %d:\n%s", value, code, stdout)
+		}
+	}
+	if _, stdout, _ := tradyText(t, "config", "get", "links"); !strings.HasPrefix(stdout, "links: off") {
+		t.Errorf("after the dry runs: %s", stdout)
+	}
+}
