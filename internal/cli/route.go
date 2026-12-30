@@ -291,6 +291,8 @@ func wrap(s, lead, indent string, width int) string {
 }
 
 // unbroken are the words of s, with each span in backticks as one word.
+// A backtick that is never closed is plain text: its words stay apart,
+// so one stray mark cannot join the rest of s into one long word.
 func unbroken(s string) []string {
 	var words []string
 	open := false
@@ -303,6 +305,10 @@ func unbroken(s string) []string {
 		if strings.Count(w, "`")%2 == 1 {
 			open = !open
 		}
+	}
+	if open {
+		last := words[len(words)-1]
+		words = append(words[:len(words)-1], strings.Fields(last)...)
 	}
 	return words
 }

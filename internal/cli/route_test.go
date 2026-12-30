@@ -478,3 +478,13 @@ func TestWrapKeepsACommandWhole(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// A backtick that is never closed is text: the words after it still
+// break, instead of joining into one word wider than the screen.
+func TestWrapTreatsAnUnmatchedBacktickAsText(t *testing.T) {
+	got := wrap("Run `trady doctor first and read each line it prints.", "", "", 20)
+	want := "Run `trady doctor\nfirst and read each\nline it prints."
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
