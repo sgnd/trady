@@ -30,9 +30,11 @@ the variables, an ssh login from this computer) is refused with
 `NEEDS_PERSON` or `CONFIRM_REQUIRED`. A person who runs Trady from a script
 or with stdin or stderr piped, with no agent signal, is asked at the
 terminal device (`/dev/tty`; `CONIN$` and `CONOUT$` on Windows): type the
-words it asks for to go on. With no terminal device at all, the command
-stops with `NEEDS_PERSON`: run it in a terminal, or add `--dry-run` to see
-its steps without changing anything.
+words it asks for to go on. With no terminal device, or no answer at it,
+the command stops with `NEEDS_PERSON` and says which: run it in a terminal,
+or add `--dry-run` to see its steps without changing anything. For a
+removal in a script, a person adds `--yes`, and the command removes the
+items without the question.
 A list cut at `--limit` sets `meta.truncated: true`, and in text prints a
 note on stderr. A command run with `--dry-run` sets `meta.dry_run: true`:
 its data says what it would change, and it changed nothing. Every command

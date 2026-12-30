@@ -78,9 +78,10 @@ func confirmMany(c call, n int, what, seeThem string) *out.Error {
 		return nil
 	}
 	if !hasAgentSignal() { // a person whose stdin or stderr is not a terminal
-		typed, ok := askAtDevice(fmt.Sprintf("trady: remove %d %s? Type %q to go on: ", n, what, personPhrase))
-		if !ok {
-			return noDevice(fmt.Sprintf("removing %d %s without --yes", n, what))
+		typed, why := askAtDevice(fmt.Sprintf("trady: remove %d %s? Type %q to go on: ", n, what, personPhrase))
+		if why != nil {
+			return notAsked(fmt.Sprintf("removing %d %s without --yes", n, what), why).
+				WithHint("run it in a terminal; in a script, a person adds --yes to remove them without the question; --dry-run shows the steps")
 		}
 		if typed == personPhrase {
 			return nil
