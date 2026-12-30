@@ -92,7 +92,7 @@ func TestProbeCancelled(t *testing.T) {
 
 // ffprobe gives the stored size and, for a phone recording, a rotation:
 // ffmpeg turns the picture upright, so a quarter turn swaps width and
-// height. An older ffprobe has the rotate tag only.
+// height. ffmpeg turns by the display matrix alone, never by a rotate tag.
 func TestProbeTurnsTheSizeUpright(t *testing.T) {
 	for _, c := range []struct {
 		name, stream string
@@ -103,9 +103,8 @@ func TestProbeTurnsTheSizeUpright(t *testing.T) {
 		{"90 after other side data", `,"side_data_list":[{"side_data_type":"CPB properties"},{"side_data_type":"Display Matrix","rotation":90}]`, 1080, 1920},
 		{"270", `,"side_data_list":[{"side_data_type":"Display Matrix","rotation":270}]`, 1080, 1920},
 		{"180", `,"side_data_list":[{"side_data_type":"Display Matrix","rotation":180}]`, 1920, 1080},
-		{"the tag of an older ffprobe", `,"tags":{"rotate":"90"}`, 1080, 1920},
-		{"the matrix before the tag", `,"tags":{"rotate":"90"},"side_data_list":[{"side_data_type":"Display Matrix","rotation":0}]`, 1920, 1080},
-		{"a tag that is no number", `,"tags":{"rotate":"up"}`, 1920, 1080},
+		{"a rotate tag alone", `,"tags":{"ROTATE":"90","rotate":"90"}`, 1920, 1080},
+		{"a rotate tag beside a matrix", `,"tags":{"rotate":"90"},"side_data_list":[{"side_data_type":"Display Matrix","rotation":0}]`, 1920, 1080},
 	} {
 		file := probeWith(t, `echo '{"format":{"duration":"12"},"streams":[{"codec_type":"video","codec_name":"hevc","width":1920,"height":1080`+c.stream+`}]}'`)
 		got, err := Probe(context.Background(), file)

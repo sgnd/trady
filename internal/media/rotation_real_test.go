@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/inventory"
@@ -76,5 +77,36 @@ func TestCutPhoneRecordingReal(t *testing.T) {
 	size := pixels(360, DefaultStyle.SizePercent)
 	if left < 360/16-2 || right > 360-360/16+2 || bottom-top < 2*size {
 		t.Errorf("%s; want them between the side margins, on more than one line", box)
+	}
+}
+
+// TestProbeSizeIsTheClipsReal cuts a Matroska recording that has a ROTATE
+// tag and no display matrix: ffmpeg does not turn it, so Probe gives the
+// size the clip has. Same skip rule as TestCutPhoneRecordingReal.
+func TestProbeSizeIsTheClipsReal(t *testing.T) {
+	ffmpeg, ffprobe := LookPath()
+	if ffmpeg == "" || ffprobe == "" {
+		if os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
+			t.Fatal("ffmpeg and ffprobe are required here")
+		}
+		t.Skip("ffmpeg or ffprobe not installed")
+	}
+	dir := t.TempDir()
+	src, clip := filepath.Join(dir, "tagged.mkv"), filepath.Join(dir, "clip.mp4")
+	if b, err := exec.Command(ffmpeg, "-y", "-f", "lavfi", "-i", "color=black:size=320x180:rate=25:duration=1",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-metadata:s:v:0", "ROTATE=90", src).CombinedOutput(); err != nil {
+		t.Fatalf("make the recording: %v\n%s", err, b)
+	}
+	tags, err := exec.Command(ffprobe, "-v", "error", "-show_entries", "stream_tags", src).Output()
+	if err != nil || !strings.Contains(strings.ToUpper(string(tags)), "ROTATE=90") {
+		t.Fatalf("the recording has no ROTATE tag: %v %s", err, tags)
+	}
+	if _, err := Cut(context.Background(), CutJob{Src: src, Parts: []Span{{0, 1}}, Out: clip, Frame: FrameOriginal, NoSound: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Probe(context.Background(), src)
+	cut, cerr := Probe(context.Background(), clip)
+	if err != nil || cerr != nil || got.Width != cut.Width || got.Height != cut.Height {
+		t.Errorf("Probe says %dx%d (%v), the clip is %dx%d (%v)", got.Width, got.Height, err, cut.Width, cut.Height, cerr)
 	}
 }

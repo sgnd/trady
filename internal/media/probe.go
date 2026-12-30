@@ -135,24 +135,19 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 
 // rotation is how a player turns a stored picture, as ffprobe prints it:
 // a phone stores a portrait recording as a landscape picture with a
-// quarter turn. An older ffprobe has the rotate tag only.
+// quarter turn. It is the display matrix only: ffmpeg does not turn a
+// file that has just a rotate tag.
 type rotation struct {
 	SideData []struct {
 		Rotation *float64 `json:"rotation"`
 	} `json:"side_data_list"`
-	Tags struct {
-		Rotate string `json:"rotate"`
-	} `json:"tags"`
 }
 
 // quarterTurn says whether the picture is shown turned by 90 degrees
 // either way. ffmpeg turns it upright before any filter, so the size
 // Trady works with is the upright one.
 func (r rotation) quarterTurn() bool {
-	deg, err := strconv.ParseFloat(r.Tags.Rotate, 64)
-	if err != nil {
-		deg = 0
-	}
+	deg := 0.0
 	for _, d := range r.SideData {
 		if d.Rotation != nil {
 			deg = *d.Rotation
