@@ -457,3 +457,14 @@ func TestWordingReadsAsSentences(t *testing.T) {
 		t.Errorf("moment create: %s", got)
 	}
 }
+
+// A COLUMNS that is no positive number, or none, falls back to 80 when
+// the output is not a terminal, as in a test or a pipe.
+func TestScreenWidthFallsBackTo80(t *testing.T) {
+	for _, columns := range []string{"", "abc", "0", "-5"} {
+		t.Setenv("COLUMNS", columns)
+		if got := screenWidth(); got != 80 {
+			t.Errorf("COLUMNS=%q: width %d, want 80", columns, got)
+		}
+	}
+}
