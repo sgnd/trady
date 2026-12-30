@@ -33,8 +33,8 @@ make test     # unit tests
 
 ## Mutation testing
 
-Before a tag, the Go files changed since the last release go through
-mutation testing: the code is changed in small ways, and the tests must
+Before a tag, the changed lines of the changed files (Go files changed
+since the last release) go through mutation testing: the code is changed in small ways, and the tests must
 fail on each change. It runs outside public CI, because its report lists
 the changes no test caught. A change that no test catches gets its test
 before the tag.
@@ -105,7 +105,7 @@ A tag waits until these checks are green on the commit it tags:
    `TRADY_VERSION` to prove the rollback. It runs again after the release
    itself, and by hand from the Actions tab for any tag.
 4. **Mutation testing** (see "Mutation testing"): every change on the
-   changed lines is caught.
+   changed lines of the changed files is caught.
 
 ## The Homebrew formula
 
