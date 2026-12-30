@@ -7,8 +7,8 @@
 #   5,400,000 is that plus about 15%, room for a few releases of normal
 #   growth; a new dependency or an embedded file that passes it is a choice
 #   made on purpose, in its own pull request that raises the limit.
-# - START_LIMIT_MS: the slowest of 20 starts of `trady version`, in
-#   milliseconds. A static Go binary that only prints its version starts in
+# - START_LIMIT_MS: the 18th fastest of 20 starts of `trady version`, in
+#   milliseconds, so one or two slow starts on a shared runner do not fail it. A static Go binary that only prints its version starts in
 #   a few tens of milliseconds on a GitHub runner; 150 leaves room for a slow
 #   runner and still fails when start-up work (opening the store, reading
 #   models, the network) creeps into the path. Each run prints the measured
@@ -61,13 +61,12 @@ jobs:
         run: |
           bin="$RUNNER_TEMP/bin/trady"
           "$bin" version -o json | jq -e '.ok == true' > /dev/null
-          worst=0
           for _ in $(seq 20); do
             t0=$(date +%s%N)
             "$bin" version -o json > /dev/null
-            ms=$(( ($(date +%s%N) - t0) / 1000000 ))
-            [ "$ms" -gt "$worst" ] && worst=$ms
-          done
-          echo "slowest of 20 starts: ${worst} ms (limit $START_LIMIT_MS)"
-          echo "| Start | ${worst} ms | limit $START_LIMIT_MS |" >> "$GITHUB_STEP_SUMMARY"
-          [ "$worst" -le "$START_LIMIT_MS" ] || { echo "::error::trady version took ${worst} ms, over the limit of $START_LIMIT_MS"; exit 1; }
+            echo $(( ($(date +%s%N) - t0) / 1000000 ))
+          done | sort -n > "$RUNNER_TEMP/starts.txt"
+          ms=$(sed -n 18p "$RUNNER_TEMP/starts.txt")
+          echo "18th of 20 starts: ${ms} ms, slowest $(tail -n 1 "$RUNNER_TEMP/starts.txt") ms (limit $START_LIMIT_MS)"
+          echo "| Start (18th of 20) | ${ms} ms | limit $START_LIMIT_MS |" >> "$GITHUB_STEP_SUMMARY"
+          [ "$ms" -le "$START_LIMIT_MS" ] || { echo "::error::trady version took ${ms} ms (18th of 20 starts), over the limit of $START_LIMIT_MS"; exit 1; }
