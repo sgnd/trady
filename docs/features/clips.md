@@ -75,6 +75,16 @@ result says which and why.
 `--signals` adds loudness, chat and scene changes to the score
 ([Signals](#signals)).
 
+How many moments it looks for follows the length of the recording: one
+for each full 2 minutes, at least 1 and at most 8. A recording of 5
+minutes gets up to 2 moments, and one of 16 minutes or longer up to 8.
+Each scored moment is 15 to 60 seconds long before its edges move into
+the pauses, starts and ends on a sentence edge, and does not overlap
+another. There are fewer when the transcript has fewer such windows. The evenly spaced windows are 45
+seconds long, one for each full 90 seconds, also at least 1 and at most 8;
+a window shorter than 5 seconds is left out, so a recording shorter than
+that gets no moment.
+
 The cue words follow the language of the transcript. Trady has its own
 lists for English (`en`) and Indonesian (`id`): words of strong opinion
 and contrast, question words, steps and numbers, the words a story starts
