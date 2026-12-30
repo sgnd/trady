@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.7.1 - 2026-12-30
+
 ### Fixed
 
 - A moment found on a chat spike (`moment create --signals chat`) is named after the spike and its window placed around it: the 10-second chat count is clamped, so the seconds around a spike tie at the top, and the first of them, a few seconds early, used to name the moment. The middle of such a flat top is taken now; a peak without a tie keeps its own second.
