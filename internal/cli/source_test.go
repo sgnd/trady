@@ -2,10 +2,12 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
@@ -215,5 +217,34 @@ func TestSourceAddSaysWhenFFprobeCrashes(t *testing.T) {
 	}
 	if all, _ := inventory.ListSources(ctx); len(all) != 1 {
 		t.Errorf("%d recordings, want the 1 there before", len(all))
+	}
+}
+
+// A named pipe is no file Trady opens: source add refuses it at once
+// with FILE_NOT_FOUND instead of waiting for a writer that never comes.
+func TestSourceAddRefusesANamedPipe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no named pipes in the file system")
+	}
+	withRecording(t, 600)
+	pipe := filepath.Join(t.TempDir(), "talk.mp4")
+	if err := exec.Command("mkfifo", pipe).Run(); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	fakeProbe(t, "")
+	done := make(chan struct{})
+	var code int
+	var env map[string]any
+	go func() {
+		defer close(done)
+		code, env = trady(t, "source", "add", "talk", pipe)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("source add still waits on the named pipe after 10 s")
+	}
+	if got, msg, _ := errorOf(env); code != out.ExitNotFound || got != codeFileNotFound || !strings.Contains(msg, "not a regular file") {
+		t.Errorf("exit %d, %v", code, env["error"])
 	}
 }

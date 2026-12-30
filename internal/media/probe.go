@@ -56,6 +56,11 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	if st.IsDir() {
 		return inventory.Source{}, fmt.Errorf("path is a directory: %s", abs)
 	}
+	// a named pipe or a device can block an open with no time limit, so
+	// only a regular file is opened
+	if !st.Mode().IsRegular() {
+		return inventory.Source{}, fmt.Errorf("%w: it is not a regular file", ErrUnreadable)
+	}
 	f, err := os.Open(abs)
 	if err != nil {
 		return inventory.Source{}, fmt.Errorf("%w: %v", ErrUnreadable, err)
