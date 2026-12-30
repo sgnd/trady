@@ -31,7 +31,10 @@ or one with no sound and no picture (a text file), stops with
 `FILE_UNSUPPORTED` (exit 2), and nothing is added. A file Trady may not
 open stops with `FILE_NOT_FOUND` (exit 3), and an ffprobe that would not
 start or crashed with `ENGINE_FAILED` (exit 1); nothing is added either
-way. Without ffprobe the file is added with a note, and its length stays
+way. Only a regular file is opened: a named pipe, a device, or a process
+substitution such as `<(...)` stops with `FILE_NOT_FOUND` (exit 3) and
+"it is not a regular file", because reading one could wait with no end.
+Save the stream to a file first. Without ffprobe the file is added with a note, and its length stays
 unknown.
 
 ## Records (sealed)
