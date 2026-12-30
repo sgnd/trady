@@ -28,8 +28,11 @@ file ending (`.mp4`, `.mov`, `.wav` and the like): such a word that is not
 there stops with `FILE_NOT_FOUND`, and nothing is added. ffprobe reads
 each file before any is added: a file it cannot read as video or audio,
 or one with no sound and no picture (a text file), stops with
-`FILE_UNSUPPORTED` (exit 2), and nothing is added. Without ffprobe the
-file is added with a note, and its length stays unknown.
+`FILE_UNSUPPORTED` (exit 2), and nothing is added. A file Trady may not
+open stops with `FILE_NOT_FOUND` (exit 3), and an ffprobe that would not
+start or crashed with `ENGINE_FAILED` (exit 1); nothing is added either
+way. Without ffprobe the file is added with a note, and its length stays
+unknown.
 
 ## Records (sealed)
 

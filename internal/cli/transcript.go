@@ -120,8 +120,8 @@ func (d transcriptCreateData) Text() string {
 	if d.Language != "" {
 		lang = " in " + d.Language
 	}
-	s := fmt.Sprintf("transcript of %s%s: %d segments, %d timed words (%s)",
-		out.SafeText(d.Source), lang, d.SegmentCount, d.WordCount, d.Model)
+	s := fmt.Sprintf("transcript of %s%s: %s, %s (%s)",
+		out.SafeText(d.Source), lang, plural(d.SegmentCount, "segment"), plural(d.WordCount, "timed word"), d.Model)
 	if d.Note != "" {
 		s += "\nnote: " + d.Note
 	}

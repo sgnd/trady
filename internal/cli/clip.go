@@ -130,6 +130,9 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if e := clipFolder(c, abs); e != nil {
+		return c.fail(e)
+	}
 	flags := map[string]string{"--to": abs, "--style": style.Name, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser, "--loudness": loudness}
 	if styleFile != "" {
 		// the run cuts with the style as it was read now, also when the
@@ -174,7 +177,29 @@ func clipCreate(c call) int {
 		out.P.Print(p)
 		return 0
 	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		return c.fail(errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", out.SafeText(abs), out.SafeText(err.Error())))
+	}
 	return startRun(c, src, flags, wait)
+}
+
+// clipFolder checks before a run starts that dir is a folder, or can be
+// made one, so a --to that names a file stops here and not in the run.
+// The real run makes the folder after its last check, just before it
+// starts, so a refused run leaves no empty folder.
+func clipFolder(c call, dir string) *out.Error {
+	for p := dir; ; p = filepath.Dir(p) {
+		if st, err := os.Stat(p); err == nil {
+			if !st.IsDir() {
+				return c.usage("--to %s: %s is a file; give a folder for the clips", out.SafeText(dir), out.SafeText(p))
+			}
+			break
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	return nil
 }
 
 // clipPlan is what `clip create --dry-run` says the run would do.
@@ -391,8 +416,20 @@ func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Mome
 }
 
 // noWhisperNote is why a run makes no captions when the recording has no
-// transcript and none can be made.
-const noWhisperNote = "install whisper-cli and a model for captions (see `trady doctor`)"
+// transcript: it names what of whisper-cli and its model is missing, and
+// is "" when both are here.
+func noWhisperNote() string {
+	noCLI, noModel := media.WhisperPath() == "", media.ModelPath() == ""
+	switch {
+	case noCLI && noModel:
+		return "install whisper-cli and a model for captions (see `trady doctor`)"
+	case noCLI:
+		return "install whisper-cli for captions: `trady engine install whisper-cli` shows how"
+	case noModel:
+		return "install a whisper model for captions: `trady model install base` shows how"
+	}
+	return ""
+}
 
 // noCaptionsWhy says why a run of `clip create` would make no captions for
 // src: it has no saved transcript, and whisper.cpp or its model is not
@@ -404,10 +441,8 @@ func noCaptionsWhy(ctx context.Context, src inventory.Source) (string, error) {
 		return "", nil
 	case !isNotFound(err):
 		return "", err
-	case media.WhisperPath() == "" || media.ModelPath() == "":
-		return noWhisperNote, nil
 	}
-	return "", nil
+	return noWhisperNote(), nil
 }
 
 // writesSRT says whether a run in caption mode writes an .srt beside each
@@ -832,8 +867,8 @@ func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs [
 	if t, err := inventory.GetTranscript(ctx, src.ID); err == nil {
 		return t.Segments, t.Language, "from the saved transcript", false
 	}
-	if media.WhisperPath() == "" || media.ModelPath() == "" {
-		return nil, "", noWhisperNote, false
+	if note := noWhisperNote(); note != "" {
+		return nil, "", note, false
 	}
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)
@@ -864,13 +899,13 @@ func captionsNote(mode, from string, segs []inventory.Segment) string {
 	}
 	for _, s := range segs {
 		if len(s.Words) > 0 && mode == captionsBurn {
-			return fmt.Sprintf("%s word by word, %s (%d segments)", how, from, len(segs))
+			return fmt.Sprintf("%s word by word, %s (%s)", how, from, plural(len(segs), "segment"))
 		}
 	}
 	if mode == captionsFile {
-		return fmt.Sprintf("%s, %s (%d segments)", how, from, len(segs))
+		return fmt.Sprintf("%s, %s (%s)", how, from, plural(len(segs), "segment"))
 	}
-	return fmt.Sprintf("%s one line per segment, %s (%d segments); run `trady transcript create` again for word by word", how, from, len(segs))
+	return fmt.Sprintf("%s one line per segment, %s (%s); run `trady transcript create` again for word by word", how, from, plural(len(segs), "segment"))
 }
 
 func clipList(c call) int {

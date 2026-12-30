@@ -138,6 +138,13 @@ func TestEndToEnd(t *testing.T) {
 	r.ok("source", "add", "ep1", media)
 	r.fail("SOURCE_EXISTS", 8, "source", "add", "ep1", media)
 	r.fail("FILE_NOT_FOUND", 3, "source", "add", "ep9", filepath.Join(home, "missing.mp4"))
+	// The machine's own ffprobe reads the same file and finds no video or
+	// audio in it, so trady refuses it and adds nothing.
+	if _, err := exec.LookPath("ffprobe"); err == nil {
+		own := r
+		own.path = ""
+		own.fail("FILE_UNSUPPORTED", 2, "source", "add", "ep8", media)
+	}
 	r.ok("source", "show", "ep1")
 
 	// The file is not a video, so no clip renders. With ffmpeg the run

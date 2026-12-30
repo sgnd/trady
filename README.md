@@ -77,7 +77,7 @@ downloads or installs anything itself:
 
 | System | ffmpeg | whisper-cli | Model |
 |---|---|---|---|
-| macOS | `brew install ffmpeg` | `brew install whisper-cpp` | `curl -fL -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin`, then `trady model install base --from ggml-base.bin` |
+| macOS | `brew install ffmpeg-full && export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"` | `brew install whisper-cpp` | `curl -fL -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin`, then `trady model install base --from ggml-base.bin` |
 | Linux | `sudo apt install ffmpeg` | build whisper.cpp from its repository ([steps](docs/features/captions.md)) | the same two commands as on macOS |
 | Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | the same with `curl.exe`; it runs in cmd and in PowerShell |
 
@@ -86,9 +86,11 @@ it copies it into `~/.trady/models`.
 
 Burned-in captions need an ffmpeg built with libass. Homebrew's `ffmpeg` is
 not: with it, `clip create` cuts each clip and saves its captions as an
-`.srt` beside it. The Homebrew formula `ffmpeg-full` is built with libass
-and is keg-only: put `$(brew --prefix ffmpeg-full)/bin` first on your
-`PATH`, then run `trady doctor`, which says which ffmpeg it found.
+`.srt` beside it. So the macOS line installs the Homebrew formula
+`ffmpeg-full`, which is built with libass. It is keg-only, so the line puts
+its folder first on your `PATH`; add the `export` line to your shell
+profile to keep it. Then run `trady doctor`, which says which ffmpeg it
+found and whether it burns captions in.
 
 On Windows (amd64; arm64 is built and vetted), CI runs Trady's tests, and the Scoop bucket's check installs
 Trady and runs it. Those tests cover the long run's worker (start,
@@ -96,7 +98,9 @@ Trady and runs it. Those tests cover the long run's worker (start,
 the cut with ffmpeg and the transcript with whisper-cli are tested on
 Linux only. `trady schema` says so on both commands.
 
-More detail: [Install](docs/features/install.md).
+More detail: [Install](docs/features/install.md). To remove Trady, follow
+[Uninstall](docs/features/install.md#uninstall): removing `~/.trady`
+deletes your records.
 
 ## Quick start
 
@@ -105,6 +109,14 @@ trady source add ep1 ./episode.mp4
 trady clip create ep1 --to ./clips
 trady clip list ep1
 ```
+
+The first command makes Trady's sealed store. On macOS its key goes to
+your login Keychain, so a locked Keychain can ask for your password; when
+the Keychain gives no answer in 20 seconds, the command stops with
+`STORE_KEY_FAILED`. Set `TRADY_KEYCHAIN=off` to keep the key in a file,
+`store.key`, or `TRADY_VAULT_PASS` to derive it from a passphrase, before
+that first command. On Linux and Windows the key is `store.key`. See
+[Store](docs/features/store.md).
 
 `clip create` makes the transcript (when whisper.cpp and a model are
 installed) and the moments first, when the recording has none. Each step

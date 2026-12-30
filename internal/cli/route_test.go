@@ -269,13 +269,13 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
-		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segments"},
+		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segment,"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},
 		{[]string{"clip", "create", "ep1", "--to", t.TempDir()}, "cut 1 of 1 clips"},
 		{[]string{"clip", "list", "ep1"}, "rendered"},
-		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moments"},
+		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moment of ep1, with its clip records"},
 		{[]string{"transcript", "remove", "ep1"}, "removed the transcript"},
 		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
 		{[]string{"style", "list"}, "highlight"},
@@ -354,4 +354,127 @@ func fakeWhisper(t *testing.T) {
 	model := t.TempDir() + "/model.bin"
 	writeFile(t, model, "x")
 	t.Setenv("TRADY_WHISPER_MODEL", model)
+}
+
+// The overview and the help of a group fit the screen: no line is wider
+// than COLUMNS, or 80 columns, and every command still shows its usage
+// and its line.
+func TestHelpFitsTheScreen(t *testing.T) {
+	for _, columns := range []string{"80", "60", "200"} {
+		t.Setenv("COLUMNS", columns)
+		width, _ := strconv.Atoi(columns)
+		for _, args := range [][]string{nil, {"source"}, {"agent"}, {"clip"}} {
+			code, stdout, _ := tradyText(t, args...)
+			if code != 0 {
+				t.Fatalf("%v: exit %d", args, code)
+			}
+			for _, line := range strings.Split(stdout, "\n") {
+				if len(line) > width {
+					t.Errorf("COLUMNS=%s %v: a line of %d characters: %q", columns, args, len(line), line)
+				}
+				if strings.HasSuffix(line, " ") {
+					t.Errorf("COLUMNS=%s %v: a line ends in spaces: %q", columns, args, line)
+				}
+			}
+			flat := strings.Join(strings.Fields(stdout), " ")
+			for _, c := range commands {
+				if len(args) > 0 && !strings.HasPrefix(c.Path, args[0]+" ") {
+					continue
+				}
+				if !strings.Contains(flat, strings.Join(strings.Fields(c.Usage[0]), " ")) || !strings.Contains(flat, c.Short) {
+					t.Errorf("COLUMNS=%s %v: %s lacks its usage or its line", columns, args, c.Path)
+				}
+			}
+		}
+	}
+}
+
+// The overview says what -o does when it is not given: JSON when the
+// output is not a terminal, as a pipe or a script sees it.
+func TestOverviewSaysJSONWhenNotATerminal(t *testing.T) {
+	_, stdout, _ := tradyText(t, "--help")
+	if !strings.Contains(strings.Join(strings.Fields(stdout), " "), "without -o it prints JSON when its output is not a terminal") {
+		t.Errorf("the overview does not say when trady prints JSON:\n%s", stdout)
+	}
+}
+
+// A dry run of config set says only what it would do: it does not start
+// with the setting as if it were set.
+func TestConfigSetDryRunSaysOnlyWould(t *testing.T) {
+	withRecording(t, 600)
+	for _, value := range []string{"on", "off"} {
+		code, stdout, _ := tradyText(t, "config", "set", "links", value, "--dry-run")
+		if code != 0 || !strings.HasPrefix(stdout, "would ") || strings.Contains(stdout, "links: ") {
+			t.Errorf("links %s --dry-run: exit %d:\n%s", value, code, stdout)
+		}
+	}
+	if _, stdout, _ := tradyText(t, "config", "get", "links"); !strings.HasPrefix(stdout, "links: off") {
+		t.Errorf("after the dry runs: %s", stdout)
+	}
+}
+
+// config and status show a time on one clock: this computer's, with its
+// zone. config showed UTC and status the local time without a zone.
+func TestOneClockWithItsZone(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("WIB", 7*60*60)
+	t.Cleanup(func() { time.Local = old })
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	want := "2026-12-01 16:00 WIB"
+	if got := linksText(settingRow{Key: keyLinks, Value: "on", SetAt: &at, How: "typed at a terminal"}); !strings.Contains(got, want) {
+		t.Errorf("config: %q lacks %q", got, want)
+	}
+	if got := (statusData{Count: 1, Runs: []runRow{{ID: "r1", Kind: "clip create", Status: "done", StartedAt: at}}}).Text(); !strings.Contains(got, want) {
+		t.Errorf("status: %q lacks %q", got, want)
+	}
+}
+
+// Text reads as plain sentences: one thing is singular, a missing
+// transcript says "no transcript", an unknown length is said once, and
+// the help of a group names a command it has.
+func TestWordingReadsAsSentences(t *testing.T) {
+	ctx, src := withRecording(t, 0)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 0, EndSec: 30, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []struct {
+		args       []string
+		want, nope string
+	}{
+		{[]string{"source", "show", "ep1"}, "length: unknown\n", "length unknown"},
+		{[]string{"source", "remove", "ep1", "--dry-run"}, "with no transcript, 1 moment and 0 clip records", "(false)"},
+		{[]string{"moment", "remove", "ep1", "--picked", "--dry-run"}, "would remove 1 picked moment of ep1, with its clip records", "moments"},
+		{[]string{"agent"}, "`trady agent skill install --help`", "VERB"},
+	}
+	for _, r := range rows {
+		code, stdout, _ := tradyText(t, r.args...)
+		if code != 0 || !strings.Contains(stdout, r.want) || strings.Contains(stdout, r.nope) {
+			t.Errorf("%v: exit %d, want %q and no %q:\n%s", r.args, code, r.want, r.nope, stdout)
+		}
+	}
+	got := momentCreateData{Source: "ep1", Count: 1, Selection: "scored from the transcript", PickedCount: 1}.Text()
+	if !strings.Contains(got, "1 moment of ep1") || !strings.Contains(got, "1 picked moment stays") {
+		t.Errorf("moment create: %s", got)
+	}
+}
+
+// A COLUMNS that is no positive number, or none, falls back to 80 when
+// the output is not a terminal, as in a test or a pipe.
+func TestScreenWidthFallsBackTo80(t *testing.T) {
+	for _, columns := range []string{"", "abc", "0", "-5"} {
+		t.Setenv("COLUMNS", columns)
+		if got := screenWidth(); got != 80 {
+			t.Errorf("COLUMNS=%q: width %d, want 80", columns, got)
+		}
+	}
+}
+
+// wrap keeps a command in backticks on one line, so it can be copied
+// whole, and still breaks the words around it.
+func TestWrapKeepsACommandWhole(t *testing.T) {
+	got := wrap("Add --help to a command, such as `trady agent skill install --help`.", "", "", 40)
+	want := "Add --help to a command, such as\n`trady agent skill install --help`."
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
 }

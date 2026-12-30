@@ -164,7 +164,7 @@ func init() {
 			Short: "Add a recording to Trady's list, from a file or a link", Tier: tierChange,
 			Agent: "may run; a LINK needs links on, which only a person turns on (`LINKS_ON_REQUIRED`, exit 6), and yt-dlp",
 			Examples: []string{"trady source add ep1 ./episode.mp4", "trady source add ./ep1.mp4 ./ep2.mp4", "trady source add ep1 ./episode.mp4 --dry-run",
-				"trady source add talk https://www.youtube.com/watch?v=dQw4w9WgXcQ", "trady source add https://youtu.be/dQw4w9WgXcQ --keep-info --dry-run"}, run: sourceAdd},
+				"trady source add talk 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'", "trady source add https://youtu.be/dQw4w9WgXcQ --keep-info --dry-run"}, run: sourceAdd},
 		{Path: "source list", Usage: []string{"trady source list [--limit N]"}, Short: "List the recordings in Trady's list",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady source list", "trady source list --limit 10"}, run: sourceList},

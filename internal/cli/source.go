@@ -86,7 +86,9 @@ func sourceAdd(c call) int {
 	}
 	// the store is opened first, so a store or passphrase problem is
 	// reported as such; then every file is read before any is added, so a
-	// file that is no recording stops the command with nothing added
+	// file that is no recording stops the command with nothing added.
+	// Ready makes the store when there is none, so a refused first add
+	// leaves an empty store behind; that store is what the next add uses.
 	if err := inventory.Ready(c.ctx); err != nil {
 		return c.fail(storeErr(err))
 	}
@@ -97,6 +99,15 @@ func sourceAdd(c call) int {
 		cancel()
 		if errors.Is(err, media.ErrNotMedia) {
 			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", out.SafeText(e.path), err))
+		}
+		if errors.Is(err, media.ErrUnreadable) {
+			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", out.SafeText(e.path),
+				out.SafeText(strings.TrimPrefix(err.Error(), media.ErrUnreadable.Error()+": "))).
+				WithHint("check that you may read the file, then add it again"))
+		}
+		if errors.Is(err, media.ErrProbeFailed) {
+			return c.fail(errc(codeEngineFailed, "ffprobe stopped while it read %s (%s); nothing was added", out.SafeText(e.path), out.SafeText(err.Error())).
+				WithHint("`ffprobe FILE` shows why; `trady engine test ffmpeg` checks ffprobe"))
 		}
 		if err != nil {
 			return c.fail(err)
@@ -161,7 +172,7 @@ func (d sourceAddData) Text() string {
 		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
 	}
 	if len(d.Sources) == 1 {
-		fmt.Fprintf(&b, "next: trady clip create %s", out.SafeText(d.Sources[0].Name))
+		fmt.Fprintf(&b, "next: trady clip create %s", shellQuote(d.Sources[0].Name))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -236,7 +247,11 @@ type sourceShowData struct {
 func (d sourceShowData) Text() string {
 	s := d.Source
 	var b strings.Builder
-	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), seconds(s))
+	length := seconds(s)
+	if s.DurationSec <= 0 {
+		length = "unknown"
+	}
+	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), length)
 	if s.Link != "" {
 		fmt.Fprintf(&b, "link: %s\n", out.SafeText(s.Link))
 	}
@@ -246,9 +261,9 @@ func (d sourceShowData) Text() string {
 	if s.ProbeNote != "" {
 		fmt.Fprintf(&b, "note: %s\n", out.SafeText(s.ProbeNote))
 	}
-	t := "none: trady transcript create " + out.SafeText(s.Name)
+	t := "none: trady transcript create " + shellQuote(s.Name)
 	if d.HasTranscript {
-		t = "yes: trady transcript read " + out.SafeText(s.Name)
+		t = "yes: trady transcript read " + shellQuote(s.Name)
 	}
 	fmt.Fprintf(&b, "transcript: %s\nmoments: %d (%d picked)\nclips: %d", t, d.MomentCount, d.PickedCount, d.ClipCount)
 	return b.String()
@@ -315,8 +330,8 @@ func sourceRemove(c call) int {
 		}
 		_, terr := inventory.GetTranscript(c.ctx, s.ID)
 		d := removedData{Source: s.Name, Removed: "source", Count: 1,
-			note: fmt.Sprintf("would remove %s from Trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
-				out.SafeText(s.Name), terr == nil, len(moments), len(clips))}
+			note: fmt.Sprintf("would remove %s from Trady's list, with %s, %s and %s; files on disk would stay",
+				out.SafeText(s.Name), map[bool]string{true: "its transcript", false: "no transcript"}[terr == nil], plural(len(moments), "moment"), plural(len(clips), "clip record"))}
 		if s.Link != "" {
 			dir, err := link.FetchedFolder(fetchedRoot(), s.Path)
 			switch {

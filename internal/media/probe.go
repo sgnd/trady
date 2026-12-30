@@ -30,10 +30,20 @@ func LookPath() (ffmpeg, ffprobe string) {
 // to be no recording: it cannot read it, or it has no sound and no picture.
 var ErrNotMedia = errors.New("not a recording")
 
+// ErrUnreadable is the error of Probe for a file Trady may not open, such
+// as one without read permission.
+var ErrUnreadable = errors.New("cannot open the file")
+
+// ErrProbeFailed is the error of Probe when ffprobe ends in a way that
+// says nothing of the file: it would not start, or it crashed.
+var ErrProbeFailed = errors.New("ffprobe stopped before it read the file")
+
 // Probe reads the length, size and codec of the recording at path with
 // ffprobe. Without ffprobe, or when its output cannot be read, the
 // recording is kept with a note. A file ffprobe cannot read, or one with
-// no audio and no video stream, gives ErrNotMedia, with what it found.
+// no audio and no video stream, gives ErrNotMedia, with what it found; a
+// file Trady may not open gives ErrUnreadable, and an ffprobe that would
+// not start or crashed gives ErrProbeFailed.
 func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -46,6 +56,20 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 	if st.IsDir() {
 		return inventory.Source{}, fmt.Errorf("path is a directory: %s", abs)
 	}
+	// a named pipe or a device can block an open with no time limit, so
+	// only a regular file is opened
+	if !st.Mode().IsRegular() {
+		return inventory.Source{}, fmt.Errorf("%w: it is not a regular file", ErrUnreadable)
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err // the caller names the path
+		}
+		return inventory.Source{}, fmt.Errorf("%w: %v", ErrUnreadable, err)
+	}
+	f.Close()
 	out := inventory.Source{Path: abs}
 	_, ffprobe := LookPath()
 	if ffprobe == "" {
@@ -61,6 +85,12 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		if ctx.Err() != nil { // stopped or out of time: says nothing of the file
 			out.ProbeNote = "ffprobe failed: " + ctx.Err().Error()
 			return out, nil
+		}
+		// ffprobe exits 1 on a file it cannot read; anything else (it would
+		// not start, or a signal ended it) is about ffprobe, not the file
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+			return out, fmt.Errorf("%w: %v", ErrProbeFailed, err)
 		}
 		out.ProbeNote = "ffprobe cannot read it as video or audio"
 		return out, fmt.Errorf("%w: %s", ErrNotMedia, out.ProbeNote)

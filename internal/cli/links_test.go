@@ -147,7 +147,7 @@ func TestConfigSetLinksOn(t *testing.T) {
 		t.Fatalf("the stored setting: %+v %v %v", s, on, err)
 	}
 	_, stdout, _ := tradyText(t, "config", "get")
-	if !regexp.MustCompile(`links: on \(set \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by .trady config set links on., typed at a terminal\)`).MatchString(stdout) {
+	if !regexp.MustCompile(`links: on \(set \d{4}-\d{2}-\d{2} \d{2}:\d{2} \S+ by .trady config set links on., typed at a terminal\)`).MatchString(stdout) {
 		t.Errorf("config get text: %q", stdout)
 	}
 

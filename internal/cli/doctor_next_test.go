@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestInstallCommandsPerSystem(t *testing.T) {
 		goos                  string
 		ffmpeg, whisper, lass string
 	}{
-		{"darwin", "brew install ffmpeg", "brew install whisper-cpp", "ffmpeg-full"},
+		{"darwin", "brew install ffmpeg-full", "brew install whisper-cpp", "ffmpeg-full"},
 		{"linux", "sudo apt install ffmpeg", "cmake -B build", "sudo apt install ffmpeg"},
 		{"windows", "winget install Gyan.FFmpeg", "whisper-bin-x64.zip", "winget install Gyan.FFmpeg"},
 		{"freebsd", "sudo apt install ffmpeg", "cmake -B build", "sudo apt install ffmpeg"},
@@ -41,10 +42,10 @@ func TestInstallCommandsPerSystem(t *testing.T) {
 }
 
 // Homebrew's ffmpeg-full has libass and is keg-only: the macOS hint puts
-// its folder first on PATH, then runs doctor, and names no other tap.
+// its folder first on PATH and names no other tap.
 func TestLibassHintOnMac(t *testing.T) {
 	h := libassHint["darwin"]
-	for _, want := range []string{"brew install ffmpeg-full", `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`, "trady doctor"} {
+	for _, want := range []string{"brew install ffmpeg-full", `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("%q lacks %q", h, want)
 		}
@@ -203,5 +204,51 @@ func TestDoctorWarnsOnAHomeOthersMayOpen(t *testing.T) {
 	_, env = trady(t, "doctor")
 	if warns := fmt.Sprint(dataOf(env)["warnings"]); !strings.Contains(warns, "home folder") || !strings.Contains(warns, "chmod 700") {
 		t.Errorf("a home others may open: %s", warns)
+	}
+}
+
+// macOS gets one ffmpeg line everywhere, the one that burns captions in:
+// engine install, the libass hint of doctor, the README and the guides.
+// Homebrew's plain ffmpeg has no libass.
+func TestOneFFmpegLineOnMac(t *testing.T) {
+	ffmpeg, _ := findEngine("ffmpeg")
+	if got := installCommand(ffmpeg.install, "darwin"); got != libassHint["darwin"] {
+		t.Errorf("engine install ffmpeg says %q, doctor says %q", got, libassHint["darwin"])
+	}
+	plain := regexp.MustCompile(`brew install ffmpeg($|[^-])`)
+	for _, doc := range []string{"README.md", "docs/features/captions.md", "docs/features/install.md", "skills/trady/SKILL.md"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plain.Match(b) {
+			t.Errorf("%s names Homebrew's ffmpeg, which cannot burn captions", doc)
+		}
+	}
+	for _, doc := range []string{"README.md", "docs/features/captions.md"} {
+		b, _ := os.ReadFile(filepath.Join("..", "..", doc))
+		for _, want := range []string{"brew install ffmpeg-full", `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", doc, want)
+			}
+		}
+	}
+}
+
+// doctor's last line counts the warnings above it, so ok does not read
+// as all clear; with none it stays ok.
+func TestDoctorOKCountsItsWarnings(t *testing.T) {
+	for _, c := range []struct {
+		warnings []string
+		last     string
+	}{
+		{nil, "ok"},
+		{[]string{"one"}, "ok, with 1 warning above"},
+		{[]string{"one", "two"}, "ok, with 2 warnings above"},
+	} {
+		got := doctorData{Home: "h", Network: "none", OK: true, Warnings: c.warnings}.Text()
+		if lines := strings.Split(got, "\n"); lines[len(lines)-1] != c.last {
+			t.Errorf("%d warnings: last line %q, want %q", len(c.warnings), lines[len(lines)-1], c.last)
+		}
 	}
 }

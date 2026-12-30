@@ -3,10 +3,13 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"golang.org/x/term"
 
 	"github.com/sgnd/trady/internal/out"
 )
@@ -207,34 +210,112 @@ type helpList struct {
 	footer   string
 }
 
-func (h helpList) Text() string {
+func (h helpList) Text() string { return h.text(screenWidth()) }
+
+// text lays the help out for a screen width columns wide: a table when
+// every command and its line fit, else each usage with its line under it.
+func (h helpList) text(width int) string {
 	var b strings.Builder
-	b.WriteString(h.About + "\n\n")
-	width := 0
+	b.WriteString(wrap(h.About, "", "", width) + "\n\n")
+	col := 0
 	for _, c := range h.Commands {
 		for _, u := range c.Usage {
-			width = max(width, len(u))
+			col = max(col, len(u))
+		}
+	}
+	table := true
+	for _, c := range h.Commands {
+		if 2+col+2+len(c.Short) > width {
+			table = false
 		}
 	}
 	for _, c := range h.Commands {
 		for i, u := range c.Usage {
-			short := ""
-			if i == 0 {
-				short = c.Short
+			if table {
+				short := ""
+				if i == 0 {
+					short = c.Short
+				}
+				b.WriteString(strings.TrimRight(fmt.Sprintf("  %-*s  %s", col, u, short), " ") + "\n")
+				continue
 			}
-			fmt.Fprintf(&b, "  %-*s  %s\n", width, u, short)
+			b.WriteString(wrap(u, "  ", "      ", width) + "\n")
+		}
+		if !table {
+			b.WriteString(wrap(c.Short, "    ", "    ", width) + "\n")
 		}
 	}
-	return b.String() + "\n" + h.footer
+	b.WriteString("\n")
+	for i, line := range strings.Split(h.footer, "\n") {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(wrap(line, "", "", width))
+	}
+	return b.String()
+}
+
+// screenWidth is how wide help text may be: COLUMNS when set, else the
+// terminal's width, else 80.
+func screenWidth() int {
+	if n, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && n > 0 {
+		return n
+	}
+	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
+		return w
+	}
+	return 80
+}
+
+// wrap breaks s at spaces into lines of at most width bytes: the first
+// line starts with lead, the others with indent. A command in backticks
+// stays on one line, so it can be copied whole; a word or command longer
+// than a line stays whole on a line of its own.
+func wrap(s, lead, indent string, width int) string {
+	var b strings.Builder
+	line := lead
+	empty := true
+	for _, w := range unbroken(s) {
+		if !empty && len(line)+1+len(w) > width {
+			b.WriteString(line + "\n")
+			line, empty = indent, true
+		}
+		if !empty {
+			line += " "
+		}
+		line += w
+		empty = false
+	}
+	b.WriteString(line)
+	return b.String()
+}
+
+// unbroken are the words of s, with each span in backticks as one word.
+func unbroken(s string) []string {
+	var words []string
+	open := false
+	for _, w := range strings.Fields(s) {
+		if open {
+			words[len(words)-1] += " " + w
+		} else {
+			words = append(words, w)
+		}
+		if strings.Count(w, "`")%2 == 1 {
+			open = !open
+		}
+	}
+	return words
 }
 
 func groupHelp(group string) helpList {
-	h := helpList{Group: group, About: groups[group],
-		footer: "Run `trady " + group + " VERB --help` for one command."}
+	h := helpList{Group: group, About: groups[group]}
 	for _, c := range commands {
 		if strings.HasPrefix(c.Path, group+" ") {
 			h.Commands = append(h.Commands, entryOf(c))
 		}
+	}
+	if len(h.Commands) > 0 {
+		h.footer = "Add --help to a command for its flags and examples, such as `trady " + h.Commands[0].Path + " --help`."
 	}
 	return h
 }
@@ -242,10 +323,11 @@ func groupHelp(group string) helpList {
 func rootHelp() helpList {
 	h := helpList{
 		About: "Trady: short captioned clips from long recordings, made on this computer",
-		footer: `Every command takes -o json|text and --help. ` + "`trady schema`" + ` prints them all as data.
+		footer: `Every command takes -o json|text and --help; without -o it prints JSON when its output is not a terminal. ` + "`trady schema`" + ` prints them all as data.
 State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM. Trady has no network code; with links on
 (` + "`trady config set links on`" + `, a person at a terminal), the yt-dlp you installed fetches the links you give.
-AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.`,
+AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.
+To uninstall, see docs/features/install.md: removing ~/.trady deletes your records.`,
 	}
 	for _, c := range commands {
 		h.Commands = append(h.Commands, entryOf(c))
