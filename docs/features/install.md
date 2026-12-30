@@ -70,6 +70,9 @@ mkdir -p ~/.local/bin && mv trady ~/.local/bin/
 trady version
 ```
 
+When the `shasum` line does not print `OK`, stop: the download is not the
+release's, so delete it and download it again.
+
 The macOS build is not notarized, so macOS blocks a file that a browser
 downloaded until the `xattr` line removes its quarantine mark. A file that
 curl downloaded has no such mark, so `xattr` then says there is none. Put

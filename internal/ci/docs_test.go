@@ -81,6 +81,9 @@ func TestInstallDocsNameEveryWay(t *testing.T) {
 // name install.sh and every macOS archive, with the quarantine step a
 // browser download needs. The download page once showed macOS only brew.
 func TestInstallDocsGiveMacOSAWayWithoutHomebrew(t *testing.T) {
+	if !strings.Contains(repoFile(t, "docs/features/install.md"), "does not print `OK`, stop") {
+		t.Error("docs/features/install.md does not say to stop when the checksum fails")
+	}
 	for _, file := range []string{"README.md", "docs/features/install.md"} {
 		body := repoFile(t, file)
 		for _, l := range append(archives(t, "darwin"), "install.sh", "xattr -d com.apple.quarantine") {
