@@ -110,6 +110,14 @@ trady clip create ep1 --to ./clips
 trady clip list ep1
 ```
 
+The first command makes Trady's sealed store. On macOS its key goes to
+your login Keychain, so a locked Keychain can ask for your password; when
+the Keychain gives no answer in 20 seconds, the command stops with
+`STORE_KEY_FAILED`. Set `TRADY_KEYCHAIN=off` to keep the key in a file,
+`store.key`, or `TRADY_VAULT_PASS` to derive it from a passphrase, before
+that first command. On Linux and Windows the key is `store.key`. See
+[Store](docs/features/store.md).
+
 `clip create` makes the transcript (when whisper.cpp and a model are
 installed) and the moments first, when the recording has none. Each step
 has its own command too: `transcript create`, `moment create`.
