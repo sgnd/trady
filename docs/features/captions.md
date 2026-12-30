@@ -110,9 +110,8 @@ shows up to four words a line, and every word fills with colour while it
 is spoken: white text that turns yellow, with a black outline, at the
 bottom of the picture. The size follows the video, so vertical and
 horizontal clips both read well. A phone recording stored sideways with a
-rotation is laid out upright, as it is shown; one that Trady v1.8.0 or older
-added keeps its sideways size until you remove it (its transcript and
-moments go too) and add it again. A line too wide for the picture wraps
+rotation is laid out upright, as it is shown; `clip create` reads the size
+again, so this holds for one an older Trady added too. A line too wide for the picture wraps
 between the side margins. In a vertical clip (`clip create --frame crop`
 or `blur`) the captions stand a quarter of the height above the
 bottom, clear of the buttons a phone app lays over the lower part; a style
