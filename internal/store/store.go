@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,8 +12,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/scrypt"
 
@@ -212,7 +215,7 @@ func loadMaster(meta map[string]string) ([]byte, error) {
 		if err != nil || len(salt) < 16 || nerr != nil || n < 2 || n > maxPassphraseN || n&(n-1) != 0 {
 			return nil, fmt.Errorf("%w: passphrase settings damaged", ErrKey)
 		}
-		return scrypt.Key([]byte(p), salt, n, 8, 1, keyLen)
+		return passphraseKey(p, salt, n)
 	case "keychain":
 		k, err := keychainGet()
 		if err != nil {
@@ -239,6 +242,37 @@ func loadMaster(meta map[string]string) ([]byte, error) {
 	}
 }
 
+// deriveKey is scrypt.Key; a test counts its calls.
+var deriveKey = scrypt.Key
+
+// derived is the last key passphraseKey made, with what it was made from.
+var derived struct {
+	sync.Mutex
+	pass []byte
+	salt []byte
+	n    int
+	key  []byte
+}
+
+// passphraseKey is the scrypt key of passphrase p with salt and cost n.
+// A process derives it once and keeps it: every open of the store holds
+// the store's lock, and scrypt at 2^17 under heavy load took long enough
+// there that another process waited out lockWait (STORE_BUSY).
+func passphraseKey(p string, salt []byte, n int) ([]byte, error) {
+	derived.Lock()
+	defer derived.Unlock()
+	if derived.key != nil && derived.n == n && slices.Equal(derived.salt, salt) &&
+		subtle.ConstantTimeCompare(derived.pass, []byte(p)) == 1 {
+		return slices.Clone(derived.key), nil
+	}
+	k, err := deriveKey([]byte(p), salt, n, 8, 1, keyLen)
+	if err != nil {
+		return nil, err
+	}
+	derived.pass, derived.salt, derived.n, derived.key = []byte(p), slices.Clone(salt), n, slices.Clone(k)
+	return k, nil
+}
+
 func newMaster() ([]byte, map[string]string, error) {
 	if p := os.Getenv("TRADY_VAULT_PASS"); p != "" {
 		if !GeneratedForm(p) {
@@ -248,7 +282,7 @@ func newMaster() ([]byte, map[string]string, error) {
 		if _, err := rand.Read(salt); err != nil {
 			return nil, nil, err
 		}
-		k, err := scrypt.Key([]byte(p), salt, PassphraseN, 8, 1, keyLen)
+		k, err := passphraseKey(p, salt, PassphraseN)
 		if err != nil {
 			return nil, nil, err
 		}
