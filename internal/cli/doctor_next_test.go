@@ -234,3 +234,21 @@ func TestOneFFmpegLineOnMac(t *testing.T) {
 		}
 	}
 }
+
+// doctor's last line counts the warnings above it, so ok does not read
+// as all clear; with none it stays ok.
+func TestDoctorOKCountsItsWarnings(t *testing.T) {
+	for _, c := range []struct {
+		warnings []string
+		last     string
+	}{
+		{nil, "ok"},
+		{[]string{"one"}, "ok, with 1 warning above"},
+		{[]string{"one", "two"}, "ok, with 2 warnings above"},
+	} {
+		got := doctorData{Home: "h", Network: "none", OK: true, Warnings: c.warnings}.Text()
+		if lines := strings.Split(got, "\n"); lines[len(lines)-1] != c.last {
+			t.Errorf("%d warnings: last line %q, want %q", len(c.warnings), lines[len(lines)-1], c.last)
+		}
+	}
+}
