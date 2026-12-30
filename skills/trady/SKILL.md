@@ -53,7 +53,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in; you may run it
-- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
+- `trady agent skill install`: teach Claude Code, Codex, Cursor, Gemini CLI, Cline, Kiro and Factory to use Trady (an agent may add `--project` or `--dry-run`)
 - `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it
 
 ## Rules

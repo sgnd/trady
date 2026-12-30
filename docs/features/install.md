@@ -110,9 +110,11 @@ stay. Copy what you want to keep first.
    Repeat for each other `TRADY_HOME` you used, until the find says the
    item could not be found.
 4. Remove the agent skill. `trady agent skill install` writes
-   `~/.claude/skills/trady/SKILL.md` and `~/.agents/skills/trady/SKILL.md`;
+   `~/.claude/skills/trady/SKILL.md` and `~/.agents/skills/trady/SKILL.md`,
+   and `~/.kiro/skills/trady/SKILL.md` when there is a `~/.kiro` folder;
    with `--project` it writes `.claude/skills/trady/SKILL.md` and
-   `.agents/skills/trady/SKILL.md` in that project. Remove each `trady`
+   `.agents/skills/trady/SKILL.md` in that project, and
+   `.kiro/skills/trady/SKILL.md` when it has a `.kiro` folder. Remove each `trady`
    folder, with any `SKILL.md.bak` in it. If you added Trady to an MCP
    client, remove it there ([mcp.md](mcp.md)), such as
    `claude mcp remove trady`.

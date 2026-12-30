@@ -1,8 +1,8 @@
 # Instructions for AI agents: using Trady
 
 Copy this file, or have the human run `trady agent skill install`: it adds
-the Trady skill for Claude Code, Codex, Cursor and Gemini CLI. Set
-`TRADY_AGENT=1` under a pseudo-terminal.
+the Trady skill for Claude Code, Codex, Cursor, Gemini CLI, Cline, Kiro and
+Factory. Set `TRADY_AGENT=1` under a pseudo-terminal.
 
 Trady is local-first (sealed `~/.trady`). Not a SaaS API client. It has no network code; with links on,
 the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
@@ -69,7 +69,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in; you may run it
-- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
+- `trady agent skill install`: teach Claude Code, Codex, Cursor, Gemini CLI, Cline, Kiro and Factory to use Trady (an agent may add `--project` or `--dry-run`)
 - `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it (`docs/features/mcp.md`)
 
 Run `trady TYPE VERB --help` or `trady schema TYPE VERB` for the flags of each.

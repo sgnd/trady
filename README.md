@@ -156,14 +156,15 @@ trady moment remove ep1 --picked     # back to scored moments
 ## Connect your AI agent
 
 ```bash
-trady agent skill install            # Claude Code, Codex, Cursor, Gemini CLI
+trady agent skill install            # for every project of yours
 trady agent skill install --project  # only for the folder you are in
 trady agent skill install --dry-run  # show where it would write
 ```
 
 It writes the Trady skill to `~/.claude/skills/trady/SKILL.md` (Claude Code)
-and `~/.agents/skills/trady/SKILL.md` (Codex, Cursor, Gemini CLI and others),
-and nothing else. It makes no network call. Run it again after an update: a
+and `~/.agents/skills/trady/SKILL.md` (Codex, Cursor, Gemini CLI, Cline,
+Factory, Kiro's command line and others), and, when you have a `~/.kiro`
+folder, to `~/.kiro/skills/trady/SKILL.md` (the Kiro app), and nothing else. It makes no network call. Run it again after an update: a
 changed file is kept as `.bak`. The home-wide install is for a person: an agent that
 tries gets `NEEDS_PERSON`, except with `--project` or `--dry-run`. See [AGENTS.md](AGENTS.md) for
 agents that read no skills.
@@ -219,7 +220,7 @@ N`, `--stop` and `--remove`.
 | `trady model list` | List the whisper models, found or missing |
 | `trady model test [NAME...]` | Check each whisper model against its SHA-256 |
 | `trady model install NAME` | Show how to get a model; `--from FILE` checks a downloaded one and copies it in |
-| `trady agent skill install` | Teach Claude Code, Codex, Cursor and Gemini CLI to use Trady |
+| `trady agent skill install` | Teach Claude Code, Codex, Cursor and other AI agents to use Trady |
 | `trady agent mcp start` | Serve the commands as MCP tools on stdin and stdout, for an AI agent |
 
 ## Scope

@@ -263,7 +263,7 @@ func init() {
 			Examples: []string{"trady model install base", "trady model install base --from ./ggml-base.bin", "trady model install base --from ./ggml-base.bin --dry-run"}, run: modelInstall},
 
 		{Path: "agent skill install", Usage: []string{"trady agent skill install [--project] [--dry-run]"},
-			Short: "Teach Claude Code, Codex, Cursor and Gemini CLI to use Trady", Tier: tierChange,
+			Short: "Teach Claude Code, Codex, Cursor and other AI agents to use Trady", Tier: tierChange,
 			Agent:    "may run with --project or --dry-run; the home-wide install stops with NEEDS_PERSON",
 			Flags:    []flag{flagProject, flagDryRun},
 			Examples: []string{"trady agent skill install --dry-run", "trady agent skill install --project"}, run: agentSkillInstall},

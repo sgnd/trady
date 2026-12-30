@@ -69,6 +69,77 @@ func TestGuideInstallHome(t *testing.T) {
 	}
 }
 
+// Every agent the docs name reads a folder the install writes: the folders
+// here are from each agent's own docs. Kiro's app reads only .kiro, which
+// is written when that folder is there, for the home folder and a project.
+func TestSkillInstallReachesEveryAgent(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := map[string]string{
+		"Claude Code": ".claude", "Codex": ".agents", "Cursor": ".agents", "Gemini CLI": ".agents",
+		"Cline": ".agents", "Factory": ".agents", "Kiro": ".kiro",
+	}
+	for _, args := range [][]string{{"--dry-run"}, {"--project", "--dry-run"}, {"--project"}, {}} {
+		base := fakeHome(t)
+		if len(args) > 0 && args[0] == "--project" {
+			base = t.TempDir()
+			t.Chdir(base)
+		}
+		if err := os.Mkdir(filepath.Join(base, ".kiro"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, env := runInstall(t, false, args...)
+		if code != 0 || installActions(env) != "created,created,created" {
+			t.Fatalf("%v: exit %d, %v", args, code, env)
+		}
+		paths := map[string]bool{}
+		for _, f := range dataOf(env)["files"].([]any) {
+			p, _ := f.(map[string]any)["path"].(string)
+			paths[p] = true
+			_, err := os.Stat(p)
+			if dry := len(args) > 0 && args[len(args)-1] == "--dry-run"; dry != os.IsNotExist(err) {
+				t.Errorf("%v: %s: %v", args, p, err)
+			}
+		}
+		wd := base
+		if len(args) > 0 && args[0] == "--project" {
+			wd, _ = os.Getwd() // macOS spells the temporary folder two ways
+		}
+		for agent, dir := range reads {
+			if p := filepath.Join(wd, dir, "skills", "trady", "SKILL.md"); !paths[p] {
+				t.Errorf("%v: %s reads %s, which is not among %v", args, agent, p, paths)
+			}
+		}
+	}
+	for agent := range reads {
+		if !strings.Contains(string(readme), agent) {
+			t.Errorf("README.md does not name %s", agent)
+		}
+	}
+}
+
+// A .kiro that is a link in a project is refused like every other link
+// there, and nothing is written.
+func TestSkillInstallRefusesALinkedKiroFolder(t *testing.T) {
+	fakeHome(t)
+	proj, elsewhere := t.TempDir(), t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(proj, ".kiro")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	t.Chdir(proj)
+	code, env := runInstall(t, false, "--project")
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeWriteFailed {
+		t.Errorf("exit %d, %v", code, env)
+	}
+	for _, d := range []string{elsewhere, filepath.Join(proj, ".claude")} {
+		if left, _ := os.ReadDir(d); len(left) != 0 {
+			t.Errorf("%s was written to", d)
+		}
+	}
+}
+
 func TestGuideInstallKeepsOldCopy(t *testing.T) {
 	home := fakeHome(t)
 	p := skillPaths(home)[0]
@@ -269,7 +340,7 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 	section, _, _ = strings.Cut(section, "\n## ")
 	want := []string{"rm -rf ~/.trady", "deletes your records", "TRADY_HOME", "store.key",
 		"security delete-generic-password -a trady -s \"trady vault", "security find-generic-password -a trady", "brew uninstall trady", "scoop uninstall trady"}
-	for _, dir := range skillDirs {
+	for _, dir := range append([]string{kiroSkills}, skillDirs...) {
 		want = append(want, "~/"+dir+"/trady/SKILL.md", "`"+dir+"/trady/SKILL.md")
 	}
 	for _, w := range want {

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,8 +25,22 @@ func callerIsAgent() bool { return out.CallerIsAgent(os.LookupEnv, personTermina
 var isAgent = callerIsAgent
 
 // skillDirs are the folders AI agents read skills from: Claude Code reads
-// .claude/skills; Codex, Cursor, Gemini CLI and others read .agents/skills.
+// .claude/skills; Codex, Cursor, Gemini CLI, Cline, Factory, Kiro's command
+// line and others read .agents/skills.
 var skillDirs = []string{".claude/skills", ".agents/skills"}
+
+// kiroSkills is the one folder Kiro's app reads skills from. It is written
+// only where a .kiro folder is, so no one else gets that folder.
+const kiroSkills = ".kiro/skills"
+
+// skillDirsIn are the folders the skill goes to under base. A .kiro that is
+// a link counts: the check for links in a project then refuses it.
+func skillDirsIn(base string) []string {
+	if fi, err := os.Lstat(filepath.Join(base, ".kiro")); err == nil && !fi.Mode().IsRegular() {
+		return append(slices.Clone(skillDirs), kiroSkills)
+	}
+	return skillDirs
+}
 
 type skillFile struct {
 	Path   string `json:"path"`
@@ -58,8 +73,8 @@ func (r skillResult) Text() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// agentSkillInstall teaches Claude Code, Codex, Cursor and Gemini CLI to use
-// trady by writing the skill that is built into this binary. An agent may
+// agentSkillInstall teaches the AI agents of skillDirsIn to use trady by
+// writing the skill that is built into this binary. An agent may
 // look (--dry-run) and may install into the project it works in
 // (--project); the home-wide install changes every project on the machine,
 // so a person runs it.
@@ -91,7 +106,7 @@ func agentSkillInstall(c call) int {
 		}
 	}
 	var paths []string
-	for _, d := range skillDirs {
+	for _, d := range skillDirsIn(base) {
 		paths = append(paths, filepath.Join(base, d, "trady", "SKILL.md"))
 	}
 	if project {
