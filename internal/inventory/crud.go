@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -165,36 +166,113 @@ func ClearOutput(ctx context.Context, sourceID string) (int, error) {
 	return len(moments), nil
 }
 
-// ClearSuggested removes the scored moments and every clip of a source and
-// keeps the moments a person or an agent picked with `moment add`.
-func ClearSuggested(ctx context.Context, sourceID string) error {
-	moments, err := ListMoments(ctx, sourceID)
-	if err != nil {
-		return err
-	}
-	for _, m := range moments {
-		if m.Picked {
-			continue
-		}
-		if err := deleteID(ctx, m.ID); err != nil {
-			return err
-		}
-	}
-	return ClearClips(ctx, sourceID)
+// SameWindow says whether two moments cover the same span of their
+// recording, to the millisecond.
+func SameWindow(a, b Moment) bool {
+	ms := func(sec float64) int64 { return int64(math.Round(sec * 1000)) }
+	return a.SourceID == b.SourceID && ms(a.StartSec) == ms(b.StartSec) && ms(a.EndSec) == ms(b.EndSec)
 }
 
-// ClearClips removes every clip record of a source; the files stay.
-func ClearClips(ctx context.Context, sourceID string) error {
-	clips, err := ListClips(ctx, sourceID)
-	if err != nil {
-		return err
-	}
-	for _, c := range clips {
-		if err := deleteID(ctx, c.ID); err != nil {
-			return err
+// MatchWindows gives each moment in made the ID of a scored moment in old
+// over the same window, so a new scoring keeps the IDs of the windows it
+// makes again; the others get no ID. It returns the IDs of the scored
+// moments in old that are not made again. Picks in old are left alone.
+func MatchWindows(old, made []Moment) (matched []Moment, gone map[string]bool) {
+	gone = map[string]bool{}
+	for _, m := range old {
+		if !m.Picked {
+			gone[m.ID] = true
 		}
 	}
-	return nil
+	matched = make([]Moment, len(made))
+	for i, m := range made {
+		m.ID = ""
+		for _, o := range old {
+			if gone[o.ID] && SameWindow(o, m) {
+				m.ID = o.ID
+				delete(gone, o.ID)
+				break
+			}
+		}
+		matched[i] = m
+	}
+	return matched, gone
+}
+
+// ReplaceScored puts the scored moments made in place of the scored
+// moments of a source, in one change of the store. A moment made over the
+// window of a saved scored one keeps that one's ID (MatchWindows), so its
+// clip records, and the files they name, stay its own. The saved scored
+// moments that are not made again go with their clip records; the files
+// stay. Picked moments and their clips stay. It returns the saved moments
+// and how many clip records went.
+func ReplaceScored(ctx context.Context, sourceID string, made []Moment) ([]Moment, int, error) {
+	var saved []Moment
+	dropped := 0
+	err := withDB(ctx, true, func(db *sealdb.DB) error {
+		return db.Update(ctx, func(tx *sealdb.Tx) error {
+			saved, dropped = nil, 0
+			old, err := listOf(tx, TypeMoment, decodeMoment, func(m Moment) bool { return m.SourceID == sourceID })
+			if err != nil {
+				return err
+			}
+			clips, err := listOf(tx, TypeClip, decodeClip, func(c Clip) bool { return c.SourceID == sourceID })
+			if err != nil {
+				return err
+			}
+			matched, gone := MatchWindows(old, made)
+			for _, m := range matched {
+				if m.ID == "" {
+					if m.ID, err = sealrow.NewID(); err != nil {
+						return err
+					}
+				}
+				m.SourceID = sourceID
+				b, err := json.Marshal(m)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Put(TypeMoment, m.ID, b); err != nil {
+					return err
+				}
+				saved = append(saved, m)
+			}
+			for id := range gone {
+				if err := tx.Delete(id); err != nil {
+					return err
+				}
+			}
+			for _, c := range clips {
+				if gone[c.MomentID] {
+					if err := tx.Delete(c.ID); err != nil {
+						return err
+					}
+					dropped++
+				}
+			}
+			return nil
+		})
+	})
+	return saved, dropped, err
+}
+
+// listOf decodes the records of type typ in tx that keep says to keep.
+func listOf[T any](tx *sealdb.Tx, typ string, decode func([]byte) (T, error), keep func(T) bool) ([]T, error) {
+	rows, err := tx.List(typ)
+	if err != nil {
+		return nil, err
+	}
+	var out []T
+	for _, r := range rows {
+		v, err := decode(r.Data)
+		if err != nil {
+			return nil, err
+		}
+		if keep(v) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 // ClearPicks removes the picked moments of a source, so the next run scores

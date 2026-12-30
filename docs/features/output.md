@@ -39,7 +39,9 @@ filter of a vertical frame, `heading_text` and `heading_for` with a
 heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
 its clip (with `--loudness on`, the loudness of the joined sound too).
 
-`moment create` gives `signals` (the signals that scored the moments) and
+`moment create` gives `clip_records_dropped` when the clip records of
+scored moments it did not make again went (their files stay), and
+`signals` (the signals that scored the moments) and
 `signal_notes` (why a signal it was asked for is not used, and what of a
 chat file was skipped) when `--signals` or `--chat` named more than the
 words, and each scored moment then has `signals`: `signal` (`words`,

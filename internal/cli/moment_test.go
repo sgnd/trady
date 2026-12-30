@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -425,5 +426,45 @@ func TestMomentListShowsNoScoreForBlindWindows(t *testing.T) {
 	fields := strings.Fields(strings.Split(d.Text(), "\n")[1])
 	if len(fields) < 3 || fields[1] != "-" || fields[2] != "none" {
 		t.Errorf("row %q", fields)
+	}
+}
+
+// moment create run again over the same windows keeps their IDs and their
+// clip records, so the clip files Trady cut stay its own and a later
+// `clip create --overwrite` may replace them. A pick's clip record stays.
+func TestMomentCreateAgainKeepsIDsAndClipRecords(t *testing.T) {
+	ctx, src := withRecording(t, 600) // no transcript: the same even windows each time
+	pick, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 50, EndSec: 60, Picked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(env map[string]any) []string {
+		var out []string
+		ms, _ := dataOf(env)["moments"].([]any)
+		for _, m := range ms {
+			out = append(out, m.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	code, env := trady(t, "moment", "create", "ep1")
+	first := ids(env)
+	if code != 0 || len(first) == 0 {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	for _, id := range []string{first[0], pick.ID} {
+		if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: id, Path: "/clips/" + id + ".mp4", Status: "rendered"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env = trady(t, "moment", "create", "ep1", "--dry-run")
+	if code != 0 || dataOf(env)["clip_records_dropped"] != nil {
+		t.Errorf("--dry-run: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "moment", "create", "ep1")
+	if again := ids(env); code != 0 || !slices.Equal(again, first) || dataOf(env)["clip_records_dropped"] != nil {
+		t.Errorf("second moment create: exit %d, IDs %v, want %v; %v", code, again, first, env)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 2 {
+		t.Errorf("clip records after moment create: %+v", clips)
 	}
 }

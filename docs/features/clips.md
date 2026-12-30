@@ -80,8 +80,13 @@ words. An Indonesian word also counts with the particle
 need no words (questions, exclamations, numbers, speech pace), and
 `selection` says it was scored without cue words. A transcript without a
 language, made before Trady kept one, is scored in English as before.
-`moment create` replaces the scored moments and the clips of the last
-scoring; picked moments stay.
+`moment create` replaces the scored moments of the last scoring. A
+window it makes again (the same start and end) keeps its moment ID and
+its clip records, so the clips Trady cut for it stay Trady's and
+`clip create --overwrite` may replace them. A scored moment it does not
+make again goes with its clip records; the clip files on disk stay, and
+the result's `clip_records_dropped` counts those records. Picked moments
+and their clips stay.
 
 You can pick the moments yourself with `trady moment add NAME --start SEC
 --end SEC [--title TEXT]`: each pick is 5 to 180 seconds long, picks may
