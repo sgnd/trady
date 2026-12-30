@@ -68,6 +68,7 @@ var toolArgs = map[string][]toolArg{
 	"schema":            {argCommand},
 	"source add":        {argName, argPath},
 	"source show":       {argName},
+	"source read":       {argName},
 	"source remove":     {argName},
 	"transcript create": {argName},
 	"transcript import": {argName},

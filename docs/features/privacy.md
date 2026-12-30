@@ -22,6 +22,12 @@ A chat file you give `moment create --chat` is read on this machine, and
 only the time of each message is kept, as counts per second: no name and
 no text ([clips.md](clips.md#signals)).
 
+A subtitle file you import, and the files yt-dlp saved that `source read`
+reads, are read on this machine too. The imported text is sealed in the
+store with the other records. A file that `transcript export` or
+`moment export` writes is a plain file where you asked for it, open to
+you only (0600), and not encrypted.
+
 ## Links (off by default)
 
 | When | What leaves | To whom |

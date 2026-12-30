@@ -269,6 +269,7 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "add", "ep2", media}, "added ep2"},
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
+		{[]string{"source", "read", "ep2"}, "nothing from yt-dlp"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
 		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segment,"},
 		{[]string{"transcript", "import", "ep2", "--from", subtitleFile(t, "ep2.srt", talkSRT)}, "imported the transcript of ep2"},

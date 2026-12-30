@@ -312,7 +312,7 @@ func TestFetchOutputIsCleaned(t *testing.T) {
 // rewritten to the fields Trady keeps: no formats, headers or cookies.
 func TestFetchKeepInfo(t *testing.T) {
 	info := `{"id":"dQw4w9WgXcQ","title":"A talk","uploader":"Someone","upload_date":"20261201","duration":212.5,
-"chapters":[{"start_time":0,"end_time":60,"title":"Intro"}],"language":"en","webpage_url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+"chapters":[{"start_time":0,"end_time":60,"title":"Intro"}],"language":"en","heatmap":[{"start_time":0,"end_time":2.1,"value":0.5}],"webpage_url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ",
 "formats":[{"url":"https://cdn.test/v?ip=203.0.113.9&sig=abc","http_headers":{"User-Agent":"x"},"cookies":"VISITOR=1"}],
 "http_headers":{"User-Agent":"x"},"cookies":"VISITOR=1","description":"long text","tags":["a"]}`
 	fake := linktest.Fake{Files: []linktest.File{{Name: "source.webm", Body: "v"}, {Name: "source.info.json", Body: info}, {Name: "source.en.vtt", Body: "WEBVTT"}}}
@@ -336,7 +336,7 @@ func TestFetchKeepInfo(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	want := []string{"chapters", "duration", "id", "language", "title", "upload_date", "uploader", "webpage_url"}
+	want := []string{"chapters", "duration", "heatmap", "id", "language", "title", "upload_date", "uploader", "webpage_url"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("info keys %v, want %v", keys, want)
 	}

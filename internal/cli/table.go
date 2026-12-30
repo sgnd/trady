@@ -45,7 +45,7 @@ var (
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
-	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, language and link) and the subtitles beside the video"}
+	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, most replayed parts, language and link) and the subtitles beside the video"}
 )
 
 // globalFlags work on every command.
@@ -125,7 +125,7 @@ func (c *command) flag(name string) (flag, bool) {
 
 // groups are the words that stand before a verb, with what they hold.
 var groups = map[string]string{
-	"source":      "Recordings in Trady's list: add, list, show, remove",
+	"source":      "Recordings in Trady's list: add, list, show, read what yt-dlp saved beside one, remove",
 	"transcript":  "The timed text of a recording: create, import, read, export, remove",
 	"moment":      "The parts of a recording worth cutting: score, pick, list, export, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
@@ -184,6 +184,9 @@ func init() {
 		{Path: "source show", Usage: []string{"trady source show NAME"}, Short: "Show a recording with its transcript, moments and clips",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady source show ep1"}, run: sourceShow},
+		{Path: "source read", Usage: []string{"trady source read NAME"}, Short: "Read what yt-dlp saved beside a recording: info, subtitles, chat",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady source read ep1"}, run: sourceRead},
 		{Path: "source remove", Usage: []string{"trady source remove NAME [--dry-run]"}, Short: "Take a recording and its records out of Trady's list",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},

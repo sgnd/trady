@@ -198,6 +198,7 @@ N`, `--stop` and `--remove`.
 | `trady source add NAME PATH` | Add a recording; `trady source add PATH...` adds each file under its own name; `trady source add [NAME] LINK` fetches a YouTube or TikTok video with your yt-dlp when links are on (`--keep-info` keeps its info file and subtitles) |
 | `trady source list` | List the recordings |
 | `trady source show NAME` | Show a recording with its transcript, moments and clips |
+| `trady source read NAME` | Read what yt-dlp saved beside a recording (info file, subtitles, live chat), with the command that uses each |
 | `trady source remove NAME` | Take a recording and its records out of Trady's list; your files stay; a link's video goes with the folder Trady made for it |
 | `trady transcript create NAME` | Make the timed text of a recording with whisper.cpp, as a long run; `--language CODE` (such as `id`) names the language instead of auto |
 | `trady transcript import NAME --from FILE` | Use an `.srt` or `.vtt` file as the transcript instead of transcribing; it has no word times, so captions show one line per segment |

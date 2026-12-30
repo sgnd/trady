@@ -530,6 +530,7 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"source_list", nil, []string{"source", "list"}},
 		{"source_show", map[string]any{"name": "ep1"}, []string{"source", "show", "ep1"}},
 		{"source_show", map[string]any{"name": "nosuch"}, []string{"source", "show", "nosuch"}},
+		{"source_read", map[string]any{"name": "ep1"}, []string{"source", "read", "ep1"}},
 		{"source_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"source", "remove", "ep1", "--dry-run"}},
 		{"transcript_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "create", "ep1", "--dry-run"}},
 		{"transcript_import", map[string]any{"name": "ep1", "from": subs, "language": "id", "dry_run": true},

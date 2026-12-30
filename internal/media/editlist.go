@@ -92,7 +92,7 @@ func EDL(title, clip string, rate float64, moments []inventory.Moment) (string, 
 		return fmt.Sprintf("%02d:%02d:%02d:%02d", s/3600, s/60%60, s%60, n%base)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "TITLE: %s\r\nFCM: NON-DROP FRAME\r\n", oneLine(title))
+	fmt.Fprintf(&b, "TITLE: %s\r\nFCM: NON-DROP FRAME\r\n", OneLine(title))
 	at := int64(0)
 	for i, m := range moments {
 		in, out := frames(m.StartSec), frames(m.EndSec)
@@ -100,14 +100,14 @@ func EDL(title, clip string, rate float64, moments []inventory.Moment) (string, 
 			return "", ErrPastOneDay
 		}
 		fmt.Fprintf(&b, "\r\n%03d  AX       B     C        %s %s %s %s\r\n", i+1, code(in), code(out), code(at), code(at+out-in))
-		fmt.Fprintf(&b, "* FROM CLIP NAME: %s\r\n* COMMENT: %s\r\n", oneLine(clip), oneLine(m.Title))
+		fmt.Fprintf(&b, "* FROM CLIP NAME: %s\r\n* COMMENT: %s\r\n", OneLine(clip), OneLine(m.Title))
 		at += out - in
 	}
 	return b.String(), nil
 }
 
-// oneLine is s on one line, without control or hidden characters.
-func oneLine(s string) string { return strings.Join(strings.Fields(plainRunes(s)), " ") }
+// OneLine is s on one line, without control or hidden characters.
+func OneLine(s string) string { return strings.Join(strings.Fields(plainRunes(s)), " ") }
 
 // MomentsCSV is moments as a table with a header line: times in seconds
 // and as H:MM:SS.mmm.
@@ -129,7 +129,7 @@ func MomentsCSV(clip string, moments []inventory.Moment) (string, error) {
 // cell is s as the text of a table cell. A spreadsheet runs a cell that
 // starts with = + - or @ as a formula, so such a text gets a ' in front.
 func cell(s string) string {
-	if s = oneLine(s); s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
+	if s = OneLine(s); s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
 		return "'" + s
 	}
 	return s

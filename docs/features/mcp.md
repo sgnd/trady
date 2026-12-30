@@ -74,7 +74,7 @@ skill install`. `config set links on` stops with `NEEDS_PERSON` over MCP.
 | Tools | Commands |
 |---|---|
 | `list`, `status`, `version`, `schema`, `doctor` | Trady itself |
-| `source_add`, `source_list`, `source_show`, `source_remove` | Recordings |
+| `source_add`, `source_list`, `source_show`, `source_read`, `source_remove` | Recordings |
 | `transcript_create`, `transcript_import`, `transcript_read`, `transcript_export`, `transcript_remove` | Transcripts |
 | `moment_create`, `moment_add`, `moment_list`, `moment_export`, `moment_remove` | Moments |
 | `clip_create`, `clip_list` | Clips |
