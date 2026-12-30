@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -464,5 +466,40 @@ func TestInstallStepsRunForAnAgent(t *testing.T) {
 		if code, env := trady(t, args...); code != 0 {
 			t.Errorf("%v: exit %d, %v", args, code, env)
 		}
+	}
+}
+
+// model install --from checks the file against trady's own list only: a
+// checksum file beside it is not read, so an agent cannot get an unlisted
+// file copied in. A copy says the most it writes and where.
+func TestModelInstallTrustsOnlyItsOwnList(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	asAgent(t, true)
+	dir := t.TempDir()
+	other := filepath.Join(dir, "ggml-base.bin")
+	writeFile(t, other, strings.Repeat("y", len(body)))
+	sum := sha256.Sum256([]byte(strings.Repeat("y", len(body))))
+	for _, side := range []string{other + ".sha256", filepath.Join(dir, "SHA256SUMS")} {
+		writeFile(t, side, hex.EncodeToString(sum[:])+"  ggml-base.bin\n")
+	}
+	target := filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin")
+	code, env := trady(t, "model", "install", "base", "--from", other)
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeModelChecksumMismatch {
+		t.Errorf("an unlisted file with its own checksum beside it: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("an unlisted file was copied: %v", err)
+	}
+
+	good := filepath.Join(dir, "good.bin")
+	writeFile(t, good, string(body))
+	code, env = trady(t, "model", "install", "base", "--from", good)
+	if d := dataOf(env); code != 0 || d["bytes"] != float64(len(body)) || d["path"] != target {
+		t.Errorf("a listed file: exit %d, %v", code, env)
+	}
+	_, stdout, _ := tradyText(t, "model", "install", "base", "--from", good, "--dry-run")
+	if !strings.Contains(stdout, fmt.Sprintf("at most %d bytes", len(body))) || !strings.Contains(stdout, filepath.Dir(target)) {
+		t.Errorf("text does not name the bytes and the folder: %q", stdout)
 	}
 }

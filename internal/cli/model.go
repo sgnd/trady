@@ -255,8 +255,8 @@ type modelInfo struct {
 }
 
 func (d modelInfo) Text() string {
-	return fmt.Sprintf("whisper model %s (%s)\nsource: %s\nsize: %d bytes\nsha256: %s\nlicence: %s\nto get it, run:\n  %s\nit is checked and copied to %s\ntrady downloads nothing itself",
-		d.Name, d.File, d.Source, d.Size, d.SHA256, d.Licence, strings.Join(d.Commands, "\n  "), out.SafeText(d.Path))
+	return fmt.Sprintf("whisper model %s (%s)\nsource: %s\nsize: %d bytes\nsha256: %s\nlicence: %s\nto get it, run:\n  %s\nit is checked and copied to %s, at most %d bytes\ntrady downloads nothing itself",
+		d.Name, d.File, d.Source, d.Size, d.SHA256, d.Licence, strings.Join(d.Commands, "\n  "), out.SafeText(d.Path), d.Size)
 }
 
 // modelCopied is what `model install NAME --from FILE` did.
@@ -265,6 +265,7 @@ type modelCopied struct {
 	From   string `json:"from"`
 	Path   string `json:"path"`
 	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`  // the most it writes: the model's size, from trady's own list
 	Action string `json:"action"` // copied, replaced, unchanged
 	Note   string `json:"note,omitempty"`
 	dryRun bool
@@ -275,7 +276,7 @@ func (d modelCopied) Text() string {
 	if d.dryRun && d.Action != "unchanged" {
 		s = "would " + map[string]string{"copied": "copy", "replaced": "replace"}[d.Action]
 	}
-	text := fmt.Sprintf("%s model %s: %s\nchecksum matches: %s", s, d.Name, out.SafeText(d.Path), d.SHA256)
+	text := fmt.Sprintf("%s model %s: %s\nchecksum matches: %s\nwrites at most %d bytes, in the models folder %s", s, d.Name, out.SafeText(d.Path), d.SHA256, d.Bytes, out.SafeText(filepath.Dir(d.Path)))
 	if d.Note != "" {
 		text += "\nnote: " + d.Note
 	}
@@ -285,7 +286,8 @@ func (d modelCopied) Text() string {
 // modelInstall says where model NAME comes from and the commands that get
 // it here. With --from FILE it checks the file a person downloaded against
 // the model's size and SHA-256 and copies it into the models folder
-// (0600); a wrong file is refused and nothing is copied. A person runs it.
+// (0600); a wrong file is refused and nothing is copied. Anyone may run it:
+// the size and checksum come from trady's own list.
 func modelInstall(c call) int {
 	if err := c.want("NAME"); err != nil {
 		return c.fail(err)
@@ -330,7 +332,9 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	if err != nil {
 		return modelCopied{}, errc(codeFileNotFound, "%v", err)
 	}
-	d := modelCopied{Name: m.Name, From: abs, Path: target, SHA256: m.SHA256, Action: "copied", dryRun: dry}
+	// m.Size and m.SHA256 come from trady's own model list, never from the
+	// file or anything beside it, so only a listed model is copied in
+	d := modelCopied{Name: m.Name, From: abs, Path: target, SHA256: m.SHA256, Bytes: m.Size, Action: "copied", dryRun: dry}
 	mismatch := func(what string) *out.Error {
 		return errc(codeModelChecksumMismatch, "%s is not model %s: %s; nothing was copied", out.SafeText(abs), m.Name, what).
 			WithHint("download it again: `trady model install " + m.Name + "` shows the command")
