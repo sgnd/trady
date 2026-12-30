@@ -28,7 +28,7 @@ pseudo-terminal and leaves out its tool's variables can type the phrase.
 ## Add a link
 
 ```bash
-trady source add talk https://www.youtube.com/watch?v=VIDEO_ID
+trady source add talk 'https://www.youtube.com/watch?v=VIDEO_ID'
 trady source add https://youtu.be/VIDEO_ID                        # named youtube-VIDEO_ID
 trady source add https://www.tiktok.com/@user/video/VIDEO_ID       # named tiktok-VIDEO_ID
 trady source add talk https://youtu.be/VIDEO_ID --keep-info --dry-run

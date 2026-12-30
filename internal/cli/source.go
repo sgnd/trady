@@ -161,7 +161,7 @@ func (d sourceAddData) Text() string {
 		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
 	}
 	if len(d.Sources) == 1 {
-		fmt.Fprintf(&b, "next: trady clip create %s", out.SafeText(d.Sources[0].Name))
+		fmt.Fprintf(&b, "next: trady clip create %s", shellQuote(d.Sources[0].Name))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -246,9 +246,9 @@ func (d sourceShowData) Text() string {
 	if s.ProbeNote != "" {
 		fmt.Fprintf(&b, "note: %s\n", out.SafeText(s.ProbeNote))
 	}
-	t := "none: trady transcript create " + out.SafeText(s.Name)
+	t := "none: trady transcript create " + shellQuote(s.Name)
 	if d.HasTranscript {
-		t = "yes: trady transcript read " + out.SafeText(s.Name)
+		t = "yes: trady transcript read " + shellQuote(s.Name)
 	}
 	fmt.Fprintf(&b, "transcript: %s\nmoments: %d (%d picked)\nclips: %d", t, d.MomentCount, d.PickedCount, d.ClipCount)
 	return b.String()
