@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -486,5 +487,68 @@ func TestWrapTreatsAnUnmatchedBacktickAsText(t *testing.T) {
 	want := "Run `trady doctor\nfirst and read each\nline it prints."
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// With COLUMNS unset, help is as wide as the terminal on stdout says; a
+// width of 0, or one read with an error, falls back to 80.
+func TestScreenWidthReadsTheTerminal(t *testing.T) {
+	t.Setenv("COLUMNS", "")
+	old := terminalWidth
+	t.Cleanup(func() { terminalWidth = old })
+	for _, c := range []struct {
+		w    int
+		err  error
+		want int
+	}{
+		{120, nil, 120},
+		{0, nil, 80},
+		{100, errors.New("not a terminal"), 80},
+	} {
+		terminalWidth = func() (int, error) { return c.w, c.err }
+		if got := screenWidth(); got != c.want {
+			t.Errorf("terminal %d, %v: width %d, want %d", c.w, c.err, got, c.want)
+		}
+	}
+}
+
+// Help is a table while every usage and its line fit the width exactly,
+// and a list one column narrower. Footer lines follow the commands after
+// one blank line, one under the other, and a line exactly as wide as the
+// screen stays whole.
+func TestHelpLayoutAtAnExactFit(t *testing.T) {
+	h := helpList{
+		About: "About this group.",
+		Commands: []schemaEntry{
+			{Usage: []string{"trady x one"}, Short: "Do one thing."},
+			{Usage: []string{"trady x two NAME"}, Short: "Do two."},
+		},
+		footer: "First footer line.\nSecond line.",
+	}
+	// 2 + 16 (the widest usage) + 2 + 13 (the widest line) = 33
+	table := "About this group.\n\n" +
+		"  trady x one       Do one thing.\n" +
+		"  trady x two NAME  Do two.\n" +
+		"\nFirst footer line.\nSecond line."
+	if got := h.text(33); got != table {
+		t.Errorf("width 33:\n%q\nwant\n%q", got, table)
+	}
+	list := "About this group.\n\n" +
+		"  trady x one\n    Do one thing.\n" +
+		"  trady x two NAME\n    Do two.\n" +
+		"\nFirst footer line.\nSecond line."
+	if got := h.text(32); got != list {
+		t.Errorf("width 32:\n%q\nwant\n%q", got, list)
+	}
+	if got := wrap("exactly seven", "", "", 13); got != "exactly seven" {
+		t.Errorf("a line as wide as the screen: %q", got)
+	}
+}
+
+// A group with no commands has help with no pointer to a command's help.
+func TestGroupHelpWithNoCommands(t *testing.T) {
+	h := groupHelp("no-such-group")
+	if len(h.Commands) != 0 || strings.Contains(h.Text(), "--help") {
+		t.Errorf("help of a group with no commands: %+v", h)
 	}
 }

@@ -521,3 +521,27 @@ func TestMomentCreateDryRunCountsWhatWouldGo(t *testing.T) {
 		t.Errorf("the clip record of the removed moment stays: %+v", clips)
 	}
 }
+
+// The text of moment create names dropped clip records only when there
+// are some, and the dry run agrees "is" or "are" with how many it removes.
+func TestMomentCreateTextCounts(t *testing.T) {
+	base := momentCreateData{Source: "ep1", Count: 1, Selection: "scored from the transcript"}
+	if got := base.Text(); strings.Contains(got, "removed") || strings.Contains(got, "picked moment") {
+		t.Errorf("no dropped clips and no picked moments, but: %s", got)
+	}
+	two := base
+	two.ClipsDropped = 2
+	if got := two.Text(); !strings.Contains(got, "removed 2 clip records of moments not made again") {
+		t.Errorf("two dropped clips: %s", got)
+	}
+	one := base
+	one.dryRun, one.Replaced = true, 1
+	if got := one.Text(); !strings.Contains(got, "1 scored moment that is not made again") {
+		t.Errorf("dry run, one replaced: %s", got)
+	}
+	many := base
+	many.dryRun, many.Replaced = true, 3
+	if got := many.Text(); !strings.Contains(got, "3 scored moments that are not made again") {
+		t.Errorf("dry run, three replaced: %s", got)
+	}
+}

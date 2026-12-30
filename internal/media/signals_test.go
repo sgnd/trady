@@ -509,3 +509,26 @@ func TestPeakMomentsStaySmallForAHugeDuration(t *testing.T) {
 		t.Errorf("a length that is not a number: %+v; want the moment at 180 to 210", got)
 	}
 }
+
+// A flat top is a run of equal sums; its middle second is the pick,
+// also when the run touches either end of the recording.
+func TestFlatTopMiddle(t *testing.T) {
+	cases := []struct {
+		name string
+		sum  []float64
+		at   int
+		want int
+	}{
+		{"no tie", []float64{1, 3, 2}, 1, 1},
+		{"tie to the left", []float64{1, 3, 3, 3, 2}, 3, 2},
+		{"tie to the right", []float64{1, 3, 3, 3, 2}, 1, 2},
+		{"run from the first second", []float64{3, 3, 3, 1}, 2, 1},
+		{"run to the last second", []float64{1, 3, 3, 3}, 1, 2},
+		{"all equal", []float64{2, 2, 2, 2, 2}, 0, 2},
+	}
+	for _, c := range cases {
+		if got := flatTopMiddle(c.sum, c.at); got != c.want {
+			t.Errorf("%s: flatTopMiddle(%v, %d) = %d, want %d", c.name, c.sum, c.at, got, c.want)
+		}
+	}
+}

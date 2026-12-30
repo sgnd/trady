@@ -207,6 +207,9 @@ func TestClipCreateTeaserRun(t *testing.T) {
 	if code != 0 || resultOf(env)["teaser"] != "on" {
 		t.Fatalf("exit %d: %v", code, env)
 	}
+	if note, has := resultOf(env)["teaser_note"]; has {
+		t.Errorf("every clip has a teaser, yet a teaser note: %v", note)
+	}
 	args := argsOf(t, rec)
 	want := []string{"-y", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", src.Path,
 		"-ss", "5.000", "-t", "35.000", "-protocol_whitelist", "file", "-i", src.Path,
