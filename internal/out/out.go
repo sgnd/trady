@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"strings"
 	"sync"
@@ -238,12 +237,37 @@ func CallerIsAgent(lookup func(string) (string, bool), terminal bool) bool {
 	return !terminal || fromThisComputer(lookup)
 }
 
-// fromThisComputer reports an ssh login whose client is a loopback address.
+// fromThisComputer reports an ssh login (SSH_CONNECTION or SSH_CLIENT)
+// whose client is a loopback address. It reads the text only: trady holds
+// no network code.
 func fromThisComputer(lookup func(string) (string, bool)) bool {
-	v, _ := lookup("SSH_CONNECTION")
-	client, _, _ := strings.Cut(v, " ")
-	ip := net.ParseIP(client)
-	return ip != nil && ip.IsLoopback()
+	for _, k := range []string{"SSH_CONNECTION", "SSH_CLIENT"} {
+		v, _ := lookup(k)
+		if client, _, _ := strings.Cut(strings.TrimSpace(v), " "); isLoopback(client) {
+			return true
+		}
+	}
+	return false
+}
+
+// isLoopback says whether a written address is this computer: localhost,
+// ::1, or 127.x.y.z, also as ::ffff:127.x.y.z.
+func isLoopback(addr string) bool {
+	addr = strings.ToLower(addr)
+	if addr == "localhost" || addr == "::1" {
+		return true
+	}
+	addr = strings.TrimPrefix(addr, "::ffff:")
+	parts := strings.Split(addr, ".")
+	if len(parts) != 4 || parts[0] != "127" {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || len(p) > 3 || strings.Trim(p, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // agentVariables are environment variables that AI agent tools set in the

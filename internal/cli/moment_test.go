@@ -227,6 +227,7 @@ func atTerminal(t *testing.T) {
 	t.Helper()
 	noAgentVariables(t)
 	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("SSH_CLIENT", "")
 	oldTerminal, oldAgent := personTerminal, isAgent
 	personTerminal, isAgent = func() bool { return true }, callerIsAgent
 	t.Cleanup(func() { personTerminal, isAgent = oldTerminal, oldAgent })

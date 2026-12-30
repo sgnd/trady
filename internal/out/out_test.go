@@ -239,3 +239,32 @@ func TestBothTerminals(t *testing.T) {
 		})
 	}
 }
+
+// fromThisComputer reads the ssh client address as text: loopback forms
+// are this computer, a remote address or junk is not.
+func TestFromThisComputer(t *testing.T) {
+	cases := []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"SSH_CONNECTION": "127.0.0.1 50000 127.0.0.1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "127.1.2.3 50000 127.0.0.1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "::1 50000 ::1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "::ffff:127.0.0.1 50000 ::1 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "localhost 50000 localhost 22"}, true},
+		{map[string]string{"SSH_CLIENT": "127.0.0.1 50000 22"}, true},
+		{map[string]string{"SSH_CONNECTION": "203.0.113.5 50000 192.0.2.1 22"}, false},
+		{map[string]string{"SSH_CLIENT": "2001:db8::1 50000 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "127.0.0 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "127.0.0.x 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": "1127.0.0.1 50000 127.0.0.1 22"}, false},
+		{map[string]string{"SSH_CONNECTION": ""}, false},
+		{nil, false},
+	}
+	for _, c := range cases {
+		lookup := func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+		if got := fromThisComputer(lookup); got != c.want {
+			t.Errorf("%v: fromThisComputer = %v, want %v", c.env, got, c.want)
+		}
+	}
+}
