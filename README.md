@@ -98,7 +98,9 @@ Trady and runs it. Those tests cover the long run's worker (start,
 the cut with ffmpeg and the transcript with whisper-cli are tested on
 Linux only. `trady schema` says so on both commands.
 
-More detail: [Install](docs/features/install.md).
+More detail: [Install](docs/features/install.md). To remove Trady, follow
+[Uninstall](docs/features/install.md#uninstall): removing `~/.trady`
+deletes your records.
 
 ## Quick start
 
