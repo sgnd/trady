@@ -452,3 +452,28 @@ func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
 		t.Errorf("only whisper-cli missing: %q, %v", why, err)
 	}
 }
+
+// A --to that names a file, or a folder inside a file, stops clip create
+// before a run starts: USAGE, exit 2, and no run is recorded.
+func TestClipCreateRefusesAFileAsItsFolder(t *testing.T) {
+	ctx, p := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, p, 30, 60)
+	file := filepath.Join(t.TempDir(), "x.txt")
+	writeFile(t, file, "mine")
+	for _, to := range []string{file, filepath.Join(file, "clips")} {
+		for _, dry := range []bool{false, true} {
+			args := []string{"clip", "create", "ep1", "--to", to}
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			code, env := trady(t, args...)
+			if c, msg, _ := errorOf(env); code != out.ExitUsage || c != codeUsage || !strings.Contains(msg, "is a file") {
+				t.Errorf("%v: exit %d, %v", args, code, env["error"])
+			}
+		}
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("runs %+v: want none", runs)
+	}
+}

@@ -130,6 +130,9 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	if e := clipFolder(c, abs); e != nil {
+		return c.fail(e)
+	}
 	flags := map[string]string{"--to": abs, "--style": style.Name, "--captions": mode, "--frame": string(frame), "--sidecar": sidecar, "--teaser": teaser, "--loudness": loudness}
 	if styleFile != "" {
 		// the run cuts with the style as it was read now, also when the
@@ -175,6 +178,30 @@ func clipCreate(c call) int {
 		return 0
 	}
 	return startRun(c, src, flags, wait)
+}
+
+// clipFolder checks before a run starts that dir is a folder, or can be
+// made one, so a --to that names a file stops here and not in the run. A
+// real run makes the folder now; a dry run only looks.
+func clipFolder(c call, dir string) *out.Error {
+	for p := dir; ; p = filepath.Dir(p) {
+		if st, err := os.Stat(p); err == nil {
+			if !st.IsDir() {
+				return c.usage("--to %s: %s is a file; give a folder for the clips", out.SafeText(dir), out.SafeText(p))
+			}
+			break
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	if c.on("--dry-run") {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", out.SafeText(dir), out.SafeText(err.Error()))
+	}
+	return nil
 }
 
 // clipPlan is what `clip create --dry-run` says the run would do.
