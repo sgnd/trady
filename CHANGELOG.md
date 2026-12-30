@@ -13,23 +13,23 @@ changes go into one release; not every merge gets a tag.
 ### Added
 
 - `clip create` names every file it wrote by its full path: a `files` list in JSON and `wrote PATH` lines in text, also when a run is read back with `--attach`. A run that was stopped, failed partway or was lost names the files it finished too; a run that was killed may miss its last clip in the list. The default folder stays `~/.trady/exports/<recording ID>/`.
-- The MCP tools `engine_install` and `model_install`. An agent may now run `engine install` and `model install`, which used to stop with `NEEDS_PERSON`: the first only prints a command, and the second takes only a file that matches the size and SHA-256 Trady knows.
+- The MCP tools `engine_install` and `model_install`. An agent may now run `engine install` and `model install`, which used to stop with `NEEDS_PERSON`: the first only prints a command, and the second takes only a file that matches the size and SHA-256 Trady knows. Over MCP, `model_install` answers `MODEL_CHECKSUM_MISMATCH` for a path that is missing, is not a regular file or is not the model; the command line says which it is. `trady schema` gives both commands the tier `change` (was `person`), and `model install --from` has a new JSON field `bytes`, the most it writes.
 - Install steps for a Mac without Homebrew, steps to uninstall, and how to use a larger whisper model with `TRADY_WHISPER_MODEL`.
 
 ### Changed
 
-- More callers count as an AI agent for the two things that need a person, `config set links on` and removing more than 3 items without `--yes`: any of the listed agent variables when it is set, whatever its value, and an ssh login from the same computer. [output.md](docs/features/output.md) has the list. A person whose input or output is piped is now asked at the terminal; with no terminal, or no answer at it, the command stops with `NEEDS_PERSON` and says which.
-- `trady --help` fits the width of the terminal, and every example and printed next step runs as pasted.
-- `clip create --dry-run` lists the files the run writes: no `.srt` for a moment without speech, and the `.srt` of an audio recording with a teaser. A file of yours at the `.srt` name of a clip without speech no longer stops the run with `FILE_EXISTS`.
-- `clip create --to` refuses a file as its folder with `USAGE` (exit 2) before a run starts.
-- `source add` answers `FILE_NOT_FOUND` for a file Trady may not open or that is not a regular file, and `ENGINE_FAILED` when ffprobe does not start or is ended by a signal. A file it may not open and an ffprobe that was ended used to read as `FILE_UNSUPPORTED`.
-- `--attach ID --stop` gives the `result` of the stopped run with its `files`. When the store did not take that the run was stopped, it answers with the store's own code, such as `STORE_BUSY` (exit 8), or `WRITE_FAILED` (exit 1); it used to report success.
-- The MCP tool `model_install` has one answer, `MODEL_CHECKSUM_MISMATCH`, for a path that is missing, is not a regular file or is not the model. The command line still says what is wrong with the file.
-- `links` and `status` show times on one clock, local time with its zone.
+- More callers count as an AI agent where a person is needed (`config set links on`, `moment remove` of more than 3 moments without `--yes`, and `agent skill install` for the home folder): any of the listed agent variables when it is set, whatever its value, an ssh login from the same computer, and now stderr, not only stdin, that is not a terminal. [output.md](docs/features/output.md) has the list. For the first two, a person whose stdin or stderr is not a terminal is asked at the terminal device; with no such device, or no answer at it, the command stops with `NEEDS_PERSON` (exit 6) and says which. For `moment remove` that was `CONFIRM_REQUIRED` (exit 6), which an agent still gets.
+- `trady --help` fits the width of the terminal (or `COLUMNS`). Its examples run as pasted in sh, bash and zsh, and the next steps of `source add` and `source show` quote a name with a space.
+- `clip create --dry-run` lists the files the run writes: with a saved transcript, no `.srt` for a moment without speech, and the `.srt` of an audio recording with a teaser. Without a saved transcript it lists each `.srt` the run may write. A file of yours at the `.srt` name of a clip without speech no longer stops the run with `FILE_EXISTS`.
+- `clip create` checks its folder before a run starts: `--to` that names a file is refused with `USAGE` (exit 2), and a folder Trady cannot make with `WRITE_FAILED` (exit 1). Both used to end in the run with `RENDER_FAILED` (exit 1).
+- `source add` answers `FILE_NOT_FOUND` (exit 3) for a file Trady may not open, also without ffprobe, and for anything that is not a regular file, such as a named pipe or `<(...)`. It answers `ENGINE_FAILED` (exit 1) when ffprobe does not start or crashes. With ffprobe, a file it may not open and an ffprobe that crashed used to read as `FILE_UNSUPPORTED` (exit 2); a named pipe could be added. When ffprobe takes too long, the file is still added with a note.
+- `--attach ID --stop` gives the `result` of a stopped `clip create`, with its `files`, when the run had recorded one. When the store did not take that the run was stopped, it answers with the store's own code, such as `STORE_BUSY` (exit 8), or `WRITE_FAILED` (exit 1); it used to report success.
+- The text of `config get`, `doctor` and `status` shows times on one clock, local time with its zone. JSON is unchanged.
+- `install.sh` always ends with the version as text.
 
 ### Fixed
 
-- On Windows, a run that had finished could be reported as lost (`RUN_PROCESS_MISSING`) when another trady had the store file open while the result was written. Trady now tries again for about 2 seconds, and a result that still cannot be written is named in the run's log.
+- On Windows, a write to the store failed when another program, such as a virus scanner or `trady doctor`, had the store file open, and a run that had finished could then be reported as lost (`RUN_PROCESS_MISSING`). Trady now tries again for about 2 seconds. On every system, a result that still cannot be written is named in the run's log.
 - With a store that opens with a passphrase, commands no longer stop with `STORE_BUSY` on a busy computer because a run kept working out the key again.
 - The ffmpeg install line for macOS is the same everywhere: `ffmpeg-full`, which can burn in captions, with its `PATH` line.
 - A path with a line break stays on one line in the text of `clip create`, shown as `\n`.

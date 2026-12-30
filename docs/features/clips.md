@@ -388,9 +388,9 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
   run, so another process never gets the signal. On macOS and Linux it
   asks the worker and its ffmpeg or whisper-cli to end, then ends them
   after 10 seconds.
-- `--stop` answers with `status` `stopped` and, when the run had started
-  to cut, its `result` with the `files` it finished (an empty list when it
-  finished none); `--attach` then
+- `--stop` answers with `status` `stopped` and, when the run recorded one
+  before it ended, its `result` with the `files` it finished (the list is
+  empty when it finished none); `--attach` then
   gives the same result with `RUN_STOPPED` (exit 1). A run that is not
   running gets `RUN_PROCESS_MISSING` (exit 3), and one that does not end
   `RUN_STOP_FAILED` (exit 1). When the run was stopped but the store did not
