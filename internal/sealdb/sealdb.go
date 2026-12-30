@@ -303,7 +303,7 @@ func writeSynced(path string, b []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := replace(tmp, path); err != nil {
 		return err
 	}
 	if err := syncDir(filepath.Dir(path)); err != nil {
@@ -311,6 +311,30 @@ func writeSynced(path string, b []byte) error {
 	}
 	return nil
 }
+
+// renameTries is how often replace tries: about 2 seconds, well inside the
+// time another process waits for the store's lock.
+const renameTries = 100
+
+// replace renames tmp over path. Windows refuses that while any program has
+// path open: a virus scanner, or a trady that reads the store's meta before
+// it takes the lock (store.DeriveKey). Such a reader is gone in a moment,
+// so replace tries again; any other failure ends it at once.
+func replace(tmp, path string) error {
+	for try := 1; ; try++ {
+		err := rename(tmp, path)
+		if err == nil || !inUse(err) || try == renameTries {
+			return err
+		}
+		renamePause()
+	}
+}
+
+// rename and renamePause are what replace works with. A test replaces them.
+var (
+	rename      = os.Rename
+	renamePause = func() { time.Sleep(20 * time.Millisecond) }
+)
 
 // syncDir makes a rename in dir reach the disk. Windows has no handle of a
 // folder to sync, and keeps the rename by itself. A test replaces it.

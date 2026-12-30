@@ -12,6 +12,7 @@ import (
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/run"
+	"github.com/sgnd/trady/internal/sealdb"
 )
 
 // A long run (spec section 6): `transcript create` and `clip create` record
@@ -144,7 +145,9 @@ func startRun(c call, src inventory.Source, flags map[string]string, wait time.D
 		err = serr
 	}
 	e := errc(codeRunStartFailed, "the worker of the run did not start: %v", err)
-	endRun(c.ctx, id, "failed", nil, e)
+	if err := endRun(c.ctx, id, "failed", nil, e); err != nil {
+		e.Message += fmt.Sprintf("; Trady could not write that in the run's record: %v", err)
+	}
 	return c.fail(e)
 }
 
@@ -241,7 +244,7 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 			e.Message += "; its last line: " + last
 		}
 		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer"
-		endRun(c.ctx, r.ID, "lost", nil, e)
+		_ = endRun(c.ctx, r.ID, "lost", nil, e) // without the record the run still shows as lost
 		return out.P.FailData(e, d)
 	}
 	if k, ok := runKinds[r.Kind]; ok && len(r.Result) > 0 {
@@ -267,11 +270,15 @@ func lastLine(s string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// endRun writes how run id ended, unless it ended already.
-func endRun(ctx context.Context, id, status string, result any, e *out.Error) {
-	_, _ = inventory.UpdateRun(ctx, id, func(r *inventory.Run) error {
+// errEnded stops endRun from writing over how a run ended.
+var errEnded = errors.New("ended already")
+
+// endRun writes how run id ended, unless it ended already. An error means
+// the record does not say how, so the run will show as lost.
+func endRun(ctx context.Context, id, status string, result any, e *out.Error) error {
+	_, err := inventory.UpdateRun(ctx, id, func(r *inventory.Run) error {
 		if r.FinishedAt != nil {
-			return errors.New("ended already")
+			return errEnded
 		}
 		now := time.Now().UTC()
 		exit := 0
@@ -287,6 +294,10 @@ func endRun(ctx context.Context, id, status string, result any, e *out.Error) {
 		r.ExitCode = &exit
 		return nil
 	})
+	if errors.Is(err, errEnded) || errors.Is(err, sealdb.ErrNotSynced) { // the record says how, also when only the folder sync failed
+		return nil
+	}
+	return err
 }
 
 func runErr(id string, err error) error {
@@ -383,7 +394,10 @@ func stopRun(c call, r inventory.Run, src inventory.Source) int {
 		return c.fail(errc(codeRunStopFailed, "run %s still runs after it was told to stop", r.ID).
 			WithHint("see it with `trady status`; if it stays, end process " + strconv.Itoa(r.PID) + " yourself"))
 	}
-	endRun(c.ctx, r.ID, "stopped", nil, errc(codeRunStopped, "run %s was stopped", r.ID))
+	if err := endRun(c.ctx, r.ID, "stopped", nil, errc(codeRunStopped, "run %s was stopped", r.ID)); err != nil {
+		return c.fail(errc(codeWriteFailed, "run %s was stopped, but Trady could not write that in its record: %v", r.ID, err).
+			WithHint("nothing of the run goes on; `trady status` shows it as lost"))
+	}
 	d.text = "stopped run " + r.ID
 	out.P.Print(d)
 	return 0
