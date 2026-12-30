@@ -355,3 +355,36 @@ func fakeWhisper(t *testing.T) {
 	writeFile(t, model, "x")
 	t.Setenv("TRADY_WHISPER_MODEL", model)
 }
+
+// The overview and the help of a group fit the screen: no line is wider
+// than COLUMNS, or 80 columns, and every command still shows its usage
+// and its line.
+func TestHelpFitsTheScreen(t *testing.T) {
+	for _, columns := range []string{"80", "60", "200"} {
+		t.Setenv("COLUMNS", columns)
+		width, _ := strconv.Atoi(columns)
+		for _, args := range [][]string{nil, {"source"}, {"agent"}, {"clip"}} {
+			code, stdout, _ := tradyText(t, args...)
+			if code != 0 {
+				t.Fatalf("%v: exit %d", args, code)
+			}
+			for _, line := range strings.Split(stdout, "\n") {
+				if len(line) > width {
+					t.Errorf("COLUMNS=%s %v: a line of %d characters: %q", columns, args, len(line), line)
+				}
+				if strings.HasSuffix(line, " ") {
+					t.Errorf("COLUMNS=%s %v: a line ends in spaces: %q", columns, args, line)
+				}
+			}
+			flat := strings.Join(strings.Fields(stdout), " ")
+			for _, c := range commands {
+				if len(args) > 0 && !strings.HasPrefix(c.Path, args[0]+" ") {
+					continue
+				}
+				if !strings.Contains(flat, strings.Join(strings.Fields(c.Usage[0]), " ")) || !strings.Contains(flat, c.Short) {
+					t.Errorf("COLUMNS=%s %v: %s lacks its usage or its line", columns, args, c.Path)
+				}
+			}
+		}
+	}
+}
