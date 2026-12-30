@@ -125,11 +125,15 @@ func runWorker(id string) int {
 	if ctx.Err() != nil && res.status != "done" {
 		res = workResult{status: "stopped", err: errc(codeRunStopped, "run %s was stopped", id)}
 	}
-	endRun(context.Background(), id, res.status, res.data, res.err)
+	kept := endRun(context.Background(), id, res.status, res.data, res.err)
 	exit := 0
 	if res.err != nil {
 		exit = res.err.Exit
 		log.line("%s: %s", res.err.Code, res.err.Message)
+	}
+	if kept != nil { // the last line: the command that finds the run lost shows it
+		log.line("trady: run %s ended (%s), but Trady could not keep the result: %v", id, res.status, storeErr(kept))
+		return out.ExitError
 	}
 	log.line("run %s ended: %s", id, res.status)
 	return exit
