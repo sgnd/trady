@@ -10,6 +10,24 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.8.0 - 2026-12-30
+
+### Added
+
+- New error code `FILE_UNSUPPORTED` (exit 2): `trady source add` checks with ffprobe that a file has sound or a picture, and refuses one that has neither, before any file is added. Without ffprobe, or when ffprobe takes too long, the file is added as before, with a note.
+
+### Changed
+
+- `trady moment create` keeps the ID and the clip records of a window it scores again, and keeps picked moments with their clips. Scored moments that are not made again go, with their clip records; the clip files stay on disk. The result counts them in `clip_records_dropped`; `replaced` in `--dry-run` counts only the scored moments that would go.
+- A window chosen without a transcript (a blind window) has no score and the category `none`: `moment list` shows `-`, and the output says it was not analysed. It used to get a made-up score.
+
+### Fixed
+
+- `clip create` no longer says `teaser: on` or `heading: on` for clips that have none: the result counts the clips without a teaser (`teaser_note`) and without a heading (`heading_note`, also when ffmpeg lacks libass).
+- `clip create --dry-run` makes the same transcript and whisper check as the run, so it no longer promises captions and an `.srt` the run will not write.
+- `moment remove` says that clip records go and the clip files stay.
+- `source add` opens the store before it checks the files, so a wrong passphrase is reported as `STORE_PASSPHRASE_INVALID`.
+
 ## v1.7.1 - 2026-12-30
 
 ### Fixed
