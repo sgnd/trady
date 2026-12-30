@@ -152,3 +152,30 @@ jobs:
           go-version-file: go.mod
       - run: go telemetry off # the GOTELEMETRY variable is not read; this sets the mode
       - run: make security
+
+  # TEMPORARY: repeats TestEndToEnd under CPU load to prove the store-lock
+  # fix; removed again before this branch merges.
+  end-to-end-repeat:
+    name: End to end x20 (temporary, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go telemetry off
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Repeat under load
+        shell: bash
+        run: |
+          for i in $(seq 8); do (while :; do :; done) & done
+          go test ./cmd/trady -run '^TestEndToEnd$' -count=20 -v -timeout 35m
