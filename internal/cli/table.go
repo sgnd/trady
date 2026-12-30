@@ -139,11 +139,11 @@ var groups = map[string]string{
 }
 
 // largerModel says how a transcript picks its model and how to use a
-// larger one. Trady knows the checksum of base only, so a larger model
-// comes in by TRADY_WHISPER_MODEL, not by `model install`.
+// larger one: `model install` checks it and copies it in, and
+// TRADY_WHISPER_MODEL puts it to use.
 const largerModel = "A transcript uses the file TRADY_WHISPER_MODEL names when it is set, else base in ~/.trady/models. " +
-	"For a larger model, more accurate and slower, download ggml-small.bin or ggml-medium.bin from " + modelHome +
-	" and set TRADY_WHISPER_MODEL to its full path; `trady model list` then shows it as custom."
+	"For a larger model, more accurate and slower, run `trady model install small` (or medium), then set TRADY_WHISPER_MODEL to the path it was copied to. " +
+	"Any other whisper.cpp model works by its path too, without a checksum: `trady model list` then shows it as custom."
 
 // modelHome is where the whisper.cpp models are published.
 const modelHome = "https://huggingface.co/ggerganov/whisper.cpp"
@@ -260,7 +260,7 @@ func init() {
 		{Path: "model install", Usage: []string{"trady model install NAME [--dry-run]", "trady model install NAME --from FILE [--overwrite] [--dry-run]"},
 			Short: "Check a downloaded whisper model and copy it in", Tier: tierChange,
 			Agent: agentMayRun, Flags: []flag{flagFrom, flagOverwrite, flagDryRun},
-			Examples: []string{"trady model install base", "trady model install base --from ./ggml-base.bin", "trady model install base --from ./ggml-base.bin --dry-run"}, run: modelInstall},
+			Examples: []string{"trady model install base", "trady model install base --from ./ggml-base.bin", "trady model install small", "trady model install base --from ./ggml-base.bin --dry-run"}, run: modelInstall},
 
 		{Path: "agent skill install", Usage: []string{"trady agent skill install [--project] [--dry-run]"},
 			Short: "Teach Claude Code, Codex, Cursor and other AI agents to use Trady", Tier: tierChange,

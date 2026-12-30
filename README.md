@@ -95,7 +95,8 @@ downloads or installs anything itself:
 | Windows | `winget install Gyan.FFmpeg` | `whisper-bin-x64.zip` from [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) | the same with `curl.exe`; it runs in cmd and in PowerShell |
 
 `model install --from` checks the file against the model's SHA-256 before
-it copies it into `~/.trady/models`.
+it copies it into `~/.trady/models`. The larger models `small` and `medium`
+come in the same way ([A larger model](docs/features/captions.md#a-larger-model)).
 
 Burned-in captions need an ffmpeg built with libass. Homebrew's `ffmpeg` is
 not: with it, `clip create` cuts each clip and saves its captions as an

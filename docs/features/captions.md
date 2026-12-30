@@ -64,9 +64,12 @@ Trady looks for the model in this order:
 1. The file named by `TRADY_WHISPER_MODEL`.
 2. `~/.trady/models/ggml-base.bin` (under `TRADY_HOME` when set).
 
-Trady knows one model, `base` (`ggml-base.bin`, 147951465 bytes), with its
-SHA-256. `trady model install base` prints how to get it. Download it, then
-let Trady check it and copy it into that folder:
+Trady knows three models by their size and SHA-256, as their publisher
+gives them: `base` (`ggml-base.bin`, 147951465 bytes), the one it uses, and
+the larger `small` (`ggml-small.bin`, 487601967 bytes) and `medium`
+(`ggml-medium.bin`, 1533763059 bytes). `trady model install base` prints
+how to get `base`. Download it, then let Trady check it and copy it into
+that folder:
 
 ```bash
 curl -fL -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
@@ -78,27 +81,27 @@ model's (`MODEL_CHECKSUM_MISMATCH`) and copies nothing. The command line
 says what is wrong with the file; the MCP tool `model_install` gives one
 answer for every path it cannot use ([mcp.md](mcp.md#errors)). On Windows the
 download is `curl.exe`; the same line runs in cmd and in PowerShell.
-`trady model test` checks the model you have.
+`trady model test` checks `base` and each larger model you copied in.
 
 ### A larger model
 
 `transcript create` (and `clip create`, when it makes the transcript) uses
 the file `TRADY_WHISPER_MODEL` names when it is set, and otherwise
-`ggml-base.bin` in `~/.trady/models` (`TRADY_HOME/models`). Larger models
-(`ggml-small.bin`, `ggml-medium.bin`) are more accurate and slower. Trady
-knows the checksum of `base` only, so `model install` takes `base` alone;
-a larger model comes in through the variable:
+`ggml-base.bin` in `~/.trady/models` (`TRADY_HOME/models`). `small` and
+`medium` are more accurate and slower. `trady model install small` prints
+these commands; the variable then puts the model to use:
 
 ```bash
-curl -fL -o ~/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
-export TRADY_WHISPER_MODEL="$HOME/ggml-small.bin"
+curl -fL -o ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+trady model install small --from ggml-small.bin
+export TRADY_WHISPER_MODEL="$HOME/.trady/models/ggml-small.bin"
 trady model list
 trady transcript create ep1
 ```
 
-`trady model list` then shows the file as `custom`, and `base` with the
-note that Trady uses the variable in its place. Trady does not check a
-custom model's checksum. Unset the variable to go back to `base`.
+`trady model list` says which model a transcript uses. Any other whisper.cpp
+model works by its path too: the list shows it as `custom`, and Trady does
+not check its checksum. Unset the variable to go back to `base`.
 
 ## How the captions look
 
