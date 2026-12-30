@@ -66,6 +66,9 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	if peaks := media.PeakMoments(src.ID, sig, src.DurationSec, media.MomentCount(src.DurationSec)); len(peaks) > 0 {
 		return peaks, "found on the peaks of " + andList(sig.Local()) + " (" + why + ")"
 	}
+	if local := sig.Local(); len(local) > 0 {
+		why += "; no peak in " + andList(local)
+	}
 	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows, not analysed, so no score (" + why + ")"
 }
 
