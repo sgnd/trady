@@ -273,6 +273,19 @@ func passphraseKey(p string, salt []byte, n int) ([]byte, error) {
 	return k, nil
 }
 
+// DeriveKey derives the key of a passphrase store and keeps it, so that
+// the Open after it, under the store's lock, does not run scrypt. It
+// reads the store's meta without the lock and reports nothing: a store
+// that is missing, being written or damaged is Open's to report. A new
+// store gets a new salt, so its first open still derives under the lock.
+func DeriveKey(ctx context.Context) {
+	meta, err := sealdb.Peek(ctx, Path(DBFile))
+	if err != nil || meta["key_mode"] != "passphrase" {
+		return
+	}
+	_, _ = loadMaster(meta)
+}
+
 func newMaster() ([]byte, map[string]string, error) {
 	if p := os.Getenv("TRADY_VAULT_PASS"); p != "" {
 		if !GeneratedForm(p) {

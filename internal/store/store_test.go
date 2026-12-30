@@ -407,3 +407,39 @@ func TestPassphraseKeyIsDerivedOncePerProcess(t *testing.T) {
 		t.Errorf("scrypt ran %d times, want 2 after another passphrase", calls)
 	}
 }
+
+// DeriveKey runs scrypt before the lock is taken, and the Open after it
+// runs none: the first open of a process no longer holds the store's
+// lock while scrypt runs.
+func TestDeriveKeyRunsScryptBeforeOpen(t *testing.T) {
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", generated)
+	ctx := context.Background()
+	db, _, err := Open(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	derived.Lock()
+	derived.key = nil // as in a new process
+	derived.Unlock()
+	calls := 0
+	old := deriveKey
+	deriveKey = func(p, salt []byte, n, r, pp, l int) ([]byte, error) {
+		calls++
+		return old(p, salt, n, r, pp, l)
+	}
+	t.Cleanup(func() { deriveKey = old })
+	DeriveKey(ctx)
+	if calls != 1 {
+		t.Fatalf("DeriveKey ran scrypt %d times, want 1", calls)
+	}
+	db, _, err = Open(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if calls != 1 {
+		t.Errorf("Open after DeriveKey ran scrypt again (%d calls)", calls)
+	}
+}
