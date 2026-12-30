@@ -185,7 +185,7 @@ func TestSidecarThatCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the folder is not a file Trady made, so the checks before the cut refuse it
-	if e := checkTargets(clipTargets(to, ms, false, true), map[string]bool{}, false, "ep1"); e == nil || e.Code != codeFileExists {
+	if e := checkTargets(clipTargets(to, ms, func(inventory.Moment) bool { return false }, true), map[string]bool{}, false, "ep1"); e == nil || e.Code != codeFileExists {
 		t.Fatalf("checkTargets: %v, want FILE_EXISTS", e)
 	}
 	cl := inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: filepath.Join(to, shortID(m.ID)+".mp4"), Status: "rendered"}

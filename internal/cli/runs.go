@@ -236,7 +236,7 @@ func follow(c call, r inventory.Run, src inventory.Source, from int64, wait time
 // ended prints how run r ended: its result, or its error. Its log was read
 // to the end, so the log goes.
 func ended(c call, r inventory.Run, src inventory.Source, state, log string) int {
-	d := runData{Run: r.ID, Kind: r.Kind, Source: src.Name, Status: state, ExitCode: r.ExitCode, Log: log, Result: r.Result}
+	d := runData{Run: r.ID, Kind: r.Kind, Source: src.Name, Status: state, ExitCode: r.ExitCode, Log: log, Result: r.Result, text: runText(r)}
 	if state == "lost" {
 		last := lastLine(log)
 		e := errc(codeRunProcessMissing, "run %s ended without a result", r.ID)
@@ -246,9 +246,6 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer"
 		_ = endRun(c.ctx, r.ID, "lost", nil, e) // without the record the run still shows as lost
 		return out.P.FailData(e, d)
-	}
-	if k, ok := runKinds[r.Kind]; ok && len(r.Result) > 0 {
-		d.text = k.text(r.Result)
 	}
 	_ = run.Remove(r.ID)
 	if len(r.Error) > 0 {
@@ -263,6 +260,15 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 	}
 	out.P.Print(d)
 	return 0
+}
+
+// runText is the result in the record of run r for a person, or "" when it
+// has none.
+func runText(r inventory.Run) string {
+	if k, ok := runKinds[r.Kind]; ok && len(r.Result) > 0 {
+		return k.text(r.Result)
+	}
+	return ""
 }
 
 func lastLine(s string) string {
@@ -395,12 +401,30 @@ func stopRun(c call, r inventory.Run, src inventory.Source) int {
 			WithHint("see it with `trady status`; if it stays, end process " + strconv.Itoa(r.PID) + " yourself"))
 	}
 	if err := endRun(c.ctx, r.ID, "stopped", nil, errc(codeRunStopped, "run %s was stopped", r.ID)); err != nil {
-		return c.fail(errc(codeWriteFailed, "run %s was stopped, but Trady could not write that in its record: %v", r.ID, err).
-			WithHint("nothing of the run goes on; `trady status` shows it as lost"))
+		return c.fail(stopNotKept(r.ID, attach, err))
 	}
 	d.text = "stopped run " + r.ID
+	if r, err := inventory.GetRun(c.ctx, r.ID); err == nil { // what it did before the stop
+		d.Result = r.Result
+		if t := runText(r); t != "" {
+			d.text += "\n" + t
+		}
+	}
 	out.P.Print(d)
 	return 0
+}
+
+// stopNotKept is the error of a run that was stopped when the store did
+// not take that: a store failure keeps its own code, any other is
+// WRITE_FAILED. attach is the command that comes back to the run.
+func stopNotKept(id, attach string, err error) *out.Error {
+	code, first := codeWriteFailed, "check that the disk has space and that you may write to Trady's folder"
+	var e *out.Error
+	if errors.As(storeErr(err), &e) {
+		code, first = e.Code, e.Hint
+	}
+	return errc(code, "run %s was stopped, but Trady could not write that in its record: %v", id, err).
+		WithHint(first + "; the run does not go on, and `" + attach + "` reads how far it got")
 }
 
 // stopAndWait stops pid and says whether run id ended within stopWait.

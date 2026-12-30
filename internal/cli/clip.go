@@ -151,7 +151,11 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	targets := clipTargets(abs, moments, noCaptions == "" && writesSRT(c.ctx, mode), sidecar == sidecarOn)
+	srt, err := srtPlanned(c.ctx, mode, src, teaser == modeOn, noCaptions == "")
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	targets := clipTargets(abs, moments, srt, sidecar == sidecarOn)
 	if known {
 		made, err := madeByTrady(c.ctx, src.ID)
 		if err != nil {
@@ -232,7 +236,7 @@ type clipPlan struct {
 func (p clipPlan) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "would start a run that cuts the clips of %s into %s\nmoments: %s\ncaptions: %s, style %s\nframe: %s",
-		out.SafeText(p.Source), out.SafeText(p.To), p.Moments, p.Captions, styleText(p.Style, p.StyleFile), frameText(p.Frame, p.Width, p.Height))
+		out.SafeText(p.Source), pathLine(p.To), p.Moments, p.Captions, styleText(p.Style, p.StyleFile), frameText(p.Frame, p.Width, p.Height))
 	if p.Filter != "" {
 		fmt.Fprintf(&b, "; ffmpeg -vf %s", p.Filter)
 	}
@@ -247,7 +251,7 @@ func (p clipPlan) Text() string {
 		fmt.Fprintf(&b, "\nloudness: one level, ffmpeg filter %s", media.Loudnorm)
 	}
 	for _, f := range p.Files {
-		fmt.Fprintf(&b, "\nwould write %s", out.SafeText(f))
+		fmt.Fprintf(&b, "\nwould write %s", pathLine(f))
 	}
 	if p.Queued {
 		b.WriteString("\nit would wait for the run that works now")
@@ -260,7 +264,7 @@ func styleText(name, file string) string {
 	if file == "" {
 		return name
 	}
-	return name + " (from " + out.SafeText(file) + ")"
+	return name + " (from " + pathLine(file) + ")"
 }
 
 // frameText is a frame with the size of its clips, when known.
@@ -445,10 +449,38 @@ func noCaptionsWhy(ctx context.Context, src inventory.Source) (string, error) {
 	return noWhisperNote(), nil
 }
 
-// writesSRT says whether a run in caption mode writes an .srt beside each
-// clip: always with file, and with burn when this ffmpeg cannot burn.
-func writesSRT(ctx context.Context, mode string) bool {
-	return mode == captionsFile || mode == captionsBurn && !media.CanBurnCaptions(ctx)
+// srtWritten says for which moments a run in caption mode, with the
+// transcript segs in lang, writes an .srt beside the clip: those with
+// speech, with file, and with burn when the captions cannot be burned in.
+// That is so when this ffmpeg has no libass, and for a teaser joined to a
+// clip of a recording without a picture.
+func srtWritten(ctx context.Context, mode string, src inventory.Source, segs []inventory.Segment, lang string, teaser bool) func(inventory.Moment) bool {
+	all := mode == captionsFile || mode == captionsBurn && !media.CanBurnCaptions(ctx)
+	return func(m inventory.Moment) bool {
+		if mode == captionsOff || media.SRT(segs, []media.Span{{Start: m.StartSec, End: m.EndSec}}) == "" {
+			return false
+		}
+		if all || !teaser || !hasNoPicture(src) {
+			return all
+		}
+		_, joined := media.Teaser(segs, lang, m.StartSec, m.EndSec)
+		return joined
+	}
+}
+
+// srtPlanned is srtWritten before a run of src starts. Without a saved
+// transcript the run makes one first when it can caption: which moments
+// have speech is not known then, so each may get an .srt.
+func srtPlanned(ctx context.Context, mode string, src inventory.Source, teaser, canCaption bool) (func(inventory.Moment) bool, error) {
+	t, err := inventory.GetTranscript(ctx, src.ID)
+	switch {
+	case err == nil:
+		return srtWritten(ctx, mode, src, t.Segments, t.Language, teaser), nil
+	case !isNotFound(err):
+		return nil, err
+	}
+	may := canCaption && (mode == captionsFile || mode == captionsBurn && (!media.CanBurnCaptions(ctx) || teaser && hasNoPicture(src)))
+	return func(inventory.Moment) bool { return may }, nil
 }
 
 // clipPath is the file the clip of a moment is cut to.
@@ -457,14 +489,14 @@ func clipPath(outDir, momentID string) string {
 }
 
 // clipTargets are the files the clips of moments are cut to, the .srt
-// beside each when the run writes one, and the .json beside each when it
-// writes the sidecar.
-func clipTargets(outDir string, moments []inventory.Moment, srt, sidecar bool) []string {
+// beside each that srt says gets one, and the .json beside each when the
+// run writes the sidecar.
+func clipTargets(outDir string, moments []inventory.Moment, srt func(inventory.Moment) bool, sidecar bool) []string {
 	targets := []string{}
 	for _, m := range moments {
 		p := clipPath(outDir, m.ID)
 		targets = append(targets, p)
-		if srt {
+		if srt(m) {
 			targets = append(targets, media.SRTPath(p))
 		}
 		if sidecar {
@@ -578,7 +610,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	made := madeBy(last)
 	overwrite := flags["--overwrite"] == "true"
-	if e := checkTargets(clipTargets(outDir, moments, writesSRT(ctx, mode), sidecar), made, overwrite, src.Name); e != nil {
+	if e := checkTargets(clipTargets(outDir, moments, srtWritten(ctx, mode, src, segs, lang, teaserOn), sidecar), made, overwrite, src.Name); e != nil {
 		return failed(e)
 	}
 	// the records go to the store also after a stop: they name the files
@@ -587,6 +619,36 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	captionNote := captionsNote(mode, from, segs)
 	rendered, untitled, unburned, noTeaser := 0, 0, 0, 0
 	files := []string{} // what this run wrote, also of a clip that failed after its cut
+	teaserMode := modeOff
+	if teaserOn {
+		teaserMode = modeOn
+	}
+	result := func() clipCreateData {
+		d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
+			OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
+			Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode, Files: files}
+		var headNotes []string
+		if untitled > 0 {
+			headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own", untitled, len(moments)))
+		}
+		if unburned > 0 {
+			headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading burned in: this ffmpeg has no libass (see `trady doctor`)", unburned, len(moments)))
+		}
+		if len(headNotes) > 0 {
+			d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`"
+		}
+		if noTeaser > 0 {
+			d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
+				noTeaser, len(moments), shellQuote(src.Name))
+		}
+		return d
+	}
+	// a run that fails here still says what it wrote
+	failedAfter := func(err error) workResult {
+		res := failed(storeErr(err))
+		res.data = result()
+		return res
+	}
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -603,10 +665,10 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		}
 		cl, err := inventory.AddClip(db, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: path, SRT: srt, Sidecar: side, Status: "pending"})
 		if err != nil {
-			return failed(storeErr(err))
+			return failedAfter(err)
 		}
 		if last, err = dropClips(db, last, func(old inventory.Clip) bool { return old.Path == path }); err != nil {
-			return failed(storeErr(err))
+			return failedAfter(err)
 		}
 		// the clip plays its teaser first, when it has one, then the moment
 		parts := []media.Span{{Start: m.StartSec, End: m.EndSec}}
@@ -667,7 +729,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		} else {
 			cl.Status = "rendered"
 			rendered++
-			log.line("clip %d: %s", i+1, out.SafeText(path))
+			log.line("clip %d: %s", i+1, pathLine(path))
 			if res.Burned && cl.SRT != "" { // an .srt an earlier run left
 				if err := os.Remove(cl.SRT); err == nil || os.IsNotExist(err) {
 					cl.SRT = ""
@@ -698,36 +760,18 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 				files = append(files, cl.Sidecar)
 			}
 		}
+		// kept clip by clip, for a run that is killed and cannot say how it ended
+		log.keep(db, result())
 		if err := inventory.SaveClip(db, cl); err != nil {
-			return failed(storeErr(err))
+			return failedAfter(err)
 		}
 	}
 	if ctx.Err() == nil {
 		if _, err := dropClips(db, last, func(inventory.Clip) bool { return true }); err != nil {
-			return failed(storeErr(err))
+			return failedAfter(err)
 		}
 	}
-	teaserMode := modeOff
-	if teaserOn {
-		teaserMode = modeOn
-	}
-	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
-		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
-		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode, Files: files}
-	var headNotes []string
-	if untitled > 0 {
-		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own", untitled, len(moments)))
-	}
-	if unburned > 0 {
-		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading burned in: this ffmpeg has no libass (see `trady doctor`)", unburned, len(moments)))
-	}
-	if len(headNotes) > 0 {
-		d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`"
-	}
-	if noTeaser > 0 {
-		d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
-			noTeaser, len(moments), shellQuote(src.Name))
-	}
+	d := result()
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
 	case rendered == len(moments):
@@ -812,7 +856,7 @@ type clipCreateData struct {
 func (d clipCreateData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nframe: %s",
-		d.Rendered, d.MomentCount, out.SafeText(d.Source), out.SafeText(d.OutDir), d.Selection, d.Captions,
+		d.Rendered, d.MomentCount, out.SafeText(d.Source), pathLine(d.OutDir), d.Selection, d.Captions,
 		frameText(d.Frame, d.Width, d.Height))
 	if d.Heading == modeOn {
 		b.WriteString("\nheading: on")
@@ -830,11 +874,18 @@ func (d clipCreateData) Text() string {
 		b.WriteString("\nloudness: on")
 	}
 	for _, f := range d.Files {
-		fmt.Fprintf(&b, "\nwrote %s", out.SafeText(f))
+		b.WriteString("\n" + wroteLine(f))
 	}
 	fmt.Fprintf(&b, "\nnext: trady clip list %s", shellQuote(d.Source))
 	return b.String()
 }
+
+// wroteLine is the line that names a file a run wrote.
+func wroteLine(path string) string { return "wrote " + pathLine(path) }
+
+// pathLine is path as text shows it, on one line: a line break in it is
+// shown as \n, so the rest of a path never reads as a line of its own.
+func pathLine(path string) string { return strings.ReplaceAll(out.SafeText(path), "\n", `\n`) }
 
 // clipLength is how long a clip of parts plays, in seconds.
 func clipLength(parts []media.Span) float64 {

@@ -86,6 +86,18 @@ func (l *runLog) step(ctx context.Context, format string, a ...any) {
 	})
 }
 
+// keep writes what the work has done up to now into the run's record. The
+// end of the run replaces it; a run that is killed leaves it.
+func (l *runLog) keep(ctx context.Context, data any) {
+	_, _ = inventory.UpdateRun(ctx, l.id, func(r *inventory.Run) error {
+		b, err := json.Marshal(data)
+		if err == nil {
+			r.Result = b
+		}
+		return err
+	})
+}
+
 // runWorker is the worker of run id: it holds the run, waits its turn
 // behind another heavy run, does the work its record names, and writes how
 // it ended. A request to end (SIGTERM, Ctrl-C) stops the work and its
@@ -123,7 +135,8 @@ func runWorker(id string) int {
 	}
 	res := work(ctx, r, log)
 	if ctx.Err() != nil && res.status != "done" {
-		res = workResult{status: "stopped", err: errc(codeRunStopped, "run %s was stopped", id)}
+		// the data stays: it names the files the run wrote before the stop
+		res = workResult{status: "stopped", data: res.data, err: errc(codeRunStopped, "run %s was stopped", id)}
 	}
 	kept := endRun(context.Background(), id, res.status, res.data, res.err)
 	exit := 0
@@ -131,7 +144,13 @@ func runWorker(id string) int {
 		exit = res.err.Exit
 		log.line("%s: %s", res.err.Code, res.err.Message)
 	}
-	if kept != nil { // the last line: the command that finds the run lost shows it
+	if kept != nil {
+		if d, ok := res.data.(clipCreateData); ok { // the log is all that can name them now
+			for _, f := range d.Files {
+				log.line("%s", wroteLine(f))
+			}
+		}
+		// the last line: the command that finds the run lost shows it
 		log.line("trady: run %s ended (%s), but Trady could not keep the result: %v", id, res.status, storeErr(kept))
 		return out.ExitError
 	}

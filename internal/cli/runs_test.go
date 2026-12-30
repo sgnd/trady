@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -67,7 +68,7 @@ func holdWork(ctx context.Context, src inventory.Source, _ map[string]string, lo
 	for {
 		if _, err := os.Stat(os.Getenv("TRADY_TEST_RELEASE")); err == nil {
 			log.line("released")
-			return workResult{status: "done", data: clipCreateData{Source: src.Name, Selection: "held"}}
+			return workResult{status: "done", data: clipCreateData{Source: src.Name, Selection: "held", Files: []string{"/clips/held.mp4"}}}
 		}
 		select {
 		case <-ctx.Done():
@@ -390,9 +391,12 @@ func TestResultThatCannotBeKept(t *testing.T) {
 	if strings.Contains(log, "ended: done") {
 		t.Errorf("the log says the run ended well: %q", log)
 	}
+	if !strings.Contains(log, "\nwrote /clips/held.mp4\n") {
+		t.Errorf("the log does not name the file the run wrote: %q", log)
+	}
 }
 
-// --stop that ends the run but cannot write that says so.
+// --stop that ends the run but cannot write that says so, and how to go on.
 func TestStopThatCannotBeKept(t *testing.T) {
 	_, src := withRecording(t, 600)
 	holdRuns(t)
@@ -402,11 +406,34 @@ func TestStopThatCannotBeKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop")
-	if c, msg, _ := errorOf(env); code != out.ExitError || c != codeWriteFailed || !strings.Contains(msg, "was stopped") {
+	if c, msg, hint := errorOf(env); code != out.ExitError || c != codeWriteFailed || !strings.Contains(msg, "was stopped") ||
+		!strings.Contains(hint, "`trady clip create ep1 --attach "+id+"`") {
 		t.Errorf("--stop: exit %d, %v", code, env)
 	}
 	if alive(t, id) {
 		t.Error("the run still runs after --stop")
+	}
+}
+
+// A store that is busy or locked keeps its own code when --stop cannot
+// write that the run was stopped, and the hint says what to do next.
+func TestStopNotKeptNamesTheStoreFailure(t *testing.T) {
+	attach := "trady clip create ep1 --attach ID"
+	for _, tc := range []struct {
+		err  error
+		code string
+		exit int
+		hint string
+	}{
+		{fmt.Errorf("x: %w", store.ErrBusy), "STORE_BUSY", 8, "trady status"},
+		{fmt.Errorf("x: %w", store.ErrLocked), "STORE_LOCKED", 1, "TRADY_VAULT_PASS"},
+		{errors.New("no space left"), "WRITE_FAILED", 1, "disk has space"},
+	} {
+		e := stopNotKept("ID", attach, tc.err)
+		if e.Code != tc.code || e.Exit != tc.exit || !strings.Contains(e.Message, "run ID was stopped") ||
+			!strings.Contains(e.Hint, tc.hint) || !strings.Contains(e.Hint, "`"+attach+"`") {
+			t.Errorf("%v: %+v, want %s, exit %d", tc.err, e, tc.code, tc.exit)
+		}
 	}
 }
 

@@ -127,6 +127,9 @@ moment, the frame, the captions and the words spoken
 Without `--to`, the clips go into `~/.trady/exports/<recording ID>/`. The
 result names every file the run wrote by its full path, as text (`wrote
 PATH`) and as JSON (`files`), also when it is read back with `--attach`.
+A run that is stopped, or fails partway, names the files it finished, and
+not the one it was cutting. In text a line break in a path is shown as
+`\n`, so each file stays on one line; JSON has the path as it is.
 
 A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip that a clip record says Trady made, and the `.srt`
@@ -135,7 +138,10 @@ stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
 write. When the recording has no transcript and whisper-cli or its model
 is missing, the run makes no captions: the dry run then says `captions:
-off` with the reason and lists no `.srt`.
+off` with the reason and lists no `.srt`. A moment with no speech gets no
+`.srt`, and the dry run lists none for it. When the run makes the
+transcript first, speech is not known before it, so the dry run lists each
+`.srt` the run may write.
 
 ffmpeg cuts each clip into a new folder of Trady's own beside it
 (`.trady-cut-*`), and Trady then moves the clip, its `.srt` and its `.json`
@@ -382,10 +388,19 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
   run, so another process never gets the signal. On macOS and Linux it
   asks the worker and its ffmpeg or whisper-cli to end, then ends them
   after 10 seconds.
+- `--stop` answers with `status` `stopped` and, when the run finished a
+  clip before that, its `result` with the `files` it wrote; `--attach` then
+  gives the same result with `RUN_STOPPED` (exit 1). A run that is not
+  running gets `RUN_PROCESS_MISSING` (exit 3), and one that does not end
+  `RUN_STOP_FAILED` (exit 1). When the run was stopped but the store did not
+  take that, the answer has the store's own code, such as `STORE_BUSY`
+  (exit 8), or `WRITE_FAILED` (exit 1), and the hint says what to do and
+  how to read how far the run got.
 - A run whose worker ended without saying how shows as `lost`; `--attach`
   then answers `RUN_PROCESS_MISSING` with the last line of the run's log.
   When the worker did its work but could not write the result to the store,
-  that line says why.
+  that line says why, and the lines `wrote PATH` before it name the files.
+  The `result` of a lost run holds the clips it recorded before it ended.
 - While a run of a recording goes, `source remove`, `transcript remove`,
   `moment remove`, `moment create` and `moment add` stop with
   `SOURCE_BUSY` (exit 8): the run's worker reads and writes those records.
