@@ -874,13 +874,13 @@ func captionsNote(mode, from string, segs []inventory.Segment) string {
 	}
 	for _, s := range segs {
 		if len(s.Words) > 0 && mode == captionsBurn {
-			return fmt.Sprintf("%s word by word, %s (%d segments)", how, from, len(segs))
+			return fmt.Sprintf("%s word by word, %s (%s)", how, from, plural(len(segs), "segment"))
 		}
 	}
 	if mode == captionsFile {
-		return fmt.Sprintf("%s, %s (%d segments)", how, from, len(segs))
+		return fmt.Sprintf("%s, %s (%s)", how, from, plural(len(segs), "segment"))
 	}
-	return fmt.Sprintf("%s one line per segment, %s (%d segments); run `trady transcript create` again for word by word", how, from, len(segs))
+	return fmt.Sprintf("%s one line per segment, %s (%s); run `trady transcript create` again for word by word", how, from, plural(len(segs), "segment"))
 }
 
 func clipList(c call) int {

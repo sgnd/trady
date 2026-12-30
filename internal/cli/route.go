@@ -290,12 +290,14 @@ func wrap(s, lead, indent string, width int) string {
 }
 
 func groupHelp(group string) helpList {
-	h := helpList{Group: group, About: groups[group],
-		footer: "Run `trady " + group + " VERB --help` for one command."}
+	h := helpList{Group: group, About: groups[group]}
 	for _, c := range commands {
 		if strings.HasPrefix(c.Path, group+" ") {
 			h.Commands = append(h.Commands, entryOf(c))
 		}
+	}
+	if len(h.Commands) > 0 {
+		h.footer = "Add --help to a command for its flags and examples, such as `trady " + h.Commands[0].Path + " --help`."
 	}
 	return h
 }

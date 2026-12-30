@@ -246,7 +246,11 @@ type sourceShowData struct {
 func (d sourceShowData) Text() string {
 	s := d.Source
 	var b strings.Builder
-	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), seconds(s))
+	length := seconds(s)
+	if s.DurationSec <= 0 {
+		length = "unknown"
+	}
+	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), length)
 	if s.Link != "" {
 		fmt.Fprintf(&b, "link: %s\n", out.SafeText(s.Link))
 	}
@@ -325,8 +329,8 @@ func sourceRemove(c call) int {
 		}
 		_, terr := inventory.GetTranscript(c.ctx, s.ID)
 		d := removedData{Source: s.Name, Removed: "source", Count: 1,
-			note: fmt.Sprintf("would remove %s from Trady's list, with its transcript (%v), %d moments and %d clip records; files on disk would stay",
-				out.SafeText(s.Name), terr == nil, len(moments), len(clips))}
+			note: fmt.Sprintf("would remove %s from Trady's list, with %s, %s and %s; files on disk would stay",
+				out.SafeText(s.Name), map[bool]string{true: "its transcript", false: "no transcript"}[terr == nil], plural(len(moments), "moment"), plural(len(clips), "clip record"))}
 		if s.Link != "" {
 			dir, err := link.FetchedFolder(fetchedRoot(), s.Path)
 			switch {

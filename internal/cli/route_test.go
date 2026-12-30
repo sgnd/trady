@@ -269,13 +269,13 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
-		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segments"},
+		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segment,"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},
 		{[]string{"clip", "create", "ep1", "--to", t.TempDir()}, "cut 1 of 1 clips"},
 		{[]string{"clip", "list", "ep1"}, "rendered"},
-		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moments"},
+		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moment of ep1, with its clip records"},
 		{[]string{"transcript", "remove", "ep1"}, "removed the transcript"},
 		{[]string{"source", "remove", "ep2"}, "files on disk are untouched"},
 		{[]string{"style", "list"}, "highlight"},
@@ -426,5 +426,34 @@ func TestOneClockWithItsZone(t *testing.T) {
 	}
 	if got := (statusData{Count: 1, Runs: []runRow{{ID: "r1", Kind: "clip create", Status: "done", StartedAt: at}}}).Text(); !strings.Contains(got, want) {
 		t.Errorf("status: %q lacks %q", got, want)
+	}
+}
+
+// Text reads as plain sentences: one thing is singular, a missing
+// transcript says "no transcript", an unknown length is said once, and
+// the help of a group names a command it has.
+func TestWordingReadsAsSentences(t *testing.T) {
+	ctx, src := withRecording(t, 0)
+	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 0, EndSec: 30, Picked: true}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []struct {
+		args       []string
+		want, nope string
+	}{
+		{[]string{"source", "show", "ep1"}, "length: unknown\n", "length unknown"},
+		{[]string{"source", "remove", "ep1", "--dry-run"}, "with no transcript, 1 moment and 0 clip records", "(false)"},
+		{[]string{"moment", "remove", "ep1", "--picked", "--dry-run"}, "would remove 1 picked moment of ep1, with its clip records", "moments"},
+		{[]string{"agent"}, "`trady agent skill install --help`", "VERB"},
+	}
+	for _, r := range rows {
+		code, stdout, _ := tradyText(t, r.args...)
+		if code != 0 || !strings.Contains(stdout, r.want) || strings.Contains(stdout, r.nope) {
+			t.Errorf("%v: exit %d, want %q and no %q:\n%s", r.args, code, r.want, r.nope, stdout)
+		}
+	}
+	got := momentCreateData{Source: "ep1", Count: 1, Selection: "scored from the transcript", PickedCount: 1}.Text()
+	if !strings.Contains(got, "1 moment of ep1") || !strings.Contains(got, "1 picked moment stays") {
+		t.Errorf("moment create: %s", got)
 	}
 }
