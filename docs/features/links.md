@@ -9,7 +9,7 @@ until you turn them on.
 
 ```bash
 trady config set links on    # asks you to type: fetch links
-trady config get links       # links: on (set 2026-12-27 14:03 UTC by ..., typed at a terminal)
+trady config get links       # links: on (set 2026-12-27 14:03 CET by ..., typed at a terminal), in your time zone
 trady config set links off
 ```
 
@@ -28,7 +28,7 @@ pseudo-terminal and leaves out its tool's variables can type the phrase.
 ## Add a link
 
 ```bash
-trady source add talk https://www.youtube.com/watch?v=VIDEO_ID
+trady source add talk 'https://www.youtube.com/watch?v=VIDEO_ID'
 trady source add https://youtu.be/VIDEO_ID                        # named youtube-VIDEO_ID
 trady source add https://www.tiktok.com/@user/video/VIDEO_ID       # named tiktok-VIDEO_ID
 trady source add talk https://youtu.be/VIDEO_ID --keep-info --dry-run

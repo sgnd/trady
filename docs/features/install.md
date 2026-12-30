@@ -61,6 +61,36 @@ make build
 ./bin/trady version
 ```
 
+## Uninstall
+
+Removing the store deletes your records: the list of recordings, their
+transcripts, moments and clip records, your settings, the models, and the
+clips under `~/.trady/exports` (where `clip create` writes without
+`--to`). Your recordings and the clips you cut into a folder of your own
+stay. Copy what you want to keep first.
+
+1. Remove the program: `brew uninstall trady`, `scoop uninstall trady`,
+   or delete the `trady` file that install.sh put in `/usr/local/bin`,
+   `~/.local/bin` or `TRADY_INSTALL_DIR`.
+2. Remove the store: `rm -rf ~/.trady`, or the folder `TRADY_HOME` names.
+   With `TRADY_KEYCHAIN=off` the store key is `store.key` in that folder,
+   so this removes it too; with `TRADY_VAULT_PASS` the key is your
+   passphrase.
+3. On macOS, remove the store key from the Keychain. Its service is
+   `trady vault` and 12 letters and digits, one per `TRADY_HOME`. See it
+   with `security find-generic-password -a trady`, in the line
+   `"svce"<blob>="trady vault ..."`, then remove that item by its name:
+   `security delete-generic-password -a trady -s "trady vault <letters>"`.
+   Repeat for each other `TRADY_HOME` you used, until the find says the
+   item could not be found.
+4. Remove the agent skill. `trady agent skill install` writes
+   `~/.claude/skills/trady/SKILL.md` and `~/.agents/skills/trady/SKILL.md`;
+   with `--project` it writes `.claude/skills/trady/SKILL.md` and
+   `.agents/skills/trady/SKILL.md` in that project. Remove each `trady`
+   folder, with any `SKILL.md.bak` in it. If you added Trady to an MCP
+   client, remove it there ([mcp.md](mcp.md)), such as
+   `claude mcp remove trady`.
+
 ## Make a release (maintainers)
 
 1. Rename the `## [Unreleased]` heading in CHANGELOG.md to `## vX.Y.Z - YYYY-MM-DD`.

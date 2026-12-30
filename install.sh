@@ -79,4 +79,4 @@ fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 install -m 755 "$tmp/trady" "$dir/trady"
 echo "Installed Trady to $dir/trady"
-"$dir/trady" version
+"$dir/trady" version -o text

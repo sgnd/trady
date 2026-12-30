@@ -23,6 +23,10 @@ type runRow struct {
 	ExitCode   *int       `json:"exit_code,omitempty"`
 }
 
+// clock is a time as text shows it: this computer's time, with its zone,
+// the same in every command.
+func clock(t time.Time) string { return t.Local().Format("2006-01-02 15:04 MST") }
+
 type statusData struct {
 	Count int      `json:"count"`
 	Runs  []runRow `json:"runs"`
@@ -33,10 +37,10 @@ func (d statusData) Text() string {
 		return "no runs yet: trady clip create NAME"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-16s %s\n", "RUN", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
+	fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-22s %s\n", "RUN", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
 	for _, r := range d.Runs {
-		fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-16s %s\n", r.ID, r.Kind, out.SafeText(r.Source), r.Status,
-			r.StartedAt.Local().Format("2006-01-02 15:04"), out.SafeText(r.Message))
+		fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-22s %s\n", r.ID, r.Kind, out.SafeText(r.Source), r.Status,
+			clock(r.StartedAt), out.SafeText(r.Message))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }

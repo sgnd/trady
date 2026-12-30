@@ -80,6 +80,20 @@ func TestReadmeMatchesSchema(t *testing.T)     { checkSameCommands(t, "README.md
 func TestSkillListsEveryCommand(t *testing.T)  { checkSameCommands(t, "skills/trady/SKILL.md") }
 func TestAgentsListsEveryCommand(t *testing.T) { checkSameCommands(t, "AGENTS.md") }
 
+// The skill tells an agent what a refused file and a scoring run again
+// mean: the error code of source add and the field of moment create.
+func TestSkillNamesTheFileAndClipRecordAnswers(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "skills", "trady", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{codeFileUnsupported, "clip_records_dropped"} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("SKILL.md does not name %s", w)
+		}
+	}
+}
+
 // trady schema prints the whole contract: every command with its tier and
 // agent rule, the global flags, the exit codes, the error codes and the
 // store version.

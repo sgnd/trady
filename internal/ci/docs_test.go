@@ -96,3 +96,29 @@ func TestDocsUseNoStateWords(t *testing.T) {
 		}
 	}
 }
+
+// install.sh ends by printing the version as text: its output is often
+// not a terminal, where trady prints JSON unless -o says otherwise.
+func TestInstallScriptPrintsTheVersionAsText(t *testing.T) {
+	lines := strings.Split(strings.TrimSpace(repoFile(t, "install.sh")), "\n")
+	if last := lines[len(lines)-1]; last != `"$dir/trady" version -o text` {
+		t.Errorf("install.sh ends with %q", last)
+	}
+}
+
+// The README's quick start says that its first command makes the store,
+// whose key goes to the macOS Keychain, and how to choose another key
+// before it: a newcomer whose Keychain did not answer met
+// STORE_KEY_FAILED with no word of it on the page.
+func TestQuickStartNamesTheStoreKey(t *testing.T) {
+	_, quick, ok := strings.Cut(repoFile(t, "README.md"), "## Quick start\n")
+	if !ok {
+		t.Fatal("README.md has no Quick start")
+	}
+	quick, _, _ = strings.Cut(quick, "\n## ")
+	for _, w := range []string{"Keychain", "STORE_KEY_FAILED", "TRADY_KEYCHAIN=off", "TRADY_VAULT_PASS", "store.key"} {
+		if !strings.Contains(quick, w) {
+			t.Errorf("the quick start does not name %s", w)
+		}
+	}
+}

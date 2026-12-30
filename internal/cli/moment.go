@@ -66,6 +66,9 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	if peaks := media.PeakMoments(src.ID, sig, src.DurationSec, media.MomentCount(src.DurationSec)); len(peaks) > 0 {
 		return peaks, "found on the peaks of " + andList(sig.Local()) + " (" + why + ")"
 	}
+	if local := sig.Local(); len(local) > 0 {
+		why += "; no peak in " + andList(local)
+	}
 	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows, not analysed, so no score (" + why + ")"
 }
 
@@ -379,15 +382,19 @@ func (d momentCreateData) Text() string {
 		notes += "\n" + out.SafeText(n)
 	}
 	if d.dryRun {
-		return fmt.Sprintf("would score %d moments of %s, %s; it would remove %d scored moments that are not made again, with %d clip records (files on disk would stay); windows made again keep their IDs and clips; %d picked moments would stay",
-			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.ClipsDropped, d.PickedCount) + notes
+		return fmt.Sprintf("would score %s of %s, %s; it would remove %s that %s not made again, with %s (files on disk would stay); windows made again keep their IDs and clips; %s would stay",
+			plural(d.Count, "moment"), out.SafeText(d.Source), d.Selection, plural(d.Replaced, "scored moment"), map[bool]string{true: "is", false: "are"}[d.Replaced == 1],
+			plural(d.ClipsDropped, "clip record"), plural(d.PickedCount, "picked moment")) + notes
 	}
-	s := fmt.Sprintf("%d moments of %s, %s%s\n%s", d.Count, out.SafeText(d.Source), d.Selection, notes,
+	s := fmt.Sprintf("%s of %s, %s%s\n%s", plural(d.Count, "moment"), out.SafeText(d.Source), d.Selection, notes,
 		momentListData{Count: len(d.Moments), Moments: d.Moments}.Text())
 	if d.ClipsDropped > 0 {
-		s += fmt.Sprintf("\nremoved %d clip records of moments not made again; their files on disk stay", d.ClipsDropped)
+		s += fmt.Sprintf("\nremoved %s of moments not made again; their files on disk stay", plural(d.ClipsDropped, "clip record"))
 	}
-	if d.PickedCount > 0 {
+	switch {
+	case d.PickedCount == 1:
+		s += "\n1 picked moment stays, and `trady clip create` cuts only that one"
+	case d.PickedCount > 1:
 		s += fmt.Sprintf("\n%d picked moments stay, and `trady clip create` cuts only those", d.PickedCount)
 	}
 	return s
@@ -575,7 +582,7 @@ func momentRemove(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	d.note = fmt.Sprintf("removed %d %s of %s, with their clip records; files on disk stay", d.Count, strings.TrimPrefix(d.Removed, "moment "), out.SafeText(src.Name))
+	d.note = fmt.Sprintf("removed %s of %s, with %s clip records; files on disk stay", plural(d.Count, strings.TrimSuffix(d.Removed, "s")), out.SafeText(src.Name), theirs(d.Count))
 	if !picked && !all {
 		d.note = "removed moment " + shortID(c.pos[1]) + " of " + out.SafeText(src.Name) + ", with its clip records; files on disk stay"
 	}
@@ -610,10 +617,26 @@ func findMoment(ctx context.Context, src inventory.Source, item string) (invento
 // A dry run is never stopped for the person's yes: it changes nothing.
 func planRemove(c call, src inventory.Source, n int, what string) int {
 	out.P.DryRun()
-	note := fmt.Sprintf("would remove %d %s of %s, with their clip records; files on disk would stay", n, what, out.SafeText(src.Name))
+	note := fmt.Sprintf("would remove %s of %s, with %s clip records; files on disk would stay", plural(n, strings.TrimSuffix(what, "s")), out.SafeText(src.Name), theirs(n))
 	if strings.HasPrefix(what, "moment ") {
 		note = "would remove " + what + " of " + out.SafeText(src.Name) + ", with its clip records; files on disk would stay"
 	}
 	out.P.Print(removedData{Source: src.Name, Removed: what, Count: n, note: note})
 	return 0
+}
+
+// plural is n with the noun one, or with one+"s" when n is not 1.
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
+}
+
+// theirs is "its" for one thing and "their" for any other number.
+func theirs(n int) string {
+	if n == 1 {
+		return "its"
+	}
+	return "their"
 }

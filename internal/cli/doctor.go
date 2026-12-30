@@ -101,7 +101,10 @@ func (d doctorData) Text() string {
 	for _, n := range d.Next {
 		fmt.Fprintf(&b, "next: %s   (%s)\n", n.Command, n.Tool)
 	}
-	if d.OK {
+	switch {
+	case d.OK && len(d.Warnings) > 0:
+		fmt.Fprintf(&b, "ok, with %s above\n", plural(len(d.Warnings), "warning"))
+	case d.OK:
 		b.WriteString("ok\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")

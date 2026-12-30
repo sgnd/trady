@@ -49,7 +49,7 @@ var engines = []engine{
 		Source:  "https://ffmpeg.org, through the system's package manager",
 		Licence: "LGPL-2.1-or-later for FFmpeg itself; packaged builds have GPL parts and are GPL (Homebrew's is GPL-3.0-or-later)",
 		Size:    "the package manager shows it before it installs",
-		install: map[string]string{"darwin": "brew install ffmpeg", "linux": "sudo apt install ffmpeg", "windows": "winget install Gyan.FFmpeg"},
+		install: map[string]string{"darwin": macFFmpeg, "linux": "sudo apt install ffmpeg", "windows": "winget install Gyan.FFmpeg"},
 		find: func() (string, string) {
 			ff, fp := media.LookPath()
 			switch {
@@ -97,11 +97,14 @@ var engines = []engine{
 	},
 }
 
+// macFFmpeg is the one macOS line for ffmpeg, in help, doctor and docs.
+// Homebrew's ffmpeg has no libass, so it cannot burn captions in; its
+// ffmpeg-full has, and is keg-only, so its folder goes first on PATH.
+const macFFmpeg = `brew install ffmpeg-full && export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`
+
 // libassHint is how to get an ffmpeg that burns captions in, by GOOS.
-// Homebrew's ffmpeg has no libass; its ffmpeg-full has, and is keg-only,
-// so its folder goes first on PATH.
 var libassHint = map[string]string{
-	"darwin":  `brew install ffmpeg-full && export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH" && trady doctor`,
+	"darwin":  macFFmpeg,
 	"linux":   "sudo apt install ffmpeg (the Debian and Ubuntu package has libass)",
 	"windows": "winget install Gyan.FFmpeg (that build has libass)",
 }

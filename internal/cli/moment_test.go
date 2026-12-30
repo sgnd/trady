@@ -329,9 +329,9 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 		segs []inventory.Segment
 		want string
 	}{
-		{captionsBurn, words, "burned in word by word, from the saved transcript (1 segments)"},
-		{captionsBurn, lines, "burned in one line per segment, from the saved transcript (1 segments); run `trady transcript create` again for word by word"},
-		{captionsFile, words, "saved as an .srt beside each clip, from the saved transcript (1 segments)"},
+		{captionsBurn, words, "burned in word by word, from the saved transcript (1 segment)"},
+		{captionsBurn, lines, "burned in one line per segment, from the saved transcript (1 segment); run `trady transcript create` again for word by word"},
+		{captionsFile, words, "saved as an .srt beside each clip, from the saved transcript (1 segment)"},
 		{captionsOff, words, "off: --captions off"},
 		{captionsBurn, nil, "off: from the saved transcript"},
 	}
@@ -352,6 +352,10 @@ func TestScoredNoteSaysWhyItFellBack(t *testing.T) {
 	speech := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "and then we talked"}}
 	if _, how := scored(context.Background(), src, speech, "", media.Signals{}); how != "evenly spaced windows, not analysed, so no score (no 15 to 60 s span of the transcript ends on a sentence end)" {
 		t.Errorf("speech without a full stop: note %q", how)
+	}
+	flat := media.Signals{Parts: map[media.Signal][]float64{media.SignalLoudness: make([]float64, 600), media.SignalScene: make([]float64, 600)}}
+	if _, how := scored(context.Background(), src, nil, "", flat); how != "evenly spaced windows, not analysed, so no score (no transcript, or no speech in it; no peak in loudness and scene)" {
+		t.Errorf("signals with no peak: note %q", how)
 	}
 }
 
@@ -466,5 +470,35 @@ func TestMomentCreateAgainKeepsIDsAndClipRecords(t *testing.T) {
 	}
 	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 2 {
 		t.Errorf("clip records after moment create: %+v", clips)
+	}
+}
+
+// A dry run of moment create counts the scored moments it would remove
+// and the clip records that would go with them, and changes nothing; the
+// real run then removes exactly those.
+func TestMomentCreateDryRunCountsWhatWouldGo(t *testing.T) {
+	ctx, src := withRecording(t, 600) // no transcript: even windows, none at 7 to 17 s
+	old, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "old", StartSec: 7, EndSec: 17, Score: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: old.ID, Path: "/clips/old.mp4", Status: "rendered"}); err != nil {
+		t.Fatal(err)
+	}
+	code, env := trady(t, "moment", "create", "ep1", "--dry-run")
+	if d := dataOf(env); code != 0 || d["replaced"] != float64(1) || d["clip_records_dropped"] != float64(1) {
+		t.Errorf("--dry-run: exit %d, replaced %v, clip_records_dropped %v; want 1 and 1", code, d["replaced"], d["clip_records_dropped"])
+	}
+	moments, _ := inventory.ListMoments(ctx, src.ID)
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	if len(moments) != 1 || moments[0].ID != old.ID || len(clips) != 1 {
+		t.Fatalf("--dry-run changed the store: %+v, %+v", moments, clips)
+	}
+	code, env = trady(t, "moment", "create", "ep1")
+	if code != 0 || dataOf(env)["clip_records_dropped"] != float64(1) {
+		t.Errorf("moment create: exit %d, %v", code, env)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+		t.Errorf("the clip record of the removed moment stays: %+v", clips)
 	}
 }

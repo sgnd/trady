@@ -431,3 +431,49 @@ func TestClipCreateDryRunWithoutTranscriptPromisesNoCaptions(t *testing.T) {
 		}
 	}
 }
+
+// A run that cannot caption names what is missing: the model when
+// whisper-cli is here, whisper-cli when the model is.
+func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	ctx, src := withRecording(t, 600)
+	fakeWhisper(t)
+	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady model install base`") || strings.Contains(why, "whisper-cli") {
+		t.Errorf("only the model missing: %q, %v", why, err)
+	}
+	model := filepath.Join(t.TempDir(), "model.bin")
+	writeFile(t, model, "x")
+	t.Setenv("TRADY_WHISPER_MODEL", model)
+	t.Setenv("PATH", t.TempDir())
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady engine install whisper-cli`") || strings.Contains(why, "model") {
+		t.Errorf("only whisper-cli missing: %q, %v", why, err)
+	}
+}
+
+// A --to that names a file, or a folder inside a file, stops clip create
+// before a run starts: USAGE, exit 2, and no run is recorded.
+func TestClipCreateRefusesAFileAsItsFolder(t *testing.T) {
+	ctx, p := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, p, 30, 60)
+	file := filepath.Join(t.TempDir(), "x.txt")
+	writeFile(t, file, "mine")
+	for _, to := range []string{file, filepath.Join(file, "clips")} {
+		for _, dry := range []bool{false, true} {
+			args := []string{"clip", "create", "ep1", "--to", to}
+			if dry {
+				args = append(args, "--dry-run")
+			}
+			code, env := trady(t, args...)
+			if c, msg, _ := errorOf(env); code != out.ExitUsage || c != codeUsage || !strings.Contains(msg, "is a file") {
+				t.Errorf("%v: exit %d, %v", args, code, env["error"])
+			}
+		}
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("runs %+v: want none", runs)
+	}
+}

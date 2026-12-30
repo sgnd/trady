@@ -248,3 +248,32 @@ func TestAgentProjectInstallNeedsAKnownHome(t *testing.T) {
 		t.Errorf("person's --project with no home folder: exit %d, %s", code, installActions(env))
 	}
 }
+
+// The install guide says how to remove Trady: the store and that it holds
+// the records, the keychain key, and every skill file agent skill install
+// writes; the overview points at it.
+func TestUninstallStepsNameWhatStays(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "features", "install.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(b), "## Uninstall\n")
+	if !ok {
+		t.Fatal("install.md has no Uninstall section")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	want := []string{"rm -rf ~/.trady", "deletes your records", "TRADY_HOME", "store.key",
+		"security delete-generic-password -a trady -s \"trady vault", "security find-generic-password -a trady", "brew uninstall trady", "scoop uninstall trady"}
+	for _, dir := range skillDirs {
+		want = append(want, "~/"+dir+"/trady/SKILL.md", "`"+dir+"/trady/SKILL.md")
+	}
+	for _, w := range want {
+		if !strings.Contains(strings.Join(strings.Fields(section), " "), w) {
+			t.Errorf("the Uninstall section lacks %q", w)
+		}
+	}
+	_, help, _ := tradyText(t, "--help")
+	if !strings.Contains(strings.Join(strings.Fields(help), " "), "To uninstall, see docs/features/install.md") {
+		t.Errorf("the overview does not point at the uninstall steps:\n%s", help)
+	}
+}

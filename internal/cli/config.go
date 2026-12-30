@@ -77,17 +77,21 @@ func linksText(r settingRow) string {
 	if r.SetAt == nil {
 		return r.Value
 	}
-	return fmt.Sprintf("%s (set %s by `trady config set links %s`, %s)", r.Value, r.SetAt.UTC().Format("2006-01-02 15:04 UTC"), r.Value, r.How)
+	return fmt.Sprintf("%s (set %s by `trady config set links %s`, %s)", r.Value, clock(*r.SetAt), r.Value, r.How)
 }
 
 type configData struct {
 	Settings []settingRow `json:"settings"`
 	note     string
+	dryRun   bool // the settings are what would be set: the text shows only the note
 }
 
 func (d configData) Text() string {
 	var b strings.Builder
 	for _, r := range d.Settings {
+		if d.dryRun {
+			break
+		}
 		fmt.Fprintf(&b, "%s: %s\n", r.Key, linksText(r))
 	}
 	if d.note != "" {
@@ -148,7 +152,7 @@ func configSet(c call) int {
 		if value == "on" {
 			note = "would ask a person at a terminal to type \"" + linksPhrase + "\", then turn links on. " + linksOnNote
 		}
-		out.P.Print(configData{Settings: []settingRow{{Key: keyLinks, Value: value}}, note: note})
+		out.P.Print(configData{Settings: []settingRow{{Key: keyLinks, Value: value}}, note: note, dryRun: true})
 		return 0
 	}
 	s := inventory.Setting{Key: keyLinks, Value: "off", How: "turned off"}
