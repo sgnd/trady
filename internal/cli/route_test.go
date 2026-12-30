@@ -388,3 +388,12 @@ func TestHelpFitsTheScreen(t *testing.T) {
 		}
 	}
 }
+
+// The overview says what -o does when it is not given: JSON when the
+// output is not a terminal, as a pipe or a script sees it.
+func TestOverviewSaysJSONWhenNotATerminal(t *testing.T) {
+	_, stdout, _ := tradyText(t, "--help")
+	if !strings.Contains(strings.Join(strings.Fields(stdout), " "), "without -o it prints JSON when its output is not a terminal") {
+		t.Errorf("the overview does not say when trady prints JSON:\n%s", stdout)
+	}
+}

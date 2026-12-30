@@ -96,3 +96,12 @@ func TestDocsUseNoStateWords(t *testing.T) {
 		}
 	}
 }
+
+// install.sh ends by printing the version as text: its output is often
+// not a terminal, where trady prints JSON unless -o says otherwise.
+func TestInstallScriptPrintsTheVersionAsText(t *testing.T) {
+	lines := strings.Split(strings.TrimSpace(repoFile(t, "install.sh")), "\n")
+	if last := lines[len(lines)-1]; last != `"$dir/trady" version -o text` {
+		t.Errorf("install.sh ends with %q", last)
+	}
+}
