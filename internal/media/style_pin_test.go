@@ -37,9 +37,9 @@ func TestDefaultStyleFilesUnchanged(t *testing.T) {
 		want string
 	}{
 		{"captions, landscape", ASS(pinWords, []Span{{0.5, 4}}, 1920, 1080, DefaultStyle),
-			sprintf(assHead, 1920, 1080, 2) + "Style: Default,Arial,65,&H0000D4FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,0,2,120,120,86,1\n\n" + events},
+			sprintf(assHead, 1920, 1080, 0) + "Style: Default,Arial,65,&H0000D4FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,0,2,120,120,86,1\n\n" + events},
 		{"captions, vertical", ASS(pinWords, []Span{{0.5, 4}}, 1080, 1920, DefaultStyle.ForFrame(FrameCrop)),
-			sprintf(assHead, 1080, 1920, 2) + "Style: Default,Arial,65,&H0000D4FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,0,2,67,67,480,1\n\n" + events},
+			sprintf(assHead, 1080, 1920, 0) + "Style: Default,Arial,65,&H0000D4FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,0,2,67,67,480,1\n\n" + events},
 		{"heading, landscape", HeadingASS("Why it {\\b1}failed", 2.5, 5.5, 1920, 1080, FrameOriginal, DefaultStyle),
 			sprintf(assHead, 1920, 1080, 0) + "Style: Heading,Arial,65,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,3,13,0,8,120,120,65,1\n\n" +
 				assEvents + "Dialogue: 0,0:00:02.50,0:00:05.50,Heading,,0,0,0,,{\\fad(200,200)}Why it failed\n"},

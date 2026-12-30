@@ -630,6 +630,21 @@ func TestClipCreateWithNoClipWroteNoFiles(t *testing.T) {
 	}
 }
 
+// A recording too short for a moment has no clip to cut: the run says so
+// and fails, where it once ended as done with 0 of 0 clips.
+func TestClipCreateOfATooShortRecordingFails(t *testing.T) {
+	ctx, src := withRecording(t, 4)
+	fakeFFmpegWithLibass(t)
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
+	c, msg, _ := errorOf(env)
+	if code != out.ExitError || c != codeRenderFailed || !strings.Contains(msg, "shorter than 5 seconds") {
+		t.Errorf("exit %d, %s %q, want exit %d %s", code, c, msg, out.ExitError, codeRenderFailed)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+		t.Errorf("%d clip records, want none", len(clips))
+	}
+}
+
 // A run that ends in its second cut names the files of the first, and not
 // the half-written one: stopped with --stop, as JSON and as text, or killed
 // with no time to write how it ended. --attach says the same later.

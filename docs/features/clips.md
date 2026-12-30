@@ -123,7 +123,8 @@ keeps the records of the files it did not reach.
 Clips are cut with ffmpeg. `clip create` exits 0 only when every clip
 exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 (exit 3); `trady engine install ffmpeg` shows how to install it. If ffmpeg
-is there but a cut fails, it fails with `RENDER_FAILED` (exit 1). With
+is there but a cut fails, it fails with `RENDER_FAILED` (exit 1), and so
+does a recording shorter than 5 seconds, which has no moment to cut. With
 whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)). `--frame` cuts
 vertical 9:16 clips ([Vertical clips](#vertical-clips)). `--heading`

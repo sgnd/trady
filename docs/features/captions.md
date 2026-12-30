@@ -106,8 +106,12 @@ Captions are word by word, in a style. The built-in style `highlight`
 shows up to four words a line, and every word fills with colour while it
 is spoken: white text that turns yellow, with a black outline, at the
 bottom of the picture. The size follows the video, so vertical and
-horizontal clips both read well. In a vertical clip (`clip create --frame
-crop` or `blur`) the captions stand a quarter of the height above the
+horizontal clips both read well. A phone recording stored sideways with a
+rotation is laid out upright, as it is shown; one that Trady v1.8.0 or older
+added keeps its sideways size until you remove it (its transcript and
+moments go too) and add it again. A line too wide for the picture wraps
+between the side margins. In a vertical clip (`clip create --frame crop`
+or `blur`) the captions stand a quarter of the height above the
 bottom, clear of the buttons a phone app lays over the lower part; a style
 that stands higher keeps its own place. `transcript create` asks
 whisper.cpp for word times and keeps them with the transcript.
@@ -211,7 +215,7 @@ Over MCP the path of a style file is absolute. This is `highlight` as
 | `box`, `heading.box` | The colour of a box behind the text as `#RRGGBB`; for the captions `""` is no box. A box is drawn in place of the outline |
 | `position` | `bottom`, `bottom-left`, `middle` or `top` |
 | `margin_percent` | How far the captions stand from their edge, as a share of the height: 0 to 45 (not used in the middle). In a vertical clip, captions at the bottom stand at least 25% above it |
-| `words_per_line` | 1 to 8; a line also ends at a sentence end, a pause, or the end of a span. A line never wraps, so keep the words of a line narrower than the frame: the built-in styles fit lines of six-letter words in a vertical clip |
+| `words_per_line` | 1 to 8; a line also ends at a sentence end, a pause, or the end of a span. A line wider than the frame wraps; the built-in styles fit lines of six-letter words in a vertical clip |
 | `heading.for_sec` | How long the heading stands when `--heading-for` does not say: 1 to 60 seconds, or `0` for the whole clip |
 | `heading.fade_ms` | How long the heading fades in and out: 0 to 1000 milliseconds |
 

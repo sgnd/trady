@@ -561,7 +561,7 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 // clip's file, and the rest once it has gone through every moment. A run
 // that is stopped keeps the records of the files it did not reach, and
 // each record names its file before the cut starts, so a later --overwrite
-// knows every file trady made. 0 of N clips cut is a failure, and k of N
+// knows every file trady made. No moment to cut and 0 of N clips cut are failures, and k of N
 // is partial: both end with RENDER_FAILED.
 func clipWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
 	ffmpeg, _ := media.LookPath()
@@ -774,6 +774,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	d := result()
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
+	case len(moments) == 0:
+		return workResult{status: "failed", data: d, err: errc(codeRenderFailed, "%s has no moment to cut: it is shorter than 5 seconds; no clip was cut", out.SafeText(src.Name)).
+			WithHint("add a longer recording with `trady source add NAME PATH`")}
 	case rendered == len(moments):
 		return workResult{status: "done", data: d}
 	case rendered == 0:
