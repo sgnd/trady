@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -383,5 +385,35 @@ func TestMomentCreateScoresInTheTranscriptsLanguage(t *testing.T) {
 	}
 	if scores["id"] <= scores["de"] || scores["en"] != scores["de"] || scores[""] != scores["en"] {
 		t.Errorf("scores %v; want id above de, and en, de and no language alike on Indonesian speech", scores)
+	}
+}
+
+// Removing moments removes their clip records and leaves the clip files on
+// disk, and the text says so: it never claims the clips went.
+func TestMomentRemoveSaysClipFilesStay(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	file := filepath.Join(t.TempDir(), "clip.mp4")
+	writeFile(t, file, "")
+	for _, args := range [][]string{{"moment", "remove", "ep1", "ITEM"}, {"moment", "remove", "ep1", "--all"}} {
+		m, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "a", StartSec: 0, EndSec: 30})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: file, Status: "rendered"}); err != nil {
+			t.Fatal(err)
+		}
+		if args[3] == "ITEM" {
+			args[3] = shortID(m.ID)
+		}
+		code, stdout, _ := tradyText(t, args...)
+		if code != 0 || !strings.Contains(stdout, "clip records; files on disk stay") || strings.Contains(stdout, "with their clips") || strings.Contains(stdout, "with its clips") {
+			t.Errorf("%v: exit %d, %q", args, code, stdout)
+		}
+		if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+			t.Errorf("%v: clip records left %+v", args, clips)
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("%v: the clip file went: %v", args, err)
+		}
 	}
 }

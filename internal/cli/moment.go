@@ -555,9 +555,9 @@ func momentRemove(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	d.note = fmt.Sprintf("removed %d %s of %s, with their clips", d.Count, strings.TrimPrefix(d.Removed, "moment "), out.SafeText(src.Name))
+	d.note = fmt.Sprintf("removed %d %s of %s, with their clip records; files on disk stay", d.Count, strings.TrimPrefix(d.Removed, "moment "), out.SafeText(src.Name))
 	if !picked && !all {
-		d.note = "removed moment " + shortID(c.pos[1]) + " of " + out.SafeText(src.Name) + ", with its clips"
+		d.note = "removed moment " + shortID(c.pos[1]) + " of " + out.SafeText(src.Name) + ", with its clip records; files on disk stay"
 	}
 	out.P.Print(d)
 	return 0

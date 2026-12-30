@@ -81,7 +81,8 @@ You can pick the moments yourself with `trady moment add NAME --start SEC
 --end SEC [--title TEXT]`: each pick is 5 to 180 seconds long, picks may
 not overlap, and a recording has at most 8. When there are picks,
 `clip create` cuts exactly those. `trady moment remove NAME --picked`
-removes them, and `--all` removes every moment. An AI agent that removes
+removes them, and `--all` removes every moment. Their clip records go
+with them; the clip files on disk stay. An AI agent that removes
 more than 3 moments at once stops with `CONFIRM_REQUIRED` (exit 6); it adds
 `--yes` after the person agreed. A pick is cut at exactly the times you
 give: no lead-in is added.
