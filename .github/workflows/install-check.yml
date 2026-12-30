@@ -104,12 +104,15 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Install the release and the one before it from the zip
+      # both releases go into one folder, the older over the newer, so the
+      # rollback proves a replace of the installed trady.exe
+      - name: Install the release, then the one before it over it, from the zip
         env:
           TRADY_HOME: ${{ runner.temp }}\home
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          $bin = Join-Path $env:RUNNER_TEMP 'bin'
           foreach ($v in @($env:VERSION, $env:PREVIOUS)) {
             $dir = Join-Path $env:RUNNER_TEMP $v
             New-Item -ItemType Directory -Force $dir | Out-Null
@@ -120,8 +123,8 @@ jobs:
             $want = (Select-String -Path (Join-Path $dir 'checksums.txt') -Pattern '  \*?trady_windows_amd64\.zip$').Line.Split(' ')[0]
             $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
             if (-not $want -or $want -ne $got) { throw "trady_windows_amd64.zip of $v does not match checksums.txt" }
-            Expand-Archive $zip -DestinationPath (Join-Path $dir 'bin')
-            $exe = Join-Path $dir 'bin\trady.exe'
+            Expand-Archive $zip -DestinationPath $bin -Force
+            $exe = Join-Path $bin 'trady.exe'
             $ver = & $exe version -o json | ConvertFrom-Json
             if (-not $ver.ok -or $ver.data.version -ne $v) { throw "trady version of $v says $($ver.data.version)" }
             $doc = & $exe doctor -o json | ConvertFrom-Json
