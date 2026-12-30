@@ -24,8 +24,11 @@ whatever its value: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`,
 `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh
 gate). This list, the same as komando's, cannot be complete.
 
-Two things are for a person: `config set links on`, and removing more than
-3 items at once without `--yes`. An agent signal (`TRADY_AGENT=1`, one of
+Three things are for a person: `config set links on`, removing more than
+3 items at once without `--yes`, and `agent skill install` for the home
+folder. That install is refused with `NEEDS_PERSON`, without a question,
+whenever Trady treats the caller as an agent: run it in a terminal, or add
+`--project` or `--dry-run`. For the other two, an agent signal (`TRADY_AGENT=1`, one of
 the variables, an ssh login from this computer) is refused with
 `NEEDS_PERSON` or `CONFIRM_REQUIRED`. A person who runs Trady from a script
 or with stdin or stderr piped, with no agent signal, is asked at the
