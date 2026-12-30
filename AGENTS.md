@@ -19,7 +19,8 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
    moments at once stops with `CONFIRM_REQUIRED`: add `--yes` only after the human agrees.
 6. Prefer `-o json` when branching. Read `error.code` and `error.hint`.
 7. A missing ffmpeg, whisper-cli or model (`ENGINE_MISSING`, `MODEL_MISSING`, exit 3) is the human's to install: show them
-   the command `trady doctor` prints. `engine install` and `model install` are theirs to run (`NEEDS_PERSON`; `--dry-run` is yours).
+   the command `trady doctor` prints. You may run `engine install` (it prints that command) and `model install`
+   (`--from FILE` checks a file the human downloaded and copies it in).
    The home-wide `trady agent skill install` is theirs to run (`--project` and `--dry-run` are yours).
 8. `transcript create` and `clip create` start a long run and wait `--wait` (1m). Exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs:
    come back with the hint's `--attach ID --offset N`; never start it again. `trady status` lists the runs.
@@ -64,10 +65,10 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady config set`: `links off` (yours to run) or `links on` (the human's, at their terminal; you get `NEEDS_PERSON`)
 - `trady engine list`: list the programs Trady needs (ffmpeg, whisper-cli, and yt-dlp for links), found or missing, with the command that installs each
 - `trady engine test`: run each program once to see that it works
-- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing (person only; an agent may add `--dry-run`)
+- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing; you may run it
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
-- `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
+- `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in; you may run it
 - `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
 - `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it (`docs/features/mcp.md`)
 
