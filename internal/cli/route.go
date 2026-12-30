@@ -323,6 +323,9 @@ func groupHelp(group string) helpList {
 	if len(h.Commands) > 0 {
 		h.footer = "Add --help to a command for its flags and examples, such as `trady " + h.Commands[0].Path + " --help`."
 	}
+	if n := groupNotes[group]; n != "" {
+		h.footer = strings.TrimSuffix(n+"\n"+h.footer, "\n")
+	}
 	return h
 }
 

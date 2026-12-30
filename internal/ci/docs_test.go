@@ -140,3 +140,18 @@ func TestQuickStartNamesTheStoreKey(t *testing.T) {
 		}
 	}
 }
+
+// The captions guide shows how to use a larger model, step by step, and
+// how a transcript picks its model.
+func TestCaptionsDocShowsALargerModel(t *testing.T) {
+	_, section, ok := strings.Cut(repoFile(t, "docs/features/captions.md"), "### A larger model\n")
+	if !ok {
+		t.Fatal("docs/features/captions.md has no section A larger model")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	for _, w := range []string{"resolve/main/ggml-small.bin", "export TRADY_WHISPER_MODEL=", "trady model list", "`custom`", "`model install` takes `base` alone"} {
+		if !strings.Contains(section, w) {
+			t.Errorf("the larger-model section lacks %q", w)
+		}
+	}
+}

@@ -28,7 +28,7 @@ type model struct {
 	Source  string `json:"source"`
 }
 
-const modelURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + media.DefaultModel
+const modelURL = modelHome + "/resolve/main/" + media.DefaultModel
 
 // models are the models trady knows. Each value was read from the file
 // itself; a model joins only with a size and a checksum checked that way.
@@ -292,7 +292,7 @@ func modelInstall(c call) int {
 	}
 	m, ok := findModel(c.pos[0])
 	if !ok {
-		return c.fail(c.usage("Trady knows no model %q; it knows %s", c.pos[0], modelNames()))
+		return c.fail(out.Usage("Trady knows no model %q; it knows %s", c.pos[0], modelNames()).WithHint(largerModel))
 	}
 	dry := c.on("--dry-run")
 	if isAgent() && !dry {
