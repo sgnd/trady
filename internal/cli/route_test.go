@@ -468,3 +468,13 @@ func TestScreenWidthFallsBackTo80(t *testing.T) {
 		}
 	}
 }
+
+// wrap keeps a command in backticks on one line, so it can be copied
+// whole, and still breaks the words around it.
+func TestWrapKeepsACommandWhole(t *testing.T) {
+	got := wrap("Add --help to a command, such as `trady agent skill install --help`.", "", "", 40)
+	want := "Add --help to a command, such as\n`trady agent skill install --help`."
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

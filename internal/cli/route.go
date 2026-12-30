@@ -268,13 +268,14 @@ func screenWidth() int {
 }
 
 // wrap breaks s at spaces into lines of at most width bytes: the first
-// line starts with lead, the others with indent. A word longer than a
-// line stays whole on a line of its own.
+// line starts with lead, the others with indent. A command in backticks
+// stays on one line, so it can be copied whole; a word or command longer
+// than a line stays whole on a line of its own.
 func wrap(s, lead, indent string, width int) string {
 	var b strings.Builder
 	line := lead
 	empty := true
-	for _, w := range strings.Fields(s) {
+	for _, w := range unbroken(s) {
 		if !empty && len(line)+1+len(w) > width {
 			b.WriteString(line + "\n")
 			line, empty = indent, true
@@ -287,6 +288,23 @@ func wrap(s, lead, indent string, width int) string {
 	}
 	b.WriteString(line)
 	return b.String()
+}
+
+// unbroken are the words of s, with each span in backticks as one word.
+func unbroken(s string) []string {
+	var words []string
+	open := false
+	for _, w := range strings.Fields(s) {
+		if open {
+			words[len(words)-1] += " " + w
+		} else {
+			words = append(words, w)
+		}
+		if strings.Count(w, "`")%2 == 1 {
+			open = !open
+		}
+	}
+	return words
 }
 
 func groupHelp(group string) helpList {
