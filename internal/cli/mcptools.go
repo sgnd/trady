@@ -55,6 +55,8 @@ var (
 	argKeyAny  = toolArg{name: "key", word: "KEY", meaning: "the setting: links; every setting when not given"}
 	argValue   = toolArg{name: "value", word: "VALUE", meaning: "the value: off (on is for a person at a terminal and stops with NEEDS_PERSON here)", required: true}
 	argModels  = toolArg{name: "names", word: "NAME...", meaning: "the models to test; every one when not given", list: true}
+	argEngine  = toolArg{name: "name", word: "NAME", meaning: "the program whose install command to show: ffmpeg, whisper-cli or yt-dlp", required: true}
+	argModel   = toolArg{name: "name", word: "NAME", meaning: "the model to check and copy in, as model_list shows it", required: true}
 	argCommand = toolArg{name: "command", word: "COMMAND...", meaning: "the words of commands, such as [\"moment\", \"add\"]; every command when not given", list: true}
 )
 
@@ -79,9 +81,11 @@ var toolArgs = map[string][]toolArg{
 	"style show":        {argStyle},
 	"style export":      {argStyle},
 	"engine test":       {argEngines},
+	"engine install":    {argEngine},
 	"config get":        {argKeyAny},
 	"config set":        {argKey, argValue},
 	"model test":        {argModels},
+	"model install":     {argModel},
 }
 
 // mcpTool is one command of the table served as a tool.
@@ -331,9 +335,9 @@ func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (envel
 	defer callMu.Unlock()
 	var buf bytes.Buffer
 	p := &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
-	oldP, oldAgent := out.P, isAgent
-	out.P, isAgent = p, func() bool { return true }
-	defer func() { out.P, isAgent = oldP, oldAgent }()
+	oldP, oldAgent, oldSignal := out.P, isAgent, hasAgentSignal
+	out.P, isAgent, hasAgentSignal = p, func() bool { return true }, func() bool { return true }
+	defer func() { out.P, isAgent, hasAgentSignal = oldP, oldAgent, oldSignal }()
 	fail := func(err error) (json.RawMessage, int) {
 		buf.Reset()
 		code := p.Fail(err)

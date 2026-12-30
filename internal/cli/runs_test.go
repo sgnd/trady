@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +29,8 @@ import (
 // linktest).
 func TestMain(m *testing.M) {
 	linktest.Main()
+	// no test reaches the terminal of the person running the tests
+	openTerminalDevice = func() (io.ReadWriteCloser, error) { return nil, errors.New("no terminal device in tests") }
 	if id := os.Getenv("TRADY_TEST_WORKER"); id != "" {
 		if os.Getenv("TRADY_TEST_WORK") == "hold" {
 			for k, v := range runKinds {

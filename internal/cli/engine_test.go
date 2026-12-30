@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -88,13 +89,13 @@ func TestEngineTest(t *testing.T) {
 	}
 }
 
-// engine install is for a person and changes nothing: it prints the
-// source, the licence and the command for this system. An agent gets
-// NEEDS_PERSON, except with --dry-run.
+// engine install changes nothing, so anyone runs it, an agent too: it
+// prints the source, the licence and the command for this system.
 func TestEngineInstall(t *testing.T) {
 	withRecording(t, 600)
+	asAgent(t, true)
 	code, env := trady(t, "engine", "install", "ffmpeg")
-	if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson {
+	if d := dataOf(env); code != 0 || d["command"] == "" || d["licence"] == "" {
 		t.Errorf("agent: exit %d, %v", code, env)
 	}
 	code, env = trady(t, "engine", "install", "ffmpeg", "--dry-run")
@@ -234,15 +235,20 @@ func TestModelInstallFromAFolderOrALink(t *testing.T) {
 }
 
 // model install without --from says where the model comes from, its size,
-// checksum and licence, and the commands that get it; an agent gets
-// NEEDS_PERSON.
+// checksum and licence, and the commands that get it, to anyone: an agent
+// gets the same steps as a person.
 func TestModelInstallSaysHow(t *testing.T) {
 	withRecording(t, 600)
-	if code, env := trady(t, "model", "install", "base"); code != out.ExitPolicy {
-		t.Errorf("agent: exit %d, %v", code, env)
+	asAgent(t, true)
+	if code, agentEnv := trady(t, "model", "install", "base"); code != 0 {
+		t.Errorf("agent: exit %d, %v", code, agentEnv)
 	}
+	_, agentEnv := trady(t, "model", "install", "base")
 	asPerson(t)
 	code, env := trady(t, "model", "install", "base")
+	if a, p := dataOf(agentEnv)["commands"], dataOf(env)["commands"]; !reflect.DeepEqual(a, p) {
+		t.Errorf("agent steps %v, person steps %v", a, p)
+	}
 	d := dataOf(env)
 	cmds, _ := d["commands"].([]any)
 	if code != 0 || d["sha256"] != models[0].SHA256 || d["size"] != float64(models[0].Size) || len(cmds) != 2 {

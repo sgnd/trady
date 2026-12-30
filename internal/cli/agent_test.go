@@ -1,11 +1,16 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/skills"
 )
@@ -275,6 +280,227 @@ func TestUninstallStepsNameWhatStays(t *testing.T) {
 	_, help, _ := tradyText(t, "--help")
 	if !strings.Contains(strings.Join(strings.Fields(help), " "), "To uninstall, see docs/features/install.md") {
 		t.Errorf("the overview does not point at the uninstall steps:\n%s", help)
+	}
+}
+
+// personOnlySignals are the environment variables that mark an AI agent's
+// shell, written out here rather than read from the list under test.
+var personOnlySignals = []struct{ env, value string }{
+	{"TRADY_AGENT", "1"},
+	{"CLAUDECODE", "0"},
+	{"CLAUDE_CODE_ENTRYPOINT", "cli"},
+	{"GEMINI_CLI", "1"},
+	{"CODEX_SANDBOX", "seatbelt"},
+	{"CODEX_THREAD_ID", "t1"},
+	{"CURSOR_AGENT", "1"},
+	{"AI_AGENT", ""},
+	{"KOMANDO_AGENT", "1"},
+	{"KOMANDO_SSH_GATE", "deploy-key"},
+}
+
+// fakeDevice is a terminal device that answers what its prompt asks for
+// (the words in quotes) when right is true, and "no" otherwise.
+type fakeDevice struct {
+	right   bool
+	prompts *strings.Builder
+	answer  *strings.Reader
+}
+
+func (d *fakeDevice) Write(p []byte) (int, error) { return d.prompts.Write(p) }
+func (d *fakeDevice) Close() error                { return nil }
+func (d *fakeDevice) Read(p []byte) (int, error) {
+	if d.answer == nil {
+		want := "no"
+		if parts := strings.Split(d.prompts.String(), `"`); d.right && len(parts) >= 3 {
+			want = parts[len(parts)-2]
+		}
+		d.answer = strings.NewReader(want + "\n")
+	}
+	return d.answer.Read(p)
+}
+
+// withDevice makes the terminal device answer (right or wrong) and returns
+// everything trady wrote to it.
+func withDevice(t *testing.T, right bool) *strings.Builder {
+	t.Helper()
+	prompts := &strings.Builder{}
+	old := openTerminalDevice
+	openTerminalDevice = func() (io.ReadWriteCloser, error) { return &fakeDevice{right: right, prompts: prompts}, nil }
+	t.Cleanup(func() { openTerminalDevice = old })
+	return prompts
+}
+
+// stdinPhrase makes a phrase read from stdin the links phrase.
+func stdinPhrase(t *testing.T) {
+	t.Helper()
+	old := readPhrase
+	readPhrase = func() (string, error) { return linksPhrase, nil }
+	t.Cleanup(func() { readPhrase = old })
+}
+
+// Each agent signal stops config set links on with NEEDS_PERSON and a
+// removal of more than 3 items without --yes with CONFIRM_REQUIRED, at a
+// terminal or piped, also when a terminal device would answer. Nothing
+// changes and the device is never asked.
+func TestPersonOnlyRefusesEveryAgentSignal(t *testing.T) {
+	for _, s := range personOnlySignals {
+		for _, terminal := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s terminal=%v", s.env, terminal), func(t *testing.T) {
+				ctx, src := withRecording(t, 600)
+				if terminal {
+					atTerminal(t)
+				} else {
+					piped(t)
+				}
+				stdinPhrase(t)
+				prompts := withDevice(t, true)
+				t.Setenv(s.env, s.value)
+
+				code, env := trady(t, "config", "set", "links", "on")
+				if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson {
+					t.Errorf("config set links on: exit %d, %v", code, env)
+				}
+				if _, on, _ := linksSetting(ctx); on {
+					t.Error("links turned on")
+				}
+				addMoments(t, src, 4, true)
+				code, env = trady(t, "moment", "remove", "ep1", "--all")
+				if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeConfirmRequired {
+					t.Errorf("moment remove --all: exit %d, %v", code, env)
+				}
+				if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+					t.Errorf("a refused remove left %d moments, want 4", len(ms))
+				}
+				if prompts.Len() != 0 {
+					t.Errorf("an agent was asked at the terminal device: %q", prompts.String())
+				}
+			})
+		}
+	}
+}
+
+// A person at a terminal runs both without the terminal device.
+func TestPersonOnlyRunsForAPersonAtATerminal(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	atTerminal(t)
+	stdinPhrase(t)
+	prompts := withDevice(t, false)
+
+	if code, env := trady(t, "config", "set", "links", "on"); code != 0 {
+		t.Errorf("config set links on: exit %d, %v", code, env)
+	}
+	if _, on, _ := linksSetting(ctx); !on {
+		t.Error("links stayed off")
+	}
+	addMoments(t, src, 4, true)
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+		t.Errorf("moment remove --all: exit %d, %v", code, env)
+	}
+	if prompts.Len() != 0 {
+		t.Errorf("a person at a terminal was asked at the device: %q", prompts.String())
+	}
+}
+
+// A person with piped input and no agent signal is asked at the terminal
+// device: the right words let both run, wrong ones change nothing.
+func TestPersonOnlyAsksAPipedPersonAtTheTerminalDevice(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	piped(t)
+	prompts := withDevice(t, false)
+	code, env := trady(t, "config", "set", "links", "on")
+	if c, _, _ := errorOf(env); code != out.ExitUsage || c != codeUsage {
+		t.Errorf("wrong words: exit %d, %v", code, env)
+	}
+	if !strings.Contains(prompts.String(), linksPhrase) {
+		t.Errorf("the device was not asked for %q: %q", linksPhrase, prompts.String())
+	}
+	addMoments(t, src, 4, true)
+	if code, _ := trady(t, "moment", "remove", "ep1", "--all"); code != out.ExitPolicy {
+		t.Errorf("wrong answer to remove: exit %d", code)
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+		t.Fatalf("a wrong answer removed moments: %d left", len(ms))
+	}
+
+	withDevice(t, true)
+	if code, env := trady(t, "config", "set", "links", "on"); code != 0 {
+		t.Errorf("right words: exit %d, %v", code, env)
+	}
+	if _, on, _ := linksSetting(ctx); !on {
+		t.Error("links stayed off")
+	}
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+		t.Errorf("right answer to remove: exit %d, %v", code, env)
+	}
+}
+
+// With stdin or stderr not a terminal and no terminal device, both stop
+// with NEEDS_PERSON, say why, and point to a terminal or --dry-run.
+func TestPersonOnlyRefusesWithoutATerminalDevice(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	piped(t) // TestMain leaves no terminal device
+	addMoments(t, src, 4, true)
+	for _, args := range [][]string{{"config", "set", "links", "on"}, {"moment", "remove", "ep1", "--all"}} {
+		code, env := trady(t, args...)
+		c, msg, hint := errorOf(env)
+		if code != out.ExitPolicy || c != codeNeedsPerson || !strings.Contains(msg, "no terminal device") ||
+			!strings.Contains(hint, "terminal") || !strings.Contains(hint, "--dry-run") {
+			t.Errorf("%v: exit %d, %s %q %q", args, code, c, msg, hint)
+		}
+	}
+	if _, on, _ := linksSetting(ctx); on {
+		t.Error("links turned on")
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+		t.Errorf("%d moments left, want 4", len(ms))
+	}
+}
+
+// engine install and model install change nothing unchecked, so an agent
+// runs them like anyone.
+func TestInstallStepsRunForAnAgent(t *testing.T) {
+	withRecording(t, 600)
+	fakeModel(t)
+	asAgent(t, true)
+	for _, args := range [][]string{{"engine", "install", "whisper-cli"}, {"model", "install", "base"}} {
+		if code, env := trady(t, args...); code != 0 {
+			t.Errorf("%v: exit %d, %v", args, code, env)
+		}
+	}
+}
+
+// model install --from checks the file against trady's own list only: a
+// checksum file beside it is not read, so an agent cannot get an unlisted
+// file copied in. A copy says the most it writes and where.
+func TestModelInstallTrustsOnlyItsOwnList(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	asAgent(t, true)
+	dir := t.TempDir()
+	other := filepath.Join(dir, "ggml-base.bin")
+	writeFile(t, other, strings.Repeat("y", len(body)))
+	sum := sha256.Sum256([]byte(strings.Repeat("y", len(body))))
+	for _, side := range []string{other + ".sha256", filepath.Join(dir, "SHA256SUMS")} {
+		writeFile(t, side, hex.EncodeToString(sum[:])+"  ggml-base.bin\n")
+	}
+	target := filepath.Join(os.Getenv("TRADY_HOME"), "models", "ggml-base.bin")
+	code, env := trady(t, "model", "install", "base", "--from", other)
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeModelChecksumMismatch {
+		t.Errorf("an unlisted file with its own checksum beside it: exit %d, %v", code, env)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("an unlisted file was copied: %v", err)
+	}
+
+	good := filepath.Join(dir, "good.bin")
+	writeFile(t, good, string(body))
+	code, env = trady(t, "model", "install", "base", "--from", good)
+	if d := dataOf(env); code != 0 || d["bytes"] != float64(len(body)) || d["path"] != target {
+		t.Errorf("a listed file: exit %d, %v", code, env)
+	}
+	_, stdout, _ := tradyText(t, "model", "install", "base", "--from", good, "--dry-run")
+	if !strings.Contains(stdout, fmt.Sprintf("at most %d bytes", len(body))) || !strings.Contains(stdout, filepath.Dir(target)) {
+		t.Errorf("text does not name the bytes and the folder: %q", stdout)
 	}
 }
 

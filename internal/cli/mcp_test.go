@@ -549,6 +549,9 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"engine_test", map[string]any{"names": []string{"ffmpeg"}}, []string{"engine", "test", "ffmpeg"}},
 		{"model_list", nil, []string{"model", "list"}},
 		{"model_test", nil, []string{"model", "test"}},
+		{"engine_install", map[string]any{"name": "ffmpeg"}, []string{"engine", "install", "ffmpeg"}},
+		{"model_install", map[string]any{"name": "base", "dry_run": true}, []string{"model", "install", "base", "--dry-run"}},
+		{"model_install", map[string]any{"name": "base", "from": media, "dry_run": true}, []string{"model", "install", "base", "--from", media, "--dry-run"}},
 		{"config_get", map[string]any{"key": "links"}, []string{"config", "get", "links"}},
 		{"config_set", map[string]any{"key": "links", "value": "off", "dry_run": true}, []string{"config", "set", "links", "off", "--dry-run"}},
 	}

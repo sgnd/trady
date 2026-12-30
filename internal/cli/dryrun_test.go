@@ -71,7 +71,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 		{[]string{"engine", "install", "ffmpeg"}, "to install it on"},
 		{[]string{"model", "install", "base", "--from", model}, "would copy"},
 		{[]string{"agent", "skill", "install", "--project"}, "would create"},
-		{[]string{"agent", "mcp", "start"}, "would serve 27 tools over MCP"},
+		{[]string{"agent", "mcp", "start"}, "would serve 29 tools over MCP"},
 		{[]string{"config", "set", "links", "on"}, "would ask a person at a terminal"},
 		{[]string{"style", "export", "boxed", "--to", filepath.Join(elsewhere, "boxed.json")}, "would write the style boxed"},
 	}

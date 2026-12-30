@@ -18,7 +18,7 @@ Install (for the human, or with their yes):
 - macOS or Linux: `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`, or `brew install sgnd/tap/trady`
 - Windows: `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`
 
-Set `TRADY_AGENT=1` under a pseudo-terminal so Trady never prompts.
+Set `TRADY_AGENT=1` under a pseudo-terminal so Trady never prompts. Trady also knows an agent by the variables agent tools set (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`, `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh gate)) and by stdin or stderr that is not a terminal. `config set links on` and removals of more than 3 items at once are for the person, not for you; you may add `--dry-run`, and add `--yes` only after the person agreed.
 
 ## Commands
 
@@ -49,10 +49,10 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady config set`: `links off` (yours to run) or `links on` (the human's, at their terminal; you get `NEEDS_PERSON`)
 - `trady engine list`: list the programs Trady needs (ffmpeg, whisper-cli, and yt-dlp for links), found or missing, with the command that installs each
 - `trady engine test`: run each program once to see that it works
-- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing (person only; an agent may add `--dry-run`)
+- `trady engine install`: show where a program comes from and the command that installs it here; Trady installs nothing; you may run it
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
-- `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in (person only; an agent may add `--dry-run`)
+- `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in; you may run it
 - `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
 - `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it
 
@@ -62,7 +62,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 2. Do not read or edit `~/.trady` or change `TRADY_HOME`.
 3. Flow: `source add NAME PATH`, then `clip create NAME`. `clip create` makes a missing transcript and missing moments itself; `transcript create` and `moment create` run those steps on their own. `FILE_UNSUPPORTED` (exit 2) from `source add` means ffprobe read the file and it holds no video or audio; nothing was added, so give another file.
 4. To choose the moments yourself: read `trady transcript read NAME`, then `trady moment add NAME --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `clip create NAME`. It cuts exactly your picks. `trady moment remove NAME --picked` goes back to the scored moments.
-5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them. `engine install` and `model install` are theirs to run; you may add `--dry-run` to see what they print.
+5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them. `engine install` prints that command too; `model install --from FILE` copies in a model the human downloaded, after checking its SHA-256.
 6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own. Removing more than 3 moments at once (`--picked` or `--all`) stops with `CONFIRM_REQUIRED` (exit 6): ask the human, and add `--yes` only after they agree.
 7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
 8. `transcript create` and `clip create` are long runs. They wait `--wait` (1 minute) for the run; exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs, and the result has its `run` ID and `next_from`. Come back with `trady clip create NAME --attach ID --offset N` (the hint has it); do not start a second run. `trady status` lists the runs; `--attach ID --stop` stops one.
