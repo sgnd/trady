@@ -20,27 +20,46 @@ import (
 	"github.com/sgnd/trady/internal/link/linktest"
 	"github.com/sgnd/trady/internal/out"
 	"github.com/sgnd/trady/internal/run"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // TestMain lets this test binary be the worker of a run: the tests start
 // real worker processes, as trady does. With TRADY_TEST_WORK=hold the work
 // of every run waits until the file TRADY_TEST_RELEASE is there, or the
-// run is stopped. Started as yt-dlp, it is the stand-in yt-dlp (package
+// run is stopped; TRADY_TEST_WORK=block does the same and leaves a
+// store that takes no write. Started as yt-dlp, it is the stand-in yt-dlp (package
 // linktest).
 func TestMain(m *testing.M) {
 	linktest.Main()
 	// no test reaches the terminal of the person running the tests
 	openTerminalDevice = func() (io.ReadWriteCloser, error) { return nil, errors.New("no terminal device in tests") }
 	if id := os.Getenv("TRADY_TEST_WORKER"); id != "" {
-		if os.Getenv("TRADY_TEST_WORK") == "hold" {
+		if w, ok := testWork[os.Getenv("TRADY_TEST_WORK")]; ok {
 			for k, v := range runKinds {
-				v.work = holdWork
+				v.work = w
 				runKinds[k] = v
 			}
 		}
 		os.Exit(runWorker(id))
 	}
 	os.Exit(m.Run())
+}
+
+var testWork = map[string]func(context.Context, inventory.Source, map[string]string, *runLog) workResult{
+	"hold":  holdWork,
+	"block": blockWork,
+}
+
+// blockStore makes every write of the store fail, on every system: a folder
+// stands where a write puts its new file. Reading still works.
+func blockStore() error { return os.Mkdir(store.Path(store.DBFile+".tmp"), 0o700) }
+
+func blockWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
+	res := holdWork(ctx, src, flags, log)
+	if err := blockStore(); err != nil {
+		return failed(err)
+	}
+	return res
 }
 
 func holdWork(ctx context.Context, src inventory.Source, _ map[string]string, log *runLog) workResult {
@@ -350,6 +369,44 @@ func TestLostRun(t *testing.T) {
 	code, env := trady(t, "clip", "create", "ep1", "--attach", id)
 	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeRunProcessMissing {
 		t.Errorf("attach to a lost run: exit %d, %v", code, env)
+	}
+}
+
+// A worker that did its work but could not write the result says so as the
+// last line of its log, and never that the run ended well, so the attach
+// that finds the run lost shows the reason.
+func TestResultThatCannotBeKept(t *testing.T) {
+	_, src := withRecording(t, 600)
+	release := holdRuns(t)
+	t.Setenv("TRADY_TEST_WORK", "block")
+	id := startHeld(t, src)
+	release()
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--wait", "20s")
+	c, msg, _ := errorOf(env)
+	log, _ := dataOf(env)["log"].(string)
+	if code != out.ExitNotFound || c != codeRunProcessMissing || !strings.Contains(msg, "could not keep the result") || !strings.Contains(msg, store.DBFile) {
+		t.Errorf("attach: exit %d, %s %q; want the reason the result was not kept", code, c, msg)
+	}
+	if strings.Contains(log, "ended: done") {
+		t.Errorf("the log says the run ended well: %q", log)
+	}
+}
+
+// --stop that ends the run but cannot write that says so.
+func TestStopThatCannotBeKept(t *testing.T) {
+	_, src := withRecording(t, 600)
+	holdRuns(t)
+	id := startHeld(t, src)
+	waitRunning(t, id)
+	if err := blockStore(); err != nil {
+		t.Fatal(err)
+	}
+	code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop")
+	if c, msg, _ := errorOf(env); code != out.ExitError || c != codeWriteFailed || !strings.Contains(msg, "was stopped") {
+		t.Errorf("--stop: exit %d, %v", code, env)
+	}
+	if alive(t, id) {
+		t.Error("the run still runs after --stop")
 	}
 }
 
