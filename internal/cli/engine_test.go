@@ -339,3 +339,20 @@ func TestLibassNoteNamesHeadings(t *testing.T) {
 		t.Errorf("libass note %q", libassNote)
 	}
 }
+
+// The help of `trady model` and the answer to `model install small` say
+// how to use a larger model and how a transcript picks its model: Trady
+// promised larger models and named the variable in one doc only.
+func TestModelHelpShowsALargerModel(t *testing.T) {
+	_, help, _ := tradyText(t, "model", "--help")
+	flat := strings.Join(strings.Fields(help), " ")
+	for _, w := range []string{"uses the file TRADY_WHISPER_MODEL names when it is set, else base", "ggml-small.bin", "`trady model list` then shows it as custom"} {
+		if !strings.Contains(flat, w) {
+			t.Errorf("model --help lacks %q:\n%s", w, help)
+		}
+	}
+	code, env := trady(t, "model", "install", "small")
+	if _, msg, hint := errorOf(env); code != out.ExitUsage || !strings.Contains(msg, `no model "small"`) || !strings.Contains(hint, "set TRADY_WHISPER_MODEL to its full path") {
+		t.Errorf("exit %d, %v", code, env["error"])
+	}
+}

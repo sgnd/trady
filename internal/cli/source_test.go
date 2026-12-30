@@ -244,7 +244,13 @@ func TestSourceAddRefusesANamedPipe(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
-		t.Fatal("source add still waits on the named pipe after 10 s")
+		// Open the write end so a read blocked on the pipe returns, and
+		// wait for the goroutine before failing: it still uses t.
+		if w, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+			w.Close()
+		}
+		<-done
+		t.Fatal("source add still waited on the named pipe after 10 s")
 	}
 	if got, msg, _ := errorOf(env); code != out.ExitNotFound || got != codeFileNotFound || !strings.Contains(msg, "not a regular file") {
 		t.Errorf("exit %d, %v", code, env["error"])

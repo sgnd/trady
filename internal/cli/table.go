@@ -138,6 +138,19 @@ var groups = map[string]string{
 	"agent mcp":   "The local MCP server for AI agents, on stdin and stdout: start",
 }
 
+// largerModel says how a transcript picks its model and how to use a
+// larger one. Trady knows the checksum of base only, so a larger model
+// comes in by TRADY_WHISPER_MODEL, not by `model install`.
+const largerModel = "A transcript uses the file TRADY_WHISPER_MODEL names when it is set, else base in ~/.trady/models. " +
+	"For a larger model, more accurate and slower, download ggml-small.bin or ggml-medium.bin from " + modelHome +
+	" and set TRADY_WHISPER_MODEL to its full path; `trady model list` then shows it as custom."
+
+// modelHome is where the whisper.cpp models are published.
+const modelHome = "https://huggingface.co/ggerganov/whisper.cpp"
+
+// groupNotes are lines a group's help shows above its last line.
+var groupNotes = map[string]string{"model": largerModel}
+
 // commands is the table, batch 1 of the command structure spec. It is
 // filled in init because schema and help read it.
 var commands []*command

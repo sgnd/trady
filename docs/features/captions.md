@@ -78,9 +78,25 @@ model's (`MODEL_CHECKSUM_MISMATCH`) and copies nothing. On Windows the
 download is `curl.exe`; the same line runs in cmd and in PowerShell.
 `trady model test` checks the model you have.
 
-Larger models (`ggml-small.bin`, `ggml-medium.bin`) are more accurate and
-slower. Trady knows the checksum of `base` only; point
-`TRADY_WHISPER_MODEL` at another model to use it.
+### A larger model
+
+`transcript create` (and `clip create`, when it makes the transcript) uses
+the file `TRADY_WHISPER_MODEL` names when it is set, and otherwise
+`ggml-base.bin` in `~/.trady/models` (`TRADY_HOME/models`). Larger models
+(`ggml-small.bin`, `ggml-medium.bin`) are more accurate and slower. Trady
+knows the checksum of `base` only, so `model install` takes `base` alone;
+a larger model comes in through the variable:
+
+```bash
+curl -fL -o ~/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+export TRADY_WHISPER_MODEL="$HOME/ggml-small.bin"
+trady model list
+trady transcript create ep1
+```
+
+`trady model list` then shows the file as `custom`, and `base` with the
+note that Trady uses the variable in its place. Trady does not check a
+custom model's checksum. Unset the variable to go back to `base`.
 
 ## How the captions look
 

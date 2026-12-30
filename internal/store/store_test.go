@@ -372,3 +372,74 @@ func TestNewStoreWhoseFolderDoesNotSync(t *testing.T) {
 	}
 	db.Close()
 }
+
+// One process runs scrypt once for its passphrase store, not on every
+// open: each open holds the store's lock, and an end-to-end run under
+// heavy load once waited out that lock (STORE_BUSY, exit 8) behind
+// another process that ran scrypt on each of its opens. Another
+// passphrase is still derived, and does not open the store.
+func TestPassphraseKeyIsDerivedOncePerProcess(t *testing.T) {
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", generated)
+	calls := 0
+	old := deriveKey
+	deriveKey = func(p, salt []byte, n, r, pp, l int) ([]byte, error) {
+		calls++
+		return old(p, salt, n, r, pp, l)
+	}
+	t.Cleanup(func() { deriveKey = old })
+	ctx := context.Background()
+	for i := range 3 {
+		db, _, err := Open(ctx, i == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+	}
+	if calls != 1 {
+		t.Errorf("scrypt ran %d times for three opens, want 1", calls)
+	}
+	t.Setenv("TRADY_VAULT_PASS", strings.Repeat("0", 64))
+	if _, _, err := Open(ctx, false); !errors.Is(err, sealdb.ErrWrongKey) {
+		t.Errorf("another passphrase: want ErrWrongKey, got %v", err)
+	}
+	if calls != 2 {
+		t.Errorf("scrypt ran %d times, want 2 after another passphrase", calls)
+	}
+}
+
+// DeriveKey runs scrypt before the lock is taken, and the Open after it
+// runs none: the first open of a process no longer holds the store's
+// lock while scrypt runs.
+func TestDeriveKeyRunsScryptBeforeOpen(t *testing.T) {
+	t.Setenv("TRADY_HOME", t.TempDir())
+	t.Setenv("TRADY_VAULT_PASS", generated)
+	ctx := context.Background()
+	db, _, err := Open(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	derived.Lock()
+	derived.key = nil // as in a new process
+	derived.Unlock()
+	calls := 0
+	old := deriveKey
+	deriveKey = func(p, salt []byte, n, r, pp, l int) ([]byte, error) {
+		calls++
+		return old(p, salt, n, r, pp, l)
+	}
+	t.Cleanup(func() { deriveKey = old })
+	DeriveKey(ctx)
+	if calls != 1 {
+		t.Fatalf("DeriveKey ran scrypt %d times, want 1", calls)
+	}
+	db, _, err = Open(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if calls != 1 {
+		t.Errorf("Open after DeriveKey ran scrypt again (%d calls)", calls)
+	}
+}
