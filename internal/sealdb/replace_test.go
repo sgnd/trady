@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // failRename makes the next n renames of the store fail as if another
@@ -76,5 +77,15 @@ func TestWriteGivesUp(t *testing.T) {
 	}
 	if got := noteOnDisk(t, path); got != "" {
 		t.Errorf("a write that failed changed the store: note %q", got)
+	}
+}
+
+// The pause between rename tries is long enough for a reader to let go:
+// 100 tries cover about 2 seconds.
+func TestRenamePauseWaits(t *testing.T) {
+	start := time.Now()
+	renamePause()
+	if d := time.Since(start); d < 15*time.Millisecond {
+		t.Errorf("renamePause took %v, want about 20ms", d)
 	}
 }
