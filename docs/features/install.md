@@ -52,6 +52,32 @@ Download `trady_windows_amd64.zip` (or `arm64`) from
 [Releases](https://github.com/sgnd/trady/releases), check it against
 `checksums.txt`, and put `trady.exe` in a folder on your `PATH`.
 
+## macOS or Linux, by hand
+
+Without Homebrew and without the script, download the archive from
+[Releases](https://github.com/sgnd/trady/releases):
+`trady_darwin_arm64.tar.gz` (Mac with Apple silicon),
+`trady_darwin_amd64.tar.gz` (Mac with Intel), `trady_linux_amd64.tar.gz`
+or `trady_linux_arm64.tar.gz`, and `checksums.txt`. Then, in the folder
+you downloaded to (with your archive's name in place of
+`trady_darwin_arm64.tar.gz`):
+
+```bash
+grep ' trady_darwin_arm64.tar.gz$' checksums.txt | shasum -a 256 -c
+tar -xzf trady_darwin_arm64.tar.gz ./trady
+xattr -d com.apple.quarantine trady   # macOS, when a browser downloaded it
+mkdir -p ~/.local/bin && mv trady ~/.local/bin/
+trady version
+```
+
+When the `shasum` line does not print `OK`, stop: the download is not the
+release's, so delete it and download it again.
+
+The macOS build is not notarized, so macOS blocks a file that a browser
+downloaded until the `xattr` line removes its quarantine mark. A file that
+curl downloaded has no such mark, so `xattr` then says there is none. Put
+`~/.local/bin` on your `PATH` when `trady version` is not found.
+
 ## From source
 
 ```bash

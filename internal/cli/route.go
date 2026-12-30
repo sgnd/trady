@@ -291,6 +291,8 @@ func wrap(s, lead, indent string, width int) string {
 }
 
 // unbroken are the words of s, with each span in backticks as one word.
+// A backtick that is never closed is plain text: its words stay apart,
+// so one stray mark cannot join the rest of s into one long word.
 func unbroken(s string) []string {
 	var words []string
 	open := false
@@ -303,6 +305,10 @@ func unbroken(s string) []string {
 		if strings.Count(w, "`")%2 == 1 {
 			open = !open
 		}
+	}
+	if open {
+		last := words[len(words)-1]
+		words = append(words[:len(words)-1], strings.Fields(last)...)
 	}
 	return words
 }
@@ -317,6 +323,9 @@ func groupHelp(group string) helpList {
 	if len(h.Commands) > 0 {
 		h.footer = "Add --help to a command for its flags and examples, such as `trady " + h.Commands[0].Path + " --help`."
 	}
+	if n := groupNotes[group]; n != "" {
+		h.footer = strings.TrimSuffix(n+"\n"+h.footer, "\n")
+	}
 	return h
 }
 
@@ -327,6 +336,7 @@ func rootHelp() helpList {
 State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM. Trady has no network code; with links on
 (` + "`trady config set links on`" + `, a person at a terminal), the yt-dlp you installed fetches the links you give.
 AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.
+Without Homebrew, on macOS too: install.sh, or a release archive (trady_darwin_arm64.tar.gz on Apple silicon); see docs/features/install.md.
 To uninstall, see docs/features/install.md: removing ~/.trady deletes your records.`,
 	}
 	for _, c := range commands {

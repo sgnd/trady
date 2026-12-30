@@ -57,9 +57,22 @@ The manifest installs the release archive for your CPU and checks it
 against the SHA-256 from the release's `checksums.txt`; update with
 `scoop update` and then `scoop update trady`.
 
-Or download `trady_windows_amd64.zip` or `trady_windows_arm64.zip`
-from [Releases](https://github.com/sgnd/trady/releases) and put
-`trady.exe` in a folder on your `PATH`.
+Or download the archive for your computer from
+[Releases](https://github.com/sgnd/trady/releases), check it against
+`checksums.txt`, unpack it, and put `trady` (`trady.exe` on Windows) in a
+folder on your `PATH`:
+
+| Computer | Archive |
+|---|---|
+| Mac with Apple silicon | `trady_darwin_arm64.tar.gz` |
+| Mac with Intel | `trady_darwin_amd64.tar.gz` |
+| Linux | `trady_linux_amd64.tar.gz`, `trady_linux_arm64.tar.gz` |
+| Windows | `trady_windows_amd64.zip`, `trady_windows_arm64.zip` |
+
+The macOS build is not notarized, so macOS blocks a `trady` that a browser
+downloaded: run `xattr -d com.apple.quarantine trady` once, or use
+install.sh, which downloads with curl. [Install](docs/features/install.md)
+has the steps.
 
 Check that it works:
 

@@ -141,6 +141,8 @@ func withDB(ctx context.Context, create bool, fn func(*sealdb.DB) error) error {
 	if err := store.EnsureHome(); err != nil {
 		return err
 	}
+	// scrypt runs here, before the lock, so the open under it is quick
+	store.DeriveKey(ctx)
 	lctx, cancel := context.WithTimeout(ctx, lockWait)
 	defer cancel()
 	unlock, err := lockfile.Lock(lctx, store.Path(store.LockFile))
