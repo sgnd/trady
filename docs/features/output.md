@@ -17,7 +17,7 @@ Every command prints either:
 `-o` takes `json`, `text` or `auto`; any other value is a usage error.
 Agents must set `TRADY_AGENT=1` if stdin looks like a TTY so Trady never prompts.
 Trady also treats the caller as an AI agent, never prompts it and refuses it
-the commands for a person only, when stdin is not a terminal, when an ssh
+the commands for a person only, when stdin or stderr is not a terminal, when an ssh
 login comes from this computer, or when a variable that AI agent tools set in
 their shell is set, whatever its value: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`, `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh gate).
 This list, the same as komando's, cannot be complete.

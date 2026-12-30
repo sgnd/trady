@@ -13,12 +13,12 @@ import (
 	"github.com/sgnd/trady/skills"
 )
 
-// stdinTerminal says whether stdin is a terminal. Tests replace it.
-var stdinTerminal = out.StdinTerminal
+// personTerminal says whether stdin and stderr are both terminals. Tests replace it.
+var personTerminal = out.PersonTerminal
 
 // callerIsAgent says whether prompts and person-only commands must wait for
 // a person: the one check, out.CallerIsAgent, on this process.
-func callerIsAgent() bool { return out.CallerIsAgent(os.LookupEnv, stdinTerminal()) }
+func callerIsAgent() bool { return out.CallerIsAgent(os.LookupEnv, personTerminal()) }
 
 // isAgent is callerIsAgent; an MCP call and tests replace it.
 var isAgent = callerIsAgent

@@ -217,3 +217,25 @@ func TestCallerIsAgent(t *testing.T) {
 		})
 	}
 }
+
+// A person is counted only when stdin and stderr are both terminals.
+func TestBothTerminals(t *testing.T) {
+	const stdin, stderr = 0, 2
+	cases := []struct {
+		name      string
+		terminals map[int]bool
+		want      bool
+	}{
+		{"both", map[int]bool{stdin: true, stderr: true}, true},
+		{"stdin only", map[int]bool{stdin: true}, false},
+		{"stderr only", map[int]bool{stderr: true}, false},
+		{"neither", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := bothTerminals(func(fd int) bool { return c.terminals[fd] }, stdin, stderr); got != c.want {
+				t.Errorf("bothTerminals = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

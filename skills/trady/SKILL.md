@@ -18,7 +18,7 @@ Install (for the human, or with their yes):
 - macOS or Linux: `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/sgnd/trady/main/install.sh | sh`, or `brew install sgnd/tap/trady`
 - Windows: `scoop bucket add sgnd https://github.com/sgnd/scoop-bucket`, then `scoop install sgnd/trady`
 
-Set `TRADY_AGENT=1` under a pseudo-terminal so Trady never prompts. Trady also knows an agent by the variables agent tools set (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`, `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh gate)) and by stdin that is not a terminal. Commands marked person only, `config set links on`, and removals of more than 3 items with `--yes` are for the person, not for you; you may add `--dry-run`, and add `--yes` only after the person agreed.
+Set `TRADY_AGENT=1` under a pseudo-terminal so Trady never prompts. Trady also knows an agent by the variables agent tools set (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`, `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh gate)) and by stdin or stderr that is not a terminal. Commands marked person only, `config set links on`, and removals of more than 3 items with `--yes` are for the person, not for you; you may add `--dry-run`, and add `--yes` only after the person agreed.
 
 ## Commands
 

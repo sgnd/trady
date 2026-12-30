@@ -210,14 +210,22 @@ func (p *Printer) FailData(err error, data any) int {
 	return e.Exit
 }
 
-// StdinTerminal says whether stdin is a terminal a person could type at.
-func StdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+// PersonTerminal says whether a person could answer at a terminal: stdin
+// and stderr are both terminals, as komando checks.
+func PersonTerminal() bool {
+	return bothTerminals(term.IsTerminal, int(os.Stdin.Fd()), int(os.Stderr.Fd()))
+}
+
+// bothTerminals says whether isTerminal holds for both file descriptors.
+func bothTerminals(isTerminal func(int) bool, stdin, stderr int) bool {
+	return isTerminal(stdin) && isTerminal(stderr)
+}
 
 // CallerIsAgent says whether the caller an environment lookup describes is
 // an AI agent or a script, so prompts must not run and person-only commands
 // refuse. It is the one check every person-only command uses, with the
 // signals komando reads: TRADY_AGENT=1, any agent variable (agentVariables),
-// stdin that is not a terminal, or an ssh login from this computer (a
+// stdin or stderr that is not a terminal, or an ssh login from this computer (a
 // program that logs in to its own machine gets a terminal from sshd, so
 // that terminal proves no person).
 func CallerIsAgent(lookup func(string) (string, bool), terminal bool) bool {

@@ -221,15 +221,15 @@ func asAgent(t *testing.T, agent bool) {
 	t.Cleanup(func() { isAgent = oldAgent })
 }
 
-// atTerminal runs the real caller check with stdin as a terminal and no
+// atTerminal runs the real caller check with stdin and stderr as terminals and no
 // agent variable set: a person, until a test sets one.
 func atTerminal(t *testing.T) {
 	t.Helper()
 	noAgentVariables(t)
 	t.Setenv("SSH_CONNECTION", "")
-	oldTerminal, oldAgent := stdinTerminal, isAgent
-	stdinTerminal, isAgent = func() bool { return true }, callerIsAgent
-	t.Cleanup(func() { stdinTerminal, isAgent = oldTerminal, oldAgent })
+	oldTerminal, oldAgent := personTerminal, isAgent
+	personTerminal, isAgent = func() bool { return true }, callerIsAgent
+	t.Cleanup(func() { personTerminal, isAgent = oldTerminal, oldAgent })
 }
 
 // addMoments adds n moments of src, 60 s apart, picked or scored.
