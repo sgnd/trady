@@ -3,8 +3,9 @@ package cli
 import "testing"
 
 // A program built by `go install ...@vX.Y.Z` has no version from the
-// release build, and takes it from the module. A build of a checkout has
-// a made-up module version and stays dev.
+// release build, and takes it from the module. Go gives a clean checkout at
+// a release tag that tag too; for any other commit, or a changed checkout,
+// it makes up a version, and the program stays dev.
 func TestVersionOfAGoInstall(t *testing.T) {
 	for _, c := range []struct{ set, module, want string }{
 		{"v1.8.0", "v1.7.0", "v1.8.0"},

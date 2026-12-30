@@ -26,7 +26,7 @@ var isAgent = callerIsAgent
 
 // skillDirs are the folders AI agents read skills from: Claude Code reads
 // .claude/skills; Codex, Cursor, Gemini CLI, Cline, Factory, Kiro's command
-// line and others read .agents/skills.
+// line from 3.7.1 and others read .agents/skills.
 var skillDirs = []string{".claude/skills", ".agents/skills"}
 
 // kiroSkills is the one folder Kiro's app reads skills from. It is written

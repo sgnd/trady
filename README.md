@@ -175,7 +175,7 @@ trady agent skill install --dry-run  # show where it would write
 
 It writes the Trady skill to `~/.claude/skills/trady/SKILL.md` (Claude Code)
 and `~/.agents/skills/trady/SKILL.md` (Codex, Cursor, Gemini CLI, Cline,
-Factory, Kiro's command line and others), and, when you have a `~/.kiro`
+Factory, Kiro's command line from 3.7.1 and others), and, when you have a `~/.kiro`
 folder, to `~/.kiro/skills/trady/SKILL.md` (the Kiro app), and nothing else. It makes no network call. Run it again after an update: a
 changed file is kept as `.bak`. The home-wide install is for a person: an agent that
 tries gets `NEEDS_PERSON`, except with `--project` or `--dry-run`. See [AGENTS.md](AGENTS.md) for

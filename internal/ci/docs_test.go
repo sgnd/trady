@@ -165,6 +165,14 @@ func TestCaptionsDocShowsALargerModel(t *testing.T) {
 	}
 }
 
+// Kiro's command line reads .agents/skills only from 3.7.1, so the README
+// says the version where it names that folder's readers.
+func TestReadmeNamesKirosVersion(t *testing.T) {
+	if body := strings.Join(strings.Fields(repoFile(t, "README.md")), " "); !strings.Contains(body, "Kiro's command line from 3.7.1") {
+		t.Error("README.md does not say from which version Kiro's command line reads .agents/skills")
+	}
+}
+
 // The go install line in the README and the install guide builds the
 // program of this module: its path is go.mod's module and the folder of
 // package main, and both say that no release checksum is checked.
