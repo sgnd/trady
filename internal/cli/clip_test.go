@@ -431,3 +431,24 @@ func TestClipCreateDryRunWithoutTranscriptPromisesNoCaptions(t *testing.T) {
 		}
 	}
 }
+
+// A run that cannot caption names what is missing: the model when
+// whisper-cli is here, whisper-cli when the model is.
+func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	ctx, src := withRecording(t, 600)
+	fakeWhisper(t)
+	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady model install base`") || strings.Contains(why, "whisper-cli") {
+		t.Errorf("only the model missing: %q, %v", why, err)
+	}
+	model := filepath.Join(t.TempDir(), "model.bin")
+	writeFile(t, model, "x")
+	t.Setenv("TRADY_WHISPER_MODEL", model)
+	t.Setenv("PATH", t.TempDir())
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady engine install whisper-cli`") || strings.Contains(why, "model") {
+		t.Errorf("only whisper-cli missing: %q, %v", why, err)
+	}
+}
