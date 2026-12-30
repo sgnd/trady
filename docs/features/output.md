@@ -32,13 +32,16 @@ style file of `--style`; none for a built-in style), `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
 clip when it is known, `heading`, `teaser` and `loudness` (`on` or `off`), with
 `heading_note` when some clips got no heading because their moment has
-no title of its own, and
+no title of its own or this ffmpeg has no libass, `teaser_note` when some clips got no teaser because
+their moment has no 2 to 3 seconds of speech with word times, and
 `sidecar` (`on` or `off`); `--dry-run` adds `filter`, the ffmpeg video
 filter of a vertical frame, `heading_text` and `heading_for` with a
 heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
 its clip (with `--loudness on`, the loudness of the joined sound too).
 
-`moment create` gives `signals` (the signals that scored the moments) and
+`moment create` gives `clip_records_dropped` when the clip records of
+scored moments it did not make again went (their files stay), and
+`signals` (the signals that scored the moments) and
 `signal_notes` (why a signal it was asked for is not used, and what of a
 chat file was skipped) when `--signals` or `--chat` named more than the
 words, and each scored moment then has `signals`: `signal` (`words`,
@@ -117,7 +120,7 @@ Trady has no server, so Komando's 4 and 5 are not used.
 |---|---|---|
 | 0 | done | |
 | 1 | failed on this computer | `RENDER_FAILED`, `RUN_STOPPED`, `MODEL_CHECKSUM_MISMATCH`, `LINK_FETCH_FAILED`, `STORE_LOCKED`, `STORE_DAMAGED`, `ERROR` |
-| 2 | a command, flag or argument is wrong | `USAGE`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STYLE_INVALID`, `LINK_INVALID`, `STORE_PASSPHRASE_INVALID` |
+| 2 | a command, flag or argument is wrong | `USAGE`, `FILE_UNSUPPORTED`, `FRAME_UNSUPPORTED`, `HEADING_UNSUPPORTED`, `CHAT_INVALID`, `STYLE_INVALID`, `LINK_INVALID`, `STORE_PASSPHRASE_INVALID` |
 | 3 | a recording, file, item or program it needs is not there | `SOURCE_NOT_FOUND`, `FILE_NOT_FOUND`, `ENGINE_MISSING`, `MODEL_MISSING`, `RUN_NOT_FOUND` |
 | 6 | stopped for safety: it needs a person, or a person's yes | `NEEDS_PERSON`, `CONFIRM_REQUIRED`, `LINKS_ON_REQUIRED` |
 | 7 | a wait ran out | `RUN_WAIT_TIMEOUT` |

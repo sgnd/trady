@@ -164,7 +164,7 @@ func engineRows(ctx context.Context) []engineRow {
 }
 
 // libassNote says what an ffmpeg without the ass filter means for clips.
-const libassNote = "this ffmpeg has no ass filter (libass): captions are not burned into clips; they are saved as an .srt beside each clip"
+const libassNote = "this ffmpeg has no ass filter (libass): captions and headings are not burned into clips; captions are saved as an .srt beside each clip"
 
 type engineListData struct {
 	Engines []engineRow `json:"engines"`

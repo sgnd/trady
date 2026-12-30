@@ -32,6 +32,7 @@ const (
 	codeSourceNotFound         = "SOURCE_NOT_FOUND"
 	codeSourceExists           = "SOURCE_EXISTS"
 	codeFileNotFound           = "FILE_NOT_FOUND"
+	codeFileUnsupported        = "FILE_UNSUPPORTED"
 	codeTranscriptNotFound     = "TRANSCRIPT_NOT_FOUND"
 	codeMomentNotFound         = "MOMENT_NOT_FOUND"
 	codeEngineMissing          = "ENGINE_MISSING"
@@ -75,6 +76,7 @@ var errorCodes = []errorCode{
 	{codeStyleInvalid, out.ExitUsage, "the style file of --style is not one Trady reads: not JSON, a key Trady does not know, or a value out of its range", "the message names the key; `trady style export highlight --to FILE` writes a file to start from; see docs/features/captions.md#style-files"},
 	{codeChatInvalid, out.ExitUsage, "the chat file of --chat is larger than 1 GiB, or none of its lines is a chat message in a form Trady reads", "give yt-dlp's live_chat.json, or a text file with one message a line that starts with its time (12.5 or 0:01:23); see docs/features/clips.md#signals"},
 	{codeLinkInvalid, out.ExitUsage, "the link is not one Trady takes: only an http or https link to one YouTube or TikTok video, with no user name, password, port or IP address, in plain ASCII and at most 2048 bytes", "give a link such as https://www.youtube.com/watch?v=ID, https://youtu.be/ID or https://www.tiktok.com/@user/video/ID; see docs/features/links.md"},
+	{codeFileUnsupported, out.ExitUsage, "ffprobe read the file and it is no recording: it cannot read it as video or audio, or the file has no sound and no picture", "give a video or audio file; `ffprobe FILE` shows what is in it"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},
 	{codeFileNotFound, out.ExitNotFound, "the path is not a file Trady can read", "give the path of a video or audio file"},
 	{codeTranscriptNotFound, out.ExitNotFound, "the recording has no transcript yet", "make one with `trady transcript create NAME`"},

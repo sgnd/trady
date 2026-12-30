@@ -325,3 +325,11 @@ func TestEngineTestGetsNoPassphrase(t *testing.T) {
 		t.Error("the passphrase reached ffmpeg or ffprobe")
 	}
 }
+
+// The note of an ffmpeg without libass names the heading too: it is
+// burned in with libass like the captions, so it is missing as well.
+func TestLibassNoteNamesHeadings(t *testing.T) {
+	if !strings.Contains(libassNote, "captions and headings are not burned into clips") {
+		t.Errorf("libass note %q", libassNote)
+	}
+}

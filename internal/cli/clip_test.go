@@ -318,6 +318,9 @@ func TestClipCreateChecksAndDryRun(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	fakeFFmpegWithLibass(t)
 	pickWindow(t, src, 10, 40)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", []inventory.Segment{{StartSec: 12, EndSec: 14, Text: "Hello"}}); err != nil {
+		t.Fatal(err)
+	}
 	code, env := trady(t, "clip", "create", "ep1", "--style", "neon")
 	if c, _, hint := errorOf(env); code != out.ExitNotFound || c != codeStyleNotFound || !strings.Contains(hint, "trady style list") {
 		t.Errorf("--style neon: exit %d, %v", code, env)
@@ -400,5 +403,31 @@ func TestClipCreateKeepsSavedMoments(t *testing.T) {
 	}
 	if cs, _ := inventory.ListClips(ctx, src.ID); len(cs) != len(ms)-1 {
 		t.Errorf("%d clips after the second run, want %d", len(cs), len(ms)-1)
+	}
+}
+
+// With no saved transcript and no model to make one, the run makes no
+// captions and writes no .srt, so a dry run says captions off and lists
+// no .srt: with --captions file, and with burn on an ffmpeg without libass.
+func TestClipCreateDryRunWithoutTranscriptPromisesNoCaptions(t *testing.T) {
+	_, src := withRecording(t, 600)
+	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
+	pickWindow(t, src, 10, 40)
+	to := filepath.Join(t.TempDir(), "out")
+	for _, c := range []struct{ captions, noAss string }{{"file", ""}, {"burn", "1"}} {
+		t.Setenv("FAKE_NO_ASS", c.noAss)
+		fakeFFmpegWithLibass(t) // a new ffmpeg path, so whether it burns is asked anew
+		code, env := trady(t, "clip", "create", "ep1", "--to", to, "--captions", c.captions, "--dry-run")
+		d := dataOf(env)
+		files, _ := d["files"].([]any)
+		captions, _ := d["captions"].(string)
+		if code != 0 || len(files) != 2 || !strings.HasPrefix(captions, "off: ") || !strings.Contains(captions, "model") {
+			t.Errorf("--captions %s: exit %d, captions %q, files %v", c.captions, code, captions, files)
+		}
+		for _, f := range files {
+			if strings.HasSuffix(f.(string), ".srt") {
+				t.Errorf("--captions %s: lists %s", c.captions, f)
+			}
+		}
 	}
 }

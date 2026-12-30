@@ -31,24 +31,23 @@ func titleProblem(title string) string {
 	return ""
 }
 
-// scoreMoments replaces the scored moments of src (and every clip) with new
-// ones: the best windows of the transcript in the language lang, scored
-// with sig, else windows on the peaks of sig, else evenly spaced windows.
-// The picked moments stay. The note says which way they were made.
-func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string, sig media.Signals) ([]inventory.Moment, string, error) {
-	if err := inventory.ClearSuggested(ctx, src.ID); err != nil {
-		return nil, "", err
-	}
+// scoreMoments replaces the scored moments of src with new ones: the best
+// windows of the transcript in the language lang, scored with sig, else
+// windows on the peaks of sig, else evenly spaced windows. A window made
+// again keeps its ID and its clip records; the clip records of a window
+// that goes go with it, and the files stay (inventory.ReplaceScored). The
+// picked moments and their clips stay. The note says which way they were
+// made; dropped is how many clip records went.
+func scoreMoments(ctx context.Context, src inventory.Source, segs []inventory.Segment, lang string, sig media.Signals) (moments []inventory.Moment, note string, dropped int, err error) {
 	made, note := scored(ctx, src, segs, lang, sig)
-	moments := []inventory.Moment{}
-	for _, m := range made {
-		saved, err := inventory.AddMoment(ctx, m)
-		if err != nil {
-			return nil, "", err
-		}
-		moments = append(moments, saved)
+	moments, dropped, err = inventory.ReplaceScored(ctx, src.ID, made)
+	if err != nil {
+		return nil, "", 0, err
 	}
-	return moments, note, nil
+	if moments == nil {
+		moments = []inventory.Moment{}
+	}
+	return moments, note, dropped, nil
 }
 
 // scored are the moments a scoring of src would save, and how it made
@@ -67,7 +66,7 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	if peaks := media.PeakMoments(src.ID, sig, src.DurationSec, media.MomentCount(src.DurationSec)); len(peaks) > 0 {
 		return peaks, "found on the peaks of " + andList(sig.Local()) + " (" + why + ")"
 	}
-	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows (" + why + ")"
+	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows, not analysed, so no score (" + why + ")"
 }
 
 // wordsNote says how the windows of a transcript in the language lang were
@@ -271,7 +270,8 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	case len(scored) > 0 && !rescore:
 		return scored, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
 	}
-	return scoreMoments(ctx, src, segs, lang, media.Signals{})
+	moments, note, _, err := scoreMoments(ctx, src, segs, lang, media.Signals{})
+	return moments, note, err
 }
 
 func momentCreate(c call) int {
@@ -311,21 +311,31 @@ func momentCreate(c call) int {
 		if err != nil {
 			return c.fail(storeErr(err))
 		}
+		clips, err := inventory.ListClips(c.ctx, src.ID)
+		if err != nil {
+			return c.fail(storeErr(err))
+		}
 		made, note := scored(c.ctx, src, segs, lang, sig)
 		if extra {
 			shown.Signals = scoredBy(made)
 		}
+		made, gone := inventory.MatchWindows(existing, made)
 		d := momentCreateData{Source: src.Name, Count: len(made), Moments: made, Selection: note, signalsShown: shown, dryRun: true}
 		for _, m := range existing {
 			if m.Picked {
 				d.PickedCount++
 			}
 		}
-		d.Replaced = len(existing) - d.PickedCount
+		d.Replaced = len(gone)
+		for _, cl := range clips {
+			if gone[cl.MomentID] {
+				d.ClipsDropped++
+			}
+		}
 		out.P.Print(d)
 		return 0
 	}
-	moments, note, err := scoreMoments(c.ctx, src, segs, lang, sig)
+	moments, note, dropped, err := scoreMoments(c.ctx, src, segs, lang, sig)
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
@@ -337,7 +347,7 @@ func momentCreate(c call) int {
 		return c.fail(storeErr(err))
 	}
 	d := momentCreateData{Source: src.Name, Count: len(moments), Moments: moments, Selection: note,
-		PickedCount: len(all) - len(moments), signalsShown: shown}
+		PickedCount: len(all) - len(moments), ClipsDropped: dropped, signalsShown: shown}
 	out.P.Print(d)
 	return 0
 }
@@ -348,7 +358,10 @@ type momentCreateData struct {
 	Moments     []inventory.Moment `json:"moments"`
 	Selection   string             `json:"selection"`
 	PickedCount int                `json:"picked_count"`
-	Replaced    int                `json:"replaced,omitempty"` // a dry run: the scored moments it would replace
+	Replaced    int                `json:"replaced,omitempty"` // a dry run: the scored moments it would remove, those not made again
+	// ClipsDropped is how many clip records went (a dry run: would go) with
+	// the scored moments not made again; their files stay.
+	ClipsDropped int `json:"clip_records_dropped,omitempty"`
 	signalsShown
 	dryRun bool
 }
@@ -366,11 +379,14 @@ func (d momentCreateData) Text() string {
 		notes += "\n" + out.SafeText(n)
 	}
 	if d.dryRun {
-		return fmt.Sprintf("would score %d moments of %s, %s, in place of %d scored moments and every clip record; %d picked moments would stay",
-			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.PickedCount) + notes
+		return fmt.Sprintf("would score %d moments of %s, %s; it would remove %d scored moments that are not made again, with %d clip records (files on disk would stay); windows made again keep their IDs and clips; %d picked moments would stay",
+			d.Count, out.SafeText(d.Source), d.Selection, d.Replaced, d.ClipsDropped, d.PickedCount) + notes
 	}
 	s := fmt.Sprintf("%d moments of %s, %s%s\n%s", d.Count, out.SafeText(d.Source), d.Selection, notes,
 		momentListData{Count: len(d.Moments), Moments: d.Moments}.Text())
+	if d.ClipsDropped > 0 {
+		s += fmt.Sprintf("\nremoved %d clip records of moments not made again; their files on disk stay", d.ClipsDropped)
+	}
 	if d.PickedCount > 0 {
 		s += fmt.Sprintf("\n%d picked moments stay, and `trady clip create` cuts only those", d.PickedCount)
 	}
@@ -478,7 +494,11 @@ func (d momentListData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-8s %-6s %-12s %7s %7s  %s\n", "ID", "SCORE", "CATEGORY", "START", "END", "TITLE")
 	for _, m := range d.Moments {
-		fmt.Fprintf(&b, "%-8s %-6d %-12s %7.1f %7.1f  %s\n", shortID(m.ID), m.Score, m.Category, m.StartSec, m.EndSec, out.SafeText(m.Title))
+		score := strconv.Itoa(m.Score)
+		if m.Score == 0 { // a window nothing analysed; a scored one has 1 to 99, a pick 100
+			score = "-"
+		}
+		fmt.Fprintf(&b, "%-8s %-6s %-12s %7.1f %7.1f  %s\n", shortID(m.ID), score, m.Category, m.StartSec, m.EndSec, out.SafeText(m.Title))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -555,9 +575,9 @@ func momentRemove(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	d.note = fmt.Sprintf("removed %d %s of %s, with their clips", d.Count, strings.TrimPrefix(d.Removed, "moment "), out.SafeText(src.Name))
+	d.note = fmt.Sprintf("removed %d %s of %s, with their clip records; files on disk stay", d.Count, strings.TrimPrefix(d.Removed, "moment "), out.SafeText(src.Name))
 	if !picked && !all {
-		d.note = "removed moment " + shortID(c.pos[1]) + " of " + out.SafeText(src.Name) + ", with its clips"
+		d.note = "removed moment " + shortID(c.pos[1]) + " of " + out.SafeText(src.Name) + ", with its clip records; files on disk stay"
 	}
 	out.P.Print(d)
 	return 0

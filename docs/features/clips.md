@@ -25,7 +25,11 @@ trady clip create ep1         # cut the moments that are left
 PATH...` adds each file under the name of its file. With two words, the
 first is a path when it is a file, or when it has a `/` or a recording's
 file ending (`.mp4`, `.mov`, `.wav` and the like): such a word that is not
-there stops with `FILE_NOT_FOUND`, and nothing is added.
+there stops with `FILE_NOT_FOUND`, and nothing is added. ffprobe reads
+each file before any is added: a file it cannot read as video or audio,
+or one with no sound and no picture (a text file), stops with
+`FILE_UNSUPPORTED` (exit 2), and nothing is added. Without ffprobe the
+file is added with a note, and its length stays unknown.
 
 ## Records (sealed)
 
@@ -59,7 +63,9 @@ the next word, never before its own last word starts. Speech that runs on with o
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
-windows. The `selection` field in the result says which and why.
+windows. Nothing analysed those, so they get no score (`score` 0, `-` in
+`moment list`) and the category `none`. The `selection` field in the
+result says which and why.
 `--signals` adds loudness, chat and scene changes to the score
 ([Signals](#signals)).
 
@@ -74,14 +80,20 @@ words. An Indonesian word also counts with the particle
 need no words (questions, exclamations, numbers, speech pace), and
 `selection` says it was scored without cue words. A transcript without a
 language, made before Trady kept one, is scored in English as before.
-`moment create` replaces the scored moments and the clips of the last
-scoring; picked moments stay.
+`moment create` replaces the scored moments of the last scoring. A
+window it makes again (the same start and end) keeps its moment ID and
+its clip records, so the clips Trady cut for it stay Trady's and
+`clip create --overwrite` may replace them. A scored moment it does not
+make again goes with its clip records; the clip files on disk stay, and
+the result's `clip_records_dropped` counts those records. Picked moments
+and their clips stay.
 
 You can pick the moments yourself with `trady moment add NAME --start SEC
 --end SEC [--title TEXT]`: each pick is 5 to 180 seconds long, picks may
 not overlap, and a recording has at most 8. When there are picks,
 `clip create` cuts exactly those. `trady moment remove NAME --picked`
-removes them, and `--all` removes every moment. An AI agent that removes
+removes them, and `--all` removes every moment. Their clip records go
+with them; the clip files on disk stay. An AI agent that removes
 more than 3 moments at once stops with `CONFIRM_REQUIRED` (exit 6); it adds
 `--yes` after the person agreed. A pick is cut at exactly the times you
 give: no lead-in is added.
@@ -111,7 +123,9 @@ create` replaces a clip that a clip record says Trady made, and the `.srt`
 and `.json` beside it when the record says Trady wrote them, also one that a
 stopped run or a failed cut left; any other
 file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
-write.
+write. When the recording has no transcript and whisper-cli or its model
+is missing, the run makes no captions: the dry run then says `captions:
+off` with the reason and lists no `.srt`.
 
 ffmpeg cuts each clip into a new folder of Trady's own beside it
 (`.trady-cut-*`), and Trady then moves the clip, its `.srt` and its `.json`
@@ -275,7 +289,8 @@ title cannot restyle the heading: style blocks such as `{\an8}` and
 braces are dropped; `<`, `>` and a backslash stay as plain characters
 (a backslash gets an invisible word joiner after it, so `\N` stays text). When this ffmpeg has no libass, or a title has no text left
 once markup is dropped, the clip is cut without a heading, and
-`clip list` notes why. A
+`clip list` notes why; `heading_note` also counts the clips cut without
+libass. A
 recording that ffprobe read and found no picture in has nothing to draw
 on: `--heading` stops with `HEADING_UNSUPPORTED` (exit 2) before a run
 starts.
@@ -294,7 +309,8 @@ taken only when no later one fits, since the clip plays those seconds
 right after it; between two teasers that score the same, the earlier one
 wins. A moment without 2 to 3 seconds of speech with word times (no
 transcript, a transcript made by v0.0.1, silence) is cut without a
-teaser, and `clip list` notes why.
+teaser: `clip list` notes why, and the result's `teaser_note` counts those
+clips.
 
 The teaser and the moment are cut in one ffmpeg run: the recording is
 read twice, once for each span, and the spans are joined with `concat`

@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -343,11 +346,11 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 // speech holds no window to score.
 func TestScoredNoteSaysWhyItFellBack(t *testing.T) {
 	src := inventory.Source{ID: "s", DurationSec: 600}
-	if _, how := scored(context.Background(), src, nil, "", media.Signals{}); how != "evenly spaced windows (no transcript, or no speech in it)" {
+	if _, how := scored(context.Background(), src, nil, "", media.Signals{}); how != "evenly spaced windows, not analysed, so no score (no transcript, or no speech in it)" {
 		t.Errorf("no transcript: note %q", how)
 	}
 	speech := []inventory.Segment{{StartSec: 0, EndSec: 30, Text: "and then we talked"}}
-	if _, how := scored(context.Background(), src, speech, "", media.Signals{}); how != "evenly spaced windows (no 15 to 60 s span of the transcript ends on a sentence end)" {
+	if _, how := scored(context.Background(), src, speech, "", media.Signals{}); how != "evenly spaced windows, not analysed, so no score (no 15 to 60 s span of the transcript ends on a sentence end)" {
 		t.Errorf("speech without a full stop: note %q", how)
 	}
 }
@@ -383,5 +386,85 @@ func TestMomentCreateScoresInTheTranscriptsLanguage(t *testing.T) {
 	}
 	if scores["id"] <= scores["de"] || scores["en"] != scores["de"] || scores[""] != scores["en"] {
 		t.Errorf("scores %v; want id above de, and en, de and no language alike on Indonesian speech", scores)
+	}
+}
+
+// Removing moments removes their clip records and leaves the clip files on
+// disk, and the text says so: it never claims the clips went.
+func TestMomentRemoveSaysClipFilesStay(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	file := filepath.Join(t.TempDir(), "clip.mp4")
+	writeFile(t, file, "")
+	for _, args := range [][]string{{"moment", "remove", "ep1", "ITEM"}, {"moment", "remove", "ep1", "--all"}} {
+		m, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "a", StartSec: 0, EndSec: 30})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: file, Status: "rendered"}); err != nil {
+			t.Fatal(err)
+		}
+		if args[3] == "ITEM" {
+			args[3] = shortID(m.ID)
+		}
+		code, stdout, _ := tradyText(t, args...)
+		if code != 0 || !strings.Contains(stdout, "clip records; files on disk stay") || strings.Contains(stdout, "with their clips") || strings.Contains(stdout, "with its clips") {
+			t.Errorf("%v: exit %d, %q", args, code, stdout)
+		}
+		if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+			t.Errorf("%v: clip records left %+v", args, clips)
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("%v: the clip file went: %v", args, err)
+		}
+	}
+}
+
+// A window that nothing analysed lists "-" for its score and "none" for
+// its category, never a number that reads as a ranking.
+func TestMomentListShowsNoScoreForBlindWindows(t *testing.T) {
+	d := momentListData{Count: 1, Moments: []inventory.Moment{{ID: "abcdefgh1", Title: "Moment 1", Category: media.NoCategory, StartSec: 0, EndSec: 45}}}
+	fields := strings.Fields(strings.Split(d.Text(), "\n")[1])
+	if len(fields) < 3 || fields[1] != "-" || fields[2] != "none" {
+		t.Errorf("row %q", fields)
+	}
+}
+
+// moment create run again over the same windows keeps their IDs and their
+// clip records, so the clip files Trady cut stay its own and a later
+// `clip create --overwrite` may replace them. A pick's clip record stays.
+func TestMomentCreateAgainKeepsIDsAndClipRecords(t *testing.T) {
+	ctx, src := withRecording(t, 600) // no transcript: the same even windows each time
+	pick, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "mine", StartSec: 50, EndSec: 60, Picked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(env map[string]any) []string {
+		var out []string
+		ms, _ := dataOf(env)["moments"].([]any)
+		for _, m := range ms {
+			out = append(out, m.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	code, env := trady(t, "moment", "create", "ep1")
+	first := ids(env)
+	if code != 0 || len(first) == 0 {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	for _, id := range []string{first[0], pick.ID} {
+		if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: id, Path: "/clips/" + id + ".mp4", Status: "rendered"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, env = trady(t, "moment", "create", "ep1", "--dry-run")
+	if code != 0 || dataOf(env)["clip_records_dropped"] != nil {
+		t.Errorf("--dry-run: exit %d, %v", code, env)
+	}
+	code, env = trady(t, "moment", "create", "ep1")
+	if again := ids(env); code != 0 || !slices.Equal(again, first) || dataOf(env)["clip_records_dropped"] != nil {
+		t.Errorf("second moment create: exit %d, IDs %v, want %v; %v", code, again, first, env)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 2 {
+		t.Errorf("clip records after moment create: %+v", clips)
 	}
 }

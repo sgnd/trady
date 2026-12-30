@@ -177,19 +177,13 @@ func TestPickedMomentsSurviveARun(t *testing.T) {
 	if _, err := AddMoment(ctx, Moment{SourceID: "s2", Title: "other recording", Picked: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AddClip(ctx, Clip{SourceID: "s1", Status: "rendered"}); err != nil {
-		t.Fatal(err)
-	}
 
-	if err := ClearSuggested(ctx, "s1"); err != nil {
+	if _, _, err := ReplaceScored(ctx, "s1", nil); err != nil {
 		t.Fatal(err)
 	}
 	ms, _ := ListMoments(ctx, "s1")
 	if len(ms) != 1 || ms[0].Title != "mine" {
-		t.Fatalf("moments after ClearSuggested: %+v", ms)
-	}
-	if cs, _ := ListClips(ctx, "s1"); len(cs) != 0 {
-		t.Errorf("clips after ClearSuggested: %+v", cs)
+		t.Fatalf("moments after ReplaceScored: %+v", ms)
 	}
 	if other, _ := ListMoments(ctx, "s2"); len(other) != 1 {
 		t.Error("another recording's pick was touched")
@@ -203,6 +197,54 @@ func TestPickedMomentsSurviveARun(t *testing.T) {
 	}
 	if other, _ := ListMoments(ctx, "s2"); len(other) != 1 {
 		t.Error("ClearPicks touched another recording")
+	}
+}
+
+// A new scoring keeps the ID of a scored moment whose window it makes
+// again, so that moment's clip records (and the files they name) stay its
+// own. A scored window that is not made again goes with its clip records;
+// picks and their clips, and other recordings, are not touched.
+func TestReplaceScoredKeepsTheIDsOfWindowsMadeAgain(t *testing.T) {
+	ctx := setup(t)
+	a, _ := AddMoment(ctx, Moment{SourceID: "s1", Title: "a", Score: 60, StartSec: 0, EndSec: 20})
+	b, _ := AddMoment(ctx, Moment{SourceID: "s1", Title: "b", Score: 50, StartSec: 40, EndSec: 60})
+	p, _ := AddMoment(ctx, Moment{SourceID: "s1", Title: "mine", StartSec: 30, EndSec: 35, Picked: true})
+	o, _ := AddMoment(ctx, Moment{SourceID: "s2", Title: "other", StartSec: 0, EndSec: 20})
+	for _, m := range []Moment{a, b, p, o} {
+		if _, err := AddClip(ctx, Clip{SourceID: m.SourceID, MomentID: m.ID, Path: "/clips/" + m.Title + ".mp4", Status: "rendered"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	made := []Moment{
+		{SourceID: "s1", Title: "a again", Score: 70, StartSec: 0.0004, EndSec: 20},
+		{SourceID: "s1", Title: "c", Score: 40, StartSec: 70, EndSec: 90},
+	}
+	saved, dropped, err := ReplaceScored(ctx, "s1", made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 2 || saved[0].ID != a.ID || saved[0].Title != "a again" || saved[0].Score != 70 ||
+		saved[1].ID == "" || saved[1].ID == b.ID || saved[1].Title != "c" || dropped != 1 {
+		t.Fatalf("saved %+v, %d clip records dropped", saved, dropped)
+	}
+	ids := map[string]string{}
+	ms, _ := ListMoments(ctx, "s1")
+	for _, m := range ms {
+		ids[m.ID] = m.Title
+	}
+	if len(ids) != 3 || ids[a.ID] != "a again" || ids[p.ID] != "mine" || ids[saved[1].ID] != "c" {
+		t.Errorf("moments of s1: %v", ids)
+	}
+	left := map[string]bool{}
+	cs, _ := ListClips(ctx, "")
+	for _, c := range cs {
+		left[c.MomentID] = true
+	}
+	if len(cs) != 3 || !left[a.ID] || !left[p.ID] || !left[o.ID] || left[b.ID] {
+		t.Errorf("clip records left: %+v", cs)
+	}
+	if other, _ := ListMoments(ctx, "s2"); len(other) != 1 || other[0].Title != "other" {
+		t.Errorf("another recording was touched: %+v", other)
 	}
 }
 

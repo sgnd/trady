@@ -144,7 +144,11 @@ func clipCreate(c call) int {
 	if err != nil {
 		return c.fail(storeErr(err))
 	}
-	targets := clipTargets(abs, moments, writesSRT(c.ctx, mode), sidecar == sidecarOn)
+	noCaptions, err := noCaptionsWhy(c.ctx, src)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	targets := clipTargets(abs, moments, noCaptions == "" && writesSRT(c.ctx, mode), sidecar == sidecarOn)
 	if known {
 		made, err := madeByTrady(c.ctx, src.ID)
 		if err != nil {
@@ -157,7 +161,11 @@ func clipCreate(c call) int {
 	if c.on("--dry-run") {
 		out.P.DryRun()
 		w, h := frame.Size(src.Width, src.Height)
-		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: mode, Frame: frame,
+		captions := mode
+		if noCaptions != "" && mode != captionsOff {
+			captions = "off: " + noCaptions
+		}
+		p := clipPlan{Source: src.Name, To: abs, Style: style.Name, StyleFile: styleFile, Captions: captions, Frame: frame,
 			Width: w, Height: h, Filter: frame.Filter(), Heading: head.mode(), HeadingText: head.Text, HeadingFor: head.For,
 			Teaser: teaser, Loudness: loudness, Sidecar: sidecar, Moments: note, Files: targets, Queued: run.HeavyBusy()}
 		if teaser == modeOn {
@@ -177,7 +185,7 @@ type clipPlan struct {
 	// StyleFile is the style file of --style, made absolute; none for a
 	// built-in style.
 	StyleFile string      `json:"style_file,omitempty"`
-	Captions  string      `json:"captions"`
+	Captions  string      `json:"captions"` // burn, file or off; "off: " and why when the run can make no captions
 	Frame     media.Frame `json:"frame"`
 	Width     int         `json:"width,omitempty"`  // of each clip; 0 when the recording's size is unknown
 	Height    int         `json:"height,omitempty"` // of each clip
@@ -382,6 +390,26 @@ func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Mome
 	return nil, false, "scored in the run", nil
 }
 
+// noWhisperNote is why a run makes no captions when the recording has no
+// transcript and none can be made.
+const noWhisperNote = "install whisper-cli and a model for captions (see `trady doctor`)"
+
+// noCaptionsWhy says why a run of `clip create` would make no captions for
+// src: it has no saved transcript, and whisper.cpp or its model is not
+// here to make one. It is "" when the run can caption.
+func noCaptionsWhy(ctx context.Context, src inventory.Source) (string, error) {
+	_, err := inventory.GetTranscript(ctx, src.ID)
+	switch {
+	case err == nil:
+		return "", nil
+	case !isNotFound(err):
+		return "", err
+	case media.WhisperPath() == "" || media.ModelPath() == "":
+		return noWhisperNote, nil
+	}
+	return "", nil
+}
+
 // writesSRT says whether a run in caption mode writes an .srt beside each
 // clip: always with file, and with burn when this ffmpeg cannot burn.
 func writesSRT(ctx context.Context, mode string) bool {
@@ -522,7 +550,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	// this run wrote
 	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
-	rendered, untitled := 0, 0
+	rendered, untitled, unburned, noTeaser := 0, 0, 0, 0
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -553,6 +581,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 				parts = append([]media.Span{t}, parts...)
 				teaser = &t
 			} else {
+				noTeaser++
 				notes = append(notes, "no teaser: the moment has no 2 to 3 seconds of speech with word times")
 			}
 		}
@@ -616,6 +645,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			if job.Heading != "" {
 				sideHead = &sidecarHeading{Text: headText, StartSec: headFrom, EndSec: headEnd, Burned: res.Heading}
 				if !res.Heading {
+					unburned++
 					notes = append(notes, "heading not burned in (this ffmpeg has no libass)")
 				}
 			}
@@ -640,9 +670,19 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
 		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode}
+	var headNotes []string
 	if untitled > 0 {
-		d.HeadingNote = fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own; see `trady clip list %s`",
-			untitled, len(moments), shellQuote(src.Name))
+		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own", untitled, len(moments)))
+	}
+	if unburned > 0 {
+		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading burned in: this ffmpeg has no libass (see `trady doctor`)", unburned, len(moments)))
+	}
+	if len(headNotes) > 0 {
+		d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`"
+	}
+	if noTeaser > 0 {
+		d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
+			noTeaser, len(moments), shellQuote(src.Name))
 	}
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
@@ -710,8 +750,9 @@ type clipCreateData struct {
 	Width       int         `json:"width,omitempty"`        // of each clip; 0 when the recording's size is unknown
 	Height      int         `json:"height,omitempty"`       // of each clip
 	Heading     string      `json:"heading"`                // on: a heading at the top of each clip; `clip list` notes a clip without one
-	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading because their moment has no title of its own
+	HeadingNote string      `json:"heading_note,omitempty"` // how many clips have no heading: their moment has no title of its own, or this ffmpeg has no libass
 	Teaser      string      `json:"teaser"`                 // on: the moment's peak before each clip; `clip list` notes a clip without one
+	TeaserNote  string      `json:"teaser_note,omitempty"`  // how many clips have no teaser because their moment has no speech with word times
 	Loudness    string      `json:"loudness"`               // on: the sound of each clip brought to one level
 	Sidecar     string      `json:"sidecar"`                // on: a .json beside each clip
 	MomentCount int         `json:"moment_count"`
@@ -734,6 +775,9 @@ func (d clipCreateData) Text() string {
 	}
 	if d.Teaser == modeOn {
 		b.WriteString("\nteaser: on")
+		if d.TeaserNote != "" {
+			b.WriteString("; " + d.TeaserNote)
+		}
 	}
 	if d.Loudness == modeOn {
 		b.WriteString("\nloudness: on")
@@ -789,7 +833,7 @@ func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs [
 		return t.Segments, t.Language, "from the saved transcript", false
 	}
 	if media.WhisperPath() == "" || media.ModelPath() == "" {
-		return nil, "", "install whisper-cli and a model for captions (see `trady doctor`)", false
+		return nil, "", noWhisperNote, false
 	}
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)

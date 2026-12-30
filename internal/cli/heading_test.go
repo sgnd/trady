@@ -240,7 +240,8 @@ func TestClipCreateTeaserWithoutSpeech(t *testing.T) {
 	fakeFFmpegWithLibass(t)
 	rec := recordArgs(t)
 	to := filepath.Join(t.TempDir(), "out")
-	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--teaser", "on"); code != 0 {
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--teaser", "on")
+	if note, _ := resultOf(env)["teaser_note"].(string); code != 0 || !strings.Contains(note, "1 of 1 clips have no teaser") {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	if args := argsOf(t, rec); slices.Contains(args, "-filter_complex") || strings.Count("\n"+strings.Join(args, "\n")+"\n", "\n-ss\n") != 1 {
@@ -262,7 +263,8 @@ func TestClipCreateTeaserWithoutSpeech(t *testing.T) {
 func TestClipCreateHeadingWithoutLibass(t *testing.T) {
 	_, m, to := withSpeech(t)
 	t.Setenv("FAKE_NO_ASS", "1")
-	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading", "on"); code != 0 {
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--heading", "on")
+	if note, _ := resultOf(env)["heading_note"].(string); code != 0 || !strings.Contains(note, "1 of 1 clips have no heading burned in: this ffmpeg has no libass") {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	clips, _ := inventory.ListClips(t.Context(), m.SourceID)
@@ -307,5 +309,15 @@ func TestClipCreateHeadingSkipsPlaceholderTitles(t *testing.T) {
 	}
 	if h, _ := os.ReadFile(rec + ".heading.ass"); !strings.Contains(string(h), "}Watch this\n") {
 		t.Errorf("heading file:\n%s", h)
+	}
+}
+
+// The result's text names how many clips got no teaser, so "teaser: on"
+// never stands alone over clips that have none.
+func TestClipCreateTextCountsMissingTeasers(t *testing.T) {
+	d := clipCreateData{Source: "ep1", MomentCount: 2, Rendered: 2, Teaser: modeOn,
+		TeaserNote: "2 of 2 clips have no teaser: their moments have no 2 to 3 seconds of speech with word times"}
+	if text := d.Text(); !strings.Contains(text, "\nteaser: on; 2 of 2 clips have no teaser:") {
+		t.Errorf("text:\n%s", text)
 	}
 }

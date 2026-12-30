@@ -27,7 +27,7 @@ func TestMCPServerEndToEnd(t *testing.T) {
 	}
 	cmd := exec.Command(buildBinary(t), "agent", "mcp", "start")
 	cmd.Env = append(os.Environ(), "TRADY_HOME="+home,
-		"TRADY_VAULT_PASS=4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f")
+		"TRADY_VAULT_PASS=4f1c9a0e7b2d58c3a6e09f1b7d4c2a8e5b0f3d6c9a1e4b7d0c3f6a9e2b5d8c1f", "PATH="+stubProbePath(t))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
