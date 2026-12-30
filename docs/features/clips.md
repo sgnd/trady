@@ -124,6 +124,10 @@ goes a `.json` that says what it is: the recording, the times, the
 moment, the frame, the captions and the words spoken
 ([output.md](output.md#clip-sidecar)); `--sidecar off` writes none.
 
+Without `--to`, the clips go into `~/.trady/exports/<recording ID>/`. The
+result names every file the run wrote by its full path, as text (`wrote
+PATH`) and as JSON (`files`), also when it is read back with `--attach`.
+
 A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip that a clip record says Trady made, and the `.srt`
 and `.json` beside it when the record says Trady wrote them, also one that a

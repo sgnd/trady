@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -488,5 +489,130 @@ func TestClipCreateRefusesAFileAsItsFolder(t *testing.T) {
 	}
 	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
 		t.Errorf("runs %+v: want none", runs)
+	}
+}
+
+// clipFiles are the files under dir, as the disk has them, sorted.
+func clipFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	files := []string{}
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, p)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	return files
+}
+
+// Every result of clip create names each file it wrote by its full path,
+// in JSON and in text: one clip in the default folder, several clips with
+// an .srt, a teaser, a relative --to, a run where one cut failed, and each
+// of them read back with --attach.
+func TestClipCreateNamesEveryFileItWrote(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		more   int // moments beside the one with speech
+		fail   string
+		exit   int
+		suffix []string // of the files, sorted by ending
+	}{
+		{"one clip, default folder", nil, 0, "", 0, []string{".json", ".mp4"}},
+		{"several clips with an .srt", []string{"--to", "clips", "--captions", "file"}, 1, "", 0, []string{".json", ".json", ".mp4", ".mp4", ".srt"}},
+		{"a teaser", []string{"--teaser", "on"}, 0, "", 0, []string{".json", ".mp4"}},
+		{"no sidecar", []string{"--sidecar", "off"}, 0, "", 0, []string{".mp4"}},
+		{"one cut failed", nil, 1, "100.000", out.ExitError, []string{".json", ".mp4"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src, _, _ := withSpeech(t)
+			for i := range tc.more {
+				start := float64(100 + 100*i)
+				pickWindow(t, src, start, start+30)
+			}
+			t.Chdir(t.TempDir())
+			wd, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(os.Getenv("TRADY_HOME"), "exports", src.ID)
+			if slices.Contains(tc.args, "clips") {
+				dir = filepath.Join(wd, "clips")
+			}
+			t.Setenv("FAKE_FAIL_START", tc.fail)
+
+			code, env := trady(t, append([]string{"clip", "create", "ep1"}, tc.args...)...)
+			if code != tc.exit {
+				t.Fatalf("exit %d, %v", code, env)
+			}
+			if note := resultOf(env)["teaser_note"]; note != nil {
+				t.Fatalf("the clip has no teaser: %v", note)
+			}
+			want := clipFiles(t, dir)
+			var endings []string
+			for _, f := range want {
+				endings = append(endings, filepath.Ext(f))
+			}
+			slices.Sort(endings)
+			if !slices.Equal(endings, tc.suffix) {
+				t.Fatalf("files on disk %v, want endings %v", want, tc.suffix)
+			}
+			check := func(how string, env map[string]any) {
+				t.Helper()
+				list, _ := resultOf(env)["files"].([]any)
+				got := []string{}
+				for _, f := range list {
+					got = append(got, f.(string))
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: files %v, want %v", how, got, want)
+				}
+			}
+			check("clip create", env)
+			id, _ := dataOf(env)["run"].(string)
+			code, env = trady(t, "clip", "create", "ep1", "--attach", id)
+			if code != tc.exit {
+				t.Fatalf("--attach: exit %d, %v", code, env)
+			}
+			check("--attach", env)
+
+			texts := map[string][]string{
+				"--attach":    {"clip", "create", "ep1", "--attach", id},
+				"clip create": append([]string{"clip", "create", "ep1", "--overwrite"}, tc.args...),
+			}
+			for _, how := range []string{"--attach", "clip create"} {
+				code, stdout, stderr := tradyText(t, texts[how]...)
+				if code != tc.exit {
+					t.Fatalf("%s as text: exit %d, %s", how, code, stderr)
+				}
+				var got []string
+				for _, line := range strings.Split(stdout, "\n") {
+					if f, ok := strings.CutPrefix(line, "wrote "); ok {
+						got = append(got, f)
+					}
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s as text names %v, want %v:\n%s", how, got, want, stdout)
+				}
+			}
+		})
+	}
+}
+
+// A run that cut no clip has an empty list of files, not null.
+func TestClipCreateWithNoClipWroteNoFiles(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 100, 130)
+	t.Setenv("FAKE_FAIL_START", "100.000")
+	code, env := trady(t, "clip", "create", "ep1")
+	if files, ok := resultOf(env)["files"].([]any); code != out.ExitError || !ok || len(files) != 0 {
+		t.Errorf("exit %d, files %v, want an empty list", code, resultOf(env)["files"])
 	}
 }

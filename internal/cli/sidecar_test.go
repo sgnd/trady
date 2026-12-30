@@ -189,8 +189,8 @@ func TestSidecarThatCannotBeWritten(t *testing.T) {
 		t.Fatalf("checkTargets: %v, want FILE_EXISTS", e)
 	}
 	cl := inventory.Clip{SourceID: src.ID, MomentID: m.ID, Path: filepath.Join(to, shortID(m.ID)+".mp4"), Status: "rendered"}
-	writeSidecar(&cl, true, map[string]bool{}, false, &runLog{w: &strings.Builder{}}, func() ([]byte, error) { return []byte("{}\n"), nil })
-	if cl.Status != "rendered" || cl.Sidecar != "" || !strings.Contains(cl.Note, "the .json beside the clip was not written") {
+	wrote := writeSidecar(&cl, true, map[string]bool{}, false, &runLog{w: &strings.Builder{}}, func() ([]byte, error) { return []byte("{}\n"), nil })
+	if wrote || cl.Status != "rendered" || cl.Sidecar != "" || !strings.Contains(cl.Note, "the .json beside the clip was not written") {
 		t.Errorf("clip %+v", cl)
 	}
 }

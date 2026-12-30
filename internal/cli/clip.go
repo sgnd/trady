@@ -586,6 +586,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	db := context.WithoutCancel(ctx)
 	captionNote := captionsNote(mode, from, segs)
 	rendered, untitled, unburned, noTeaser := 0, 0, 0, 0
+	files := []string{} // what this run wrote, also of a clip that failed after its cut
 	for i, m := range moments {
 		if ctx.Err() != nil {
 			break
@@ -654,6 +655,11 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		pctx, cancel := media.WithTimeout(ctx)
 		res, err := media.Cut(pctx, job)
 		cancel()
+		for _, f := range []string{res.Clip, res.SRT} {
+			if f != "" {
+				files = append(files, f)
+			}
+		}
 		if err != nil {
 			cl.Status = "failed"
 			cl.Note = err.Error()
@@ -685,9 +691,12 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 				}
 			}
 			cl.Note = joinNotes(append([]string{cl.Note}, notes...))
-			writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
+			wrote := writeSidecar(&cl, sidecar, made, overwrite, log, func() ([]byte, error) {
 				return sidecarJSON(src, m, path, frame, width, height, mode, style, styleFile, res.Burned, cl.SRT, segs, sideHead, teaser, job.Loudness)
 			})
+			if wrote {
+				files = append(files, cl.Sidecar)
+			}
 		}
 		if err := inventory.SaveClip(db, cl); err != nil {
 			return failed(storeErr(err))
@@ -704,7 +713,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	d := clipCreateData{Source: src.Name, MomentCount: len(moments), Rendered: rendered,
 		OutDir: outDir, Captions: captionNote, Selection: selection, Style: style.Name, StyleFile: styleFile,
-		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode}
+		Frame: frame, Width: width, Height: height, Heading: head.mode(), Teaser: teaserMode, Loudness: loudnessMode, Sidecar: sidecarMode, Files: files}
 	var headNotes []string
 	if untitled > 0 {
 		headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading: their moments have no title of their own", untitled, len(moments)))
@@ -734,8 +743,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 // writeSidecar writes the .json beside the rendered clip cl when the run
 // writes sidecars, and records it on cl. With the sidecar off, a .json
 // that an earlier run wrote beside it goes: it says what that cut was. A
-// sidecar that cannot be written leaves the clip rendered, with a note.
-func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite bool, log *runLog, body func() ([]byte, error)) {
+// sidecar that cannot be written leaves the clip rendered, with a note. It
+// says whether it wrote the .json.
+func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite bool, log *runLog, body func() ([]byte, error)) (wrote bool) {
 	path := sidecarPath(cl.Path)
 	if !on {
 		if cl.Sidecar != "" {
@@ -743,7 +753,7 @@ func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite b
 				cl.Sidecar = ""
 			}
 		}
-		return
+		return false
 	}
 	b, err := body()
 	if err == nil {
@@ -756,9 +766,10 @@ func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite b
 		}
 		cl.Note = note
 		log.line("clip %s: %s", out.SafeText(filepath.Base(cl.Path)), out.SafeText(note))
-		return
+		return false
 	}
 	cl.Sidecar = path
+	return true
 }
 
 // dropClips removes the records in clips that match, and returns the
@@ -793,6 +804,7 @@ type clipCreateData struct {
 	MomentCount int         `json:"moment_count"`
 	Rendered    int         `json:"rendered"`
 	OutDir      string      `json:"out_dir"`
+	Files       []string    `json:"files"` // the full path of each file the run wrote: clips, and the .srt and .json beside them
 	Captions    string      `json:"captions"`
 	Selection   string      `json:"selection"`
 }
@@ -816,6 +828,9 @@ func (d clipCreateData) Text() string {
 	}
 	if d.Loudness == modeOn {
 		b.WriteString("\nloudness: on")
+	}
+	for _, f := range d.Files {
+		fmt.Fprintf(&b, "\nwrote %s", out.SafeText(f))
 	}
 	fmt.Fprintf(&b, "\nnext: trady clip list %s", shellQuote(d.Source))
 	return b.String()

@@ -53,8 +53,13 @@ clip when it is known, `heading`, `teaser` and `loudness` (`on` or `off`), with
 `heading_note` when some clips got no heading because their moment has
 no title of its own or this ffmpeg has no libass, `teaser_note` when some clips got no teaser because
 their moment has no 2 to 3 seconds of speech with word times, and
-`sidecar` (`on` or `off`); `--dry-run` adds `filter`, the ffmpeg video
-filter of a vertical frame, `heading_text` and `heading_for` with a
+`sidecar` (`on` or `off`). Its result also has `out_dir`, the folder, and
+`files`, the full absolute path of every file the run wrote: each clip, and
+the `.srt` and `.json` beside it. It is an empty list when the run wrote
+none. As text, each file is a line `wrote PATH`. A run read back with
+`--attach` gives the same list. In the `--dry-run` data `files` lists what
+the run would write, when the moments are known. `--dry-run` also adds
+`filter`, the ffmpeg video filter of a vertical frame, `heading_text` and `heading_for` with a
 heading, and `graph`, the ffmpeg `-filter_complex` that joins a teaser to
 its clip (with `--loudness on`, the loudness of the joined sound too).
 
