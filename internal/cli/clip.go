@@ -177,12 +177,16 @@ func clipCreate(c call) int {
 		out.P.Print(p)
 		return 0
 	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		return c.fail(errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", out.SafeText(abs), out.SafeText(err.Error())))
+	}
 	return startRun(c, src, flags, wait)
 }
 
 // clipFolder checks before a run starts that dir is a folder, or can be
-// made one, so a --to that names a file stops here and not in the run. A
-// real run makes the folder now; a dry run only looks.
+// made one, so a --to that names a file stops here and not in the run.
+// The real run makes the folder after its last check, just before it
+// starts, so a refused run leaves no empty folder.
 func clipFolder(c call, dir string) *out.Error {
 	for p := dir; ; p = filepath.Dir(p) {
 		if st, err := os.Stat(p); err == nil {
@@ -194,12 +198,6 @@ func clipFolder(c call, dir string) *out.Error {
 		if filepath.Dir(p) == p {
 			break
 		}
-	}
-	if c.on("--dry-run") {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", out.SafeText(dir), out.SafeText(err.Error()))
 	}
 	return nil
 }
