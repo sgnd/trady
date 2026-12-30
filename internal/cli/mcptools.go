@@ -331,9 +331,9 @@ func (t mcpTool) call(ctx context.Context, in map[string]json.RawMessage) (envel
 	defer callMu.Unlock()
 	var buf bytes.Buffer
 	p := &out.Printer{Out: &buf, Err: io.Discard, Format: "json", Version: Version}
-	oldP, oldAgent := out.P, isAgent
-	out.P, isAgent = p, func() bool { return true }
-	defer func() { out.P, isAgent = oldP, oldAgent }()
+	oldP, oldAgent, oldSignal := out.P, isAgent, hasAgentSignal
+	out.P, isAgent, hasAgentSignal = p, func() bool { return true }, func() bool { return true }
+	defer func() { out.P, isAgent, hasAgentSignal = oldP, oldAgent, oldSignal }()
 	fail := func(err error) (json.RawMessage, int) {
 		buf.Reset()
 		code := p.Fail(err)

@@ -88,13 +88,13 @@ func TestEngineTest(t *testing.T) {
 	}
 }
 
-// engine install is for a person and changes nothing: it prints the
-// source, the licence and the command for this system. An agent gets
-// NEEDS_PERSON, except with --dry-run.
+// engine install changes nothing, so anyone runs it, an agent too: it
+// prints the source, the licence and the command for this system.
 func TestEngineInstall(t *testing.T) {
 	withRecording(t, 600)
+	asAgent(t, true)
 	code, env := trady(t, "engine", "install", "ffmpeg")
-	if c, _, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson {
+	if d := dataOf(env); code != 0 || d["command"] == "" || d["licence"] == "" {
 		t.Errorf("agent: exit %d, %v", code, env)
 	}
 	code, env = trady(t, "engine", "install", "ffmpeg", "--dry-run")

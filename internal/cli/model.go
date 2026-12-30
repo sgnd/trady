@@ -295,9 +295,6 @@ func modelInstall(c call) int {
 		return c.fail(c.usage("Trady knows no model %q; it knows %s", c.pos[0], modelNames()))
 	}
 	dry := c.on("--dry-run")
-	if isAgent() && !dry {
-		return c.fail(out.NeedsPerson("model install"))
-	}
 	dir, err := modelsDir()
 	if err != nil {
 		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", err))

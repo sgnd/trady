@@ -228,13 +228,19 @@ func bothTerminals(isTerminal func(int) bool, stdin, stderr int) bool {
 // program that logs in to its own machine gets a terminal from sshd, so
 // that terminal proves no person).
 func CallerIsAgent(lookup func(string) (string, bool), terminal bool) bool {
+	return AgentSignal(lookup) || !terminal
+}
+
+// AgentSignal says whether the environment alone marks an AI agent:
+// TRADY_AGENT=1, an agent variable, or an ssh login from this computer.
+// A caller without one whose stdin or stderr is not a terminal may be a
+// person running a script; person-only commands ask such a caller at the
+// terminal device instead of refusing.
+func AgentSignal(lookup func(string) (string, bool)) bool {
 	if v, _ := lookup("TRADY_AGENT"); v == "1" {
 		return true
 	}
-	if AgentVariableIn(lookup) != "" {
-		return true
-	}
-	return !terminal || fromThisComputer(lookup)
+	return AgentVariableIn(lookup) != "" || fromThisComputer(lookup)
 }
 
 // fromThisComputer reports an ssh login (SSH_CONNECTION or SSH_CLIENT)

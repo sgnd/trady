@@ -16,14 +16,23 @@ Every command prints either:
 
 `-o` takes `json`, `text` or `auto`; any other value is a usage error.
 Agents must set `TRADY_AGENT=1` if stdin looks like a TTY so Trady never prompts.
-Trady also treats the caller as an AI agent, never prompts it and refuses it
-the commands for a person only, when stdin or stderr is not a terminal, when an ssh
-login comes from this computer, or when a variable that AI agent tools set in
-their shell is set, whatever its value: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`, `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh gate).
-This list, the same as komando's, cannot be complete.
-A person who runs a command for a person only from a script, or with stdin
-or stderr piped, gets `NEEDS_PERSON`: run it in a terminal instead, or add
-`--dry-run` to see its steps without changing anything.
+Trady also treats the caller as an AI agent, and never prompts it, when
+stdin or stderr is not a terminal, when an ssh login comes from this
+computer, or when a variable that AI agent tools set in their shell is set,
+whatever its value: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`,
+`CODEX_SANDBOX`, `CODEX_THREAD_ID`, `CURSOR_AGENT`, `KOMANDO_AGENT`,
+`AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh
+gate). This list, the same as komando's, cannot be complete.
+
+Two things are for a person: `config set links on`, and removing more than
+3 items at once without `--yes`. An agent signal (`TRADY_AGENT=1`, one of
+the variables, an ssh login from this computer) is refused with
+`NEEDS_PERSON` or `CONFIRM_REQUIRED`. A person who runs Trady from a script
+or with stdin or stderr piped, with no agent signal, is asked at the
+terminal device (`/dev/tty`; `CONIN$` and `CONOUT$` on Windows): type the
+words it asks for to go on. With no terminal device at all, the command
+stops with `NEEDS_PERSON`: run it in a terminal, or add `--dry-run` to see
+its steps without changing anything.
 A list cut at `--limit` sets `meta.truncated: true`, and in text prints a
 note on stderr. A command run with `--dry-run` sets `meta.dry_run: true`:
 its data says what it would change, and it changed nothing. Every command

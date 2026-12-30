@@ -158,11 +158,21 @@ func configSet(c call) int {
 	s := inventory.Setting{Key: keyLinks, Value: "off", How: "turned off"}
 	note := "links are off; `trady source add LINK` is refused"
 	if value == "on" {
-		if isAgent() {
+		prompt := fmt.Sprintf("%s\nType %q to turn links on: ", linksOnNote, linksPhrase)
+		var typed string
+		var err error
+		switch {
+		case !isAgent():
+			fmt.Fprint(out.P.Err, prompt)
+			typed, err = readPhrase()
+		case hasAgentSignal():
 			return c.fail(out.NeedsPerson("turning links on"))
+		default: // a person whose stdin or stderr is not a terminal
+			var ok bool
+			if typed, ok = askAtDevice(prompt); !ok {
+				return c.fail(noDevice("turning links on"))
+			}
 		}
-		fmt.Fprintf(out.P.Err, "%s\nType %q to turn links on: ", linksOnNote, linksPhrase)
-		typed, err := readPhrase()
 		if err != nil || typed != linksPhrase {
 			return c.fail(out.Usage("links stay off: the words typed were not %q", linksPhrase).
 				WithHint("run `trady config set links on` again and type the words exactly"))

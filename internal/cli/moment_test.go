@@ -216,21 +216,28 @@ func TestMomentRemoveOneOrAll(t *testing.T) {
 // a person.
 func asAgent(t *testing.T, agent bool) {
 	t.Helper()
-	oldAgent := isAgent
-	isAgent = func() bool { return agent }
-	t.Cleanup(func() { isAgent = oldAgent })
+	oldAgent, oldSignal := isAgent, hasAgentSignal
+	isAgent, hasAgentSignal = func() bool { return agent }, func() bool { return agent }
+	t.Cleanup(func() { isAgent, hasAgentSignal = oldAgent, oldSignal })
 }
 
 // atTerminal runs the real caller check with stdin and stderr as terminals and no
 // agent variable set: a person, until a test sets one.
-func atTerminal(t *testing.T) {
+func atTerminal(t *testing.T) { t.Helper(); realCaller(t, true) }
+
+// piped runs the real caller check with stdin or stderr not a terminal and
+// no agent variable set: a person running a script, until a test sets one.
+func piped(t *testing.T) { t.Helper(); realCaller(t, false) }
+
+func realCaller(t *testing.T, terminal bool) {
 	t.Helper()
 	noAgentVariables(t)
 	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("SSH_CLIENT", "")
-	oldTerminal, oldAgent := personTerminal, isAgent
-	personTerminal, isAgent = func() bool { return true }, callerIsAgent
-	t.Cleanup(func() { personTerminal, isAgent = oldTerminal, oldAgent })
+	oldTerminal, oldAgent, oldSignal := personTerminal, isAgent, hasAgentSignal
+	personTerminal = func() bool { return terminal }
+	isAgent, hasAgentSignal = callerIsAgent, func() bool { return out.AgentSignal(os.LookupEnv) }
+	t.Cleanup(func() { personTerminal, isAgent, hasAgentSignal = oldTerminal, oldAgent, oldSignal })
 }
 
 // addMoments adds n moments of src, 60 s apart, picked or scored.

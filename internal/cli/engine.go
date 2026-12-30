@@ -358,9 +358,6 @@ func engineInstall(c call) int {
 		return c.fail(c.usage("Trady knows no engine %q; it knows %s", c.pos[0], engineNames()))
 	}
 	dry := c.on("--dry-run")
-	if isAgent() && !dry {
-		return c.fail(out.NeedsPerson("engine install"))
-	}
 	if dry {
 		out.P.DryRun()
 	}
