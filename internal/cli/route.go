@@ -270,10 +270,16 @@ func screenWidth() int {
 	if n, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && n > 0 {
 		return n
 	}
-	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
+	if w, err := terminalWidth(); err == nil && w > 0 {
 		return w
 	}
 	return 80
+}
+
+// terminalWidth reads the width of the terminal on stdout. Tests replace it.
+var terminalWidth = func() (int, error) {
+	w, _, err := term.GetSize(int(os.Stdout.Fd()))
+	return w, err
 }
 
 // wrap breaks s at spaces into lines of at most width bytes: the first

@@ -50,7 +50,10 @@ func TestHeadingASSText(t *testing.T) {
 	if got := HeadingASS("a < b > c \\ d", 0, 3, 1920, 1080, FrameOriginal, DefaultStyle); !strings.HasSuffix(got, "}a < b > c \\\u2060 d\n") {
 		t.Errorf("plain characters: %q", got)
 	}
-	for _, text := range []string{"", "  ", "{\\b1}", "{}"} {
+	if got := HeadingASS("Q&A } live {", 0, 3, 1920, 1080, FrameOriginal, DefaultStyle); !strings.HasSuffix(got, "}Q&A live\n") {
+		t.Errorf("lone braces: %q, want them gone", got)
+	}
+	for _, text := range []string{"", "  ", "{\\b1}", "{}", "{", "}"} {
 		if got := HeadingASS(text, 0, 3, 1920, 1080, FrameOriginal, DefaultStyle); got != "" {
 			t.Errorf("%q: heading %q, want none", text, got)
 		}

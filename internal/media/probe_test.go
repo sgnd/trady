@@ -1,6 +1,13 @@
 package media
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
 
 func TestSuggestMoments(t *testing.T) {
 	cases := []struct {
@@ -32,5 +39,53 @@ func TestSuggestMoments(t *testing.T) {
 func TestSuggestMomentsTooShort(t *testing.T) {
 	if ms := SuggestMoments("p", 3); len(ms) != 0 {
 		t.Fatalf("3s source: want no moments, got %d", len(ms))
+	}
+}
+
+// probeWith puts an ffprobe on PATH that runs body, and returns a file to
+// probe.
+func probeWith(t *testing.T, body string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	file := filepath.Join(t.TempDir(), "talk.mp4")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// ffprobe exits 1 on a file it cannot read: the file is no recording. Any
+// other code is about ffprobe, not the file.
+func TestProbeExitCode(t *testing.T) {
+	for _, c := range []struct {
+		code string
+		want error
+	}{
+		{"1", ErrNotMedia},
+		{"2", ErrProbeFailed},
+	} {
+		file := probeWith(t, "exit "+c.code)
+		if _, err := Probe(context.Background(), file); !errors.Is(err, c.want) {
+			t.Errorf("exit %s: %v, want %v", c.code, err, c.want)
+		}
+	}
+}
+
+// A probe stopped by its context says nothing of the file: the recording
+// is kept with a note, and no error.
+func TestProbeCancelled(t *testing.T) {
+	file := probeWith(t, "exit 2")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	got, err := Probe(ctx, file)
+	if err != nil || got.ProbeNote != "ffprobe failed: context canceled" {
+		t.Errorf("cancelled probe: %+v, %v", got, err)
 	}
 }

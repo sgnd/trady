@@ -515,3 +515,63 @@ func TestRootHelpNamesAMacInstallWithoutHomebrew(t *testing.T) {
 		}
 	}
 }
+
+// withDeviceAnswer makes the terminal device answer with exactly answer,
+// then end, and returns everything trady wrote to it.
+func withDeviceAnswer(t *testing.T, answer string) *strings.Builder {
+	t.Helper()
+	prompts := &strings.Builder{}
+	old := openTerminalDevice
+	openTerminalDevice = func() (io.ReadWriteCloser, error) {
+		return &fakeDevice{prompts: prompts, answer: strings.NewReader(answer)}, nil
+	}
+	t.Cleanup(func() { openTerminalDevice = old })
+	return prompts
+}
+
+// A terminal device that ends before anyone types is no person: a piped
+// caller is still refused with NEEDS_PERSON, not taken as a wrong answer,
+// and nothing changes.
+func TestPersonOnlyRefusesAPipedCallerWhenTheDeviceGivesNoAnswer(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	piped(t)
+	prompts := withDeviceAnswer(t, "")
+	addMoments(t, src, 4, true)
+	for _, args := range [][]string{{"config", "set", "links", "on"}, {"moment", "remove", "ep1", "--all"}} {
+		code, env := trady(t, args...)
+		if c, msg, _ := errorOf(env); code != out.ExitPolicy || c != codeNeedsPerson || !strings.Contains(msg, "no terminal device") {
+			t.Errorf("%v: exit %d, %v", args, code, env)
+		}
+	}
+	if prompts.Len() == 0 {
+		t.Error("the terminal device was not asked")
+	}
+	if _, on, _ := linksSetting(ctx); on {
+		t.Error("links turned on")
+	}
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 4 {
+		t.Errorf("%d moments left, want 4", len(ms))
+	}
+}
+
+// A piped person is asked at the terminal device, and the right words
+// count also when the device ends without a line break after them.
+func TestPersonOnlyAsksAPipedPersonAndTakesAnAnswerWithoutALineBreak(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	piped(t)
+	prompts := withDeviceAnswer(t, linksPhrase)
+	if code, env := trady(t, "config", "set", "links", "on"); code != 0 {
+		t.Errorf("config set links on: exit %d, %v", code, env)
+	}
+	if !strings.Contains(prompts.String(), linksPhrase) {
+		t.Errorf("the device was not asked for %q: %q", linksPhrase, prompts.String())
+	}
+	if _, on, _ := linksSetting(ctx); !on {
+		t.Error("links stayed off")
+	}
+	addMoments(t, src, 4, true)
+	withDeviceAnswer(t, personPhrase)
+	if code, env := trady(t, "moment", "remove", "ep1", "--all"); code != 0 || dataOf(env)["removed_count"] != 4.0 {
+		t.Errorf("moment remove --all: exit %d, %v", code, env)
+	}
+}

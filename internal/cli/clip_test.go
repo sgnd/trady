@@ -432,6 +432,19 @@ func TestClipCreateDryRunWithoutTranscriptPromisesNoCaptions(t *testing.T) {
 	}
 }
 
+// A run with no saved transcript and no whisper-cli or model makes no
+// transcript: its captions are off and say what to install.
+func TestClipCreateWithoutWhisperSaysWhatToInstall(t *testing.T) {
+	withVideo(t) // a pick from 10 to 40 s, no transcript
+	fakeFFmpegWithLibass(t)
+	t.Setenv("PATH", filepath.SplitList(os.Getenv("PATH"))[0]) // the stand-in ffmpeg only
+	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
+	if captions, _ := resultOf(env)["captions"].(string); code != 0 || captions != "off: install whisper-cli and a model for captions (see `trady doctor`)" {
+		t.Errorf("exit %d, captions %q", code, captions)
+	}
+}
+
 // A run that cannot caption names what is missing: the model when
 // whisper-cli is here, whisper-cli when the model is.
 func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
