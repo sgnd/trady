@@ -809,8 +809,8 @@ func TestClipCreateKeepsAPathWithALineBreakOnOneLine(t *testing.T) {
 	}
 }
 
-// Without a saved transcript, captions off plans no .srt for any moment,
-// whatever this ffmpeg can burn and whether the recording has a picture.
+// Without a saved transcript, captions off plans no .srt for a recording,
+// with or without a teaser.
 func TestSrtPlannedCaptionsOff(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	for _, teaser := range []bool{false, true} {

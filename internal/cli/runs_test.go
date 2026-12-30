@@ -125,6 +125,19 @@ func holdRuns(t *testing.T) (release func()) {
 // every system. It returns the run ID.
 func startHeld(t *testing.T, src inventory.Source) string {
 	t.Helper()
+	code, env := startClipRun(t, src)
+	c, _, hint := errorOf(env)
+	id, _ := dataOf(env)["run"].(string)
+	if code != out.ExitTimeout || c != codeRunWaitTimeout || !run.ValidID(id) || !strings.Contains(hint, "--attach "+id+" --offset ") {
+		t.Fatalf("a held run with --wait 0: exit %d, %v", code, env)
+	}
+	return id
+}
+
+// startClipRun starts a clip run on src without the checks clip create makes
+// first, so it needs no ffmpeg, and returns the answer with --wait 0.
+func startClipRun(t *testing.T, src inventory.Source) (int, map[string]any) {
+	t.Helper()
 	cmd, _ := lookup([]string{"clip", "create"})
 	old := out.P
 	var buf bytes.Buffer
@@ -137,12 +150,7 @@ func startHeld(t *testing.T, src inventory.Source) string {
 	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
 		t.Fatalf("not JSON: %q", buf.String())
 	}
-	c, _, hint := errorOf(env)
-	id, _ := dataOf(env)["run"].(string)
-	if code != out.ExitTimeout || c != codeRunWaitTimeout || !run.ValidID(id) || !strings.Contains(hint, "--attach "+id+" --offset ") {
-		t.Fatalf("a held run with --wait 0: exit %d, %v", code, env)
-	}
-	return id
+	return code, env
 }
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
@@ -540,18 +548,15 @@ func TestWorkerRefusesARunThatIsNotStarting(t *testing.T) {
 }
 
 // A worker that does not start fails the command with RUN_START_FAILED,
-// and the message adds that the run's record could not be written only
-// when that write failed.
+// and the message does not blame the run's record, which was written.
 func TestRunStartFailureNamesOnlyItsCause(t *testing.T) {
-	withVideo(t)
+	_, src := withRecording(t, 600)
 	old := workerCommand
 	workerCommand = func(string) (*exec.Cmd, error) { return nil, errors.New("no worker here") }
 	t.Cleanup(func() { workerCommand = old })
-	to := filepath.Join(t.TempDir(), "out")
-	code, env := trady(t, "clip", "create", "ep1", "--to", to)
-	e, _ := env["error"].(map[string]any)
-	msg, _ := e["message"].(string)
-	if code == 0 || e["code"] != codeRunStartFailed || !strings.Contains(msg, "no worker here") || strings.Contains(msg, "could not write") {
-		t.Fatalf("exit %d, error %v", code, e)
+	code, env := startClipRun(t, src)
+	c, msg, _ := errorOf(env)
+	if code != catalog[codeRunStartFailed].Exit || c != codeRunStartFailed || !strings.Contains(msg, "no worker here") || strings.Contains(msg, "could not write") {
+		t.Fatalf("exit %d, %v", code, env)
 	}
 }
