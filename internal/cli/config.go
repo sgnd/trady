@@ -77,7 +77,7 @@ func linksText(r settingRow) string {
 	if r.SetAt == nil {
 		return r.Value
 	}
-	return fmt.Sprintf("%s (set %s by `trady config set links %s`, %s)", r.Value, r.SetAt.UTC().Format("2006-01-02 15:04 UTC"), r.Value, r.How)
+	return fmt.Sprintf("%s (set %s by `trady config set links %s`, %s)", r.Value, clock(*r.SetAt), r.Value, r.How)
 }
 
 type configData struct {

@@ -9,7 +9,7 @@ until you turn them on.
 
 ```bash
 trady config set links on    # asks you to type: fetch links
-trady config get links       # links: on (set 2026-12-27 14:03 UTC by ..., typed at a terminal)
+trady config get links       # links: on (set 2026-12-27 14:03 CET by ..., typed at a terminal), in your time zone
 trady config set links off
 ```
 

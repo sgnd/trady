@@ -412,3 +412,19 @@ func TestConfigSetDryRunSaysOnlyWould(t *testing.T) {
 		t.Errorf("after the dry runs: %s", stdout)
 	}
 }
+
+// config and status show a time on one clock: this computer's, with its
+// zone. config showed UTC and status the local time without a zone.
+func TestOneClockWithItsZone(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("WIB", 7*60*60)
+	t.Cleanup(func() { time.Local = old })
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	want := "2026-12-01 16:00 WIB"
+	if got := linksText(settingRow{Key: keyLinks, Value: "on", SetAt: &at, How: "typed at a terminal"}); !strings.Contains(got, want) {
+		t.Errorf("config: %q lacks %q", got, want)
+	}
+	if got := (statusData{Count: 1, Runs: []runRow{{ID: "r1", Kind: "clip create", Status: "done", StartedAt: at}}}).Text(); !strings.Contains(got, want) {
+		t.Errorf("status: %q lacks %q", got, want)
+	}
+}
