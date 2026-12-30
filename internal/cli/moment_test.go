@@ -468,3 +468,33 @@ func TestMomentCreateAgainKeepsIDsAndClipRecords(t *testing.T) {
 		t.Errorf("clip records after moment create: %+v", clips)
 	}
 }
+
+// A dry run of moment create counts the scored moments it would remove
+// and the clip records that would go with them, and changes nothing; the
+// real run then removes exactly those.
+func TestMomentCreateDryRunCountsWhatWouldGo(t *testing.T) {
+	ctx, src := withRecording(t, 600) // no transcript: even windows, none at 7 to 17 s
+	old, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "old", StartSec: 7, EndSec: 17, Score: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inventory.AddClip(ctx, inventory.Clip{SourceID: src.ID, MomentID: old.ID, Path: "/clips/old.mp4", Status: "rendered"}); err != nil {
+		t.Fatal(err)
+	}
+	code, env := trady(t, "moment", "create", "ep1", "--dry-run")
+	if d := dataOf(env); code != 0 || d["replaced"] != float64(1) || d["clip_records_dropped"] != float64(1) {
+		t.Errorf("--dry-run: exit %d, replaced %v, clip_records_dropped %v; want 1 and 1", code, d["replaced"], d["clip_records_dropped"])
+	}
+	moments, _ := inventory.ListMoments(ctx, src.ID)
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	if len(moments) != 1 || moments[0].ID != old.ID || len(clips) != 1 {
+		t.Fatalf("--dry-run changed the store: %+v, %+v", moments, clips)
+	}
+	code, env = trady(t, "moment", "create", "ep1")
+	if code != 0 || dataOf(env)["clip_records_dropped"] != float64(1) {
+		t.Errorf("moment create: exit %d, %v", code, env)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+		t.Errorf("the clip record of the removed moment stays: %+v", clips)
+	}
+}
