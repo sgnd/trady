@@ -95,7 +95,7 @@ var errorCodes = []errorCode{
 	{codeLinksOnRequired, out.ExitPolicy, "links are off: Trady adds a link only after a person turned links on at a terminal", "a person runs `trady config set links on` in their own terminal (an AI agent asks the user); see docs/features/links.md"},
 	{codeConfirmRequired, out.ExitPolicy, "an AI agent asked to remove more than 3 items at once", "check with --dry-run, ask the user; once they agree, run it again with --yes"},
 	{codeEngineFailed, out.ExitError, "a program Trady needs is there but does not answer, or is older than Trady runs (yt-dlp before " + link.Floor + ", or on Windows a yt-dlp that is not an .exe)", "install it again: `trady engine install NAME` shows how"},
-	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model Trady knows: its size or SHA-256 differs; nothing was copied", "download it again: `trady model install NAME` shows the command"},
+	{codeModelChecksumMismatch, out.ExitError, "the model file is not the model Trady knows: its size or SHA-256 differs, or, over MCP, its path is missing or not a regular file; nothing was copied", "download it again: `trady model install NAME` shows the command"},
 	{codeLinkFetchFailed, out.ExitError, "yt-dlp did not fetch the video within Trady's limits (one video, at most 4 hours, 4 GiB and 60 minutes, a file type Trady takes), or failed; nothing was added and its folder was removed", "read the message and `data.engine_output`; `trady engine test yt-dlp` checks yt-dlp"},
 	{codeRenderFailed, out.ExitError, "some or all clips were not cut", "see why each clip failed with `trady clip list NAME`"},
 	{codeRunStartFailed, out.ExitError, "the worker process of the run did not start", "check this computer with `trady doctor`, then run it again"},

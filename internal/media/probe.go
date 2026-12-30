@@ -145,8 +145,9 @@ type Captions struct {
 	Burn bool
 }
 
-// CutResult says where the clip is, where its captions of a clip went: burned into it, or the
-// .srt beside it (its path), or nowhere; and whether its heading is in it.
+// CutResult says where the clip is, whether its captions are burned into
+// it, where the .srt beside it is when there is one, and whether its
+// heading is in it.
 type CutResult struct {
 	Clip    string // the clip's path once it is in place, also when its .srt then failed
 	Burned  bool
