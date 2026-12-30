@@ -172,3 +172,48 @@ func TestSourceAddChecksTheStoreBeforeTheFiles(t *testing.T) {
 		t.Errorf("exit %d, %v", code, env["error"])
 	}
 }
+
+// A file Trady may not open is reported as that, not as a file that is
+// no recording: FILE_NOT_FOUND, exit 3, and nothing is added.
+func TestSourceAddSaysWhenItMayNotReadTheFile(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a file the test may not read")
+	}
+	ctx, _ := withRecording(t, 600)
+	fakeProbe(t, "")
+	locked := filepath.Join(t.TempDir(), "talk.mp4")
+	writeFile(t, locked, "x")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	code, env := trady(t, "source", "add", "talk", locked)
+	if got, msg, _ := errorOf(env); code != out.ExitNotFound || got != codeFileNotFound || !strings.Contains(msg, "cannot open") {
+		t.Errorf("exit %d, %v", code, env["error"])
+	}
+	if all, _ := inventory.ListSources(ctx); len(all) != 1 {
+		t.Errorf("%d recordings, want the 1 there before", len(all))
+	}
+}
+
+// An ffprobe that crashes says nothing of the file: source add reports
+// ENGINE_FAILED, not FILE_UNSUPPORTED, and adds nothing.
+func TestSourceAddSaysWhenFFprobeCrashes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script stand-in")
+	}
+	ctx, _ := withRecording(t, 600)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\nkill -KILL $$\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	good := filepath.Join(t.TempDir(), "talk.mp4")
+	writeFile(t, good, "x")
+	code, env := trady(t, "source", "add", "talk", good)
+	if got, msg, _ := errorOf(env); code != out.ExitError || got != codeEngineFailed || !strings.Contains(msg, "ffprobe stopped") {
+		t.Errorf("exit %d, %v", code, env["error"])
+	}
+	if all, _ := inventory.ListSources(ctx); len(all) != 1 {
+		t.Errorf("%d recordings, want the 1 there before", len(all))
+	}
+}

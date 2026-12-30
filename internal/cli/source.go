@@ -98,6 +98,14 @@ func sourceAdd(c call) int {
 		if errors.Is(err, media.ErrNotMedia) {
 			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", out.SafeText(e.path), err))
 		}
+		if errors.Is(err, media.ErrUnreadable) {
+			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", out.SafeText(e.path), out.SafeText(err.Error())).
+				WithHint("check that you may read the file, then add it again"))
+		}
+		if errors.Is(err, media.ErrProbeFailed) {
+			return c.fail(errc(codeEngineFailed, "ffprobe stopped while it read %s (%s); nothing was added", out.SafeText(e.path), out.SafeText(err.Error())).
+				WithHint("`ffprobe FILE` shows why; `trady engine test ffmpeg` checks ffprobe"))
+		}
 		if err != nil {
 			return c.fail(err)
 		}
