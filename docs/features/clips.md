@@ -66,7 +66,8 @@ after the speech of its last word, so a clip neither opens inside its
 first word nor ends on the next one. Where the audio shows no pause, the
 moment starts a quarter of a second before its first word (never before
 the start of the word before it) and ends a quarter of a second before
-the next word, never before its own last word starts. Speech that runs on with only commas is split at a comma once a
+the next word, never before its own last word starts (without word times,
+at the end of its last segment). Speech that runs on with only commas is split at a comma once a
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
@@ -89,8 +90,8 @@ need no words (questions, exclamations, numbers, speech pace), and
 language, made before Trady kept one, is scored in English as before.
 A transcript imported from a subtitle file
 ([captions.md](captions.md#use-a-subtitle-file)) has no word times, so its
-windows sit on the edges of its cues: a moment can start in the middle of
-a sentence when a cue does. An edge moves only into a silence outside the
+windows sit on the edges of its cues: a moment ends with its last cue, and
+it can start in the middle of a sentence when a cue does. An edge moves only into a silence outside the
 cues, since one inside a cue can be a pause between its words.
 `moment create` replaces the scored moments of the last scoring. A
 window it makes again (the same start and end) keeps its moment ID and
@@ -265,8 +266,9 @@ non-drop, and the recording's own clock is taken to start at
 recording with a changing frame rate, check the first cut, or use the
 `.csv`. A recording without a picture, one of 100 frames a second or
 more, and a moment that ends past 24 hours have no `.edl` (`USAGE`, exit
-2). In the `.csv`, a text that starts with `=`, `+`, `-` or `@` gets a
-`'` in front, so a spreadsheet shows it and does not run it.
+2). In the `.csv`, a text that starts with `=`, `+`, `-` or `@`, or has one
+right after a `;`, gets a `'` before it, so a spreadsheet shows it and
+does not run it.
 
 A file that is there is replaced only with `--overwrite`, and only when
 it is still as Trady wrote it, as with
@@ -439,8 +441,8 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
   When the worker did its work but could not write the result to the store,
   that line says why, and the lines `wrote PATH` before it name the files.
   The `result` of a lost run holds the clips it recorded before it ended.
-- While a run of a recording goes, `source remove`, `transcript remove`,
-  `moment remove`, `moment create` and `moment add` stop with
+- While a run of a recording goes, `source remove`, `transcript import`,
+  `transcript remove`, `moment remove`, `moment create` and `moment add` stop with
   `SOURCE_BUSY` (exit 8): the run's worker reads and writes those records.
 
 On Windows the worker starts detached from the console, and a job object

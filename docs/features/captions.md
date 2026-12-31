@@ -272,8 +272,8 @@ What Trady makes of the file:
   is over 1,000 characters, or starts after the end of the recording is
   skipped, and the result counts it.
 
-A file over 16 MiB, one with more than 100,000 cues or 400 in a minute,
-one in another encoding, and one with no cue Trady can use stop with
+A file over 16 MiB, one with more than 100,000 cues, or with more
+than 400 cues or 6,000 characters in a minute, one in another encoding, and one with no cue Trady can use stop with
 `SUBTITLE_INVALID` (exit 2), and the transcript stays as it was. A path
 that is not a file is `FILE_NOT_FOUND` (exit 3). The file itself is only
 read.

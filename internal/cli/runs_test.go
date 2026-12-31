@@ -490,9 +490,12 @@ func TestRecordsWaitForTheirRun(t *testing.T) {
 	ms, _ := inventory.ListMoments(ctx, src.ID)
 	holdRuns(t)
 	startHeld(t, src)
+	subs := subtitleFile(t, "ep1.srt", talkSRT)
 	for _, args := range [][]string{
 		{"source", "remove", "ep1"},
 		{"source", "remove", "ep1", "--dry-run"},
+		{"transcript", "import", "ep1", "--from", subs},
+		{"transcript", "import", "ep1", "--from", subs, "--dry-run"},
 		{"transcript", "remove", "ep1"},
 		{"moment", "remove", "ep1", shortID(ms[0].ID)},
 		{"moment", "remove", "ep1", "--picked"},

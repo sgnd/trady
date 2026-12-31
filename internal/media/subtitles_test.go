@@ -57,6 +57,7 @@ func TestParseSubtitles(t *testing.T) {
 		{"broken, backward and endless times", "00:00:02,000 --> 00:00:01,000\nx\n\n00:99:00,000 --> 00:99:01,000\nx\n\n99999999:00:00,000 --> 99999999:00:01,000\nx\n\n00:00:01,000 -->\nx\n\n00:00:01,000 --> 00:00:02,000\nok --> fine\n",
 			"1-2 ok --> fine", func(s Subtitles) bool { return s.Skipped == 4 }},
 		{"a backward cue at the time of a good one", "00:00:01,000 --> 00:00:02,000\na\n\n00:00:01,000 --> 00:00:00,500\nx\n", "1-2 a", func(s Subtitles) bool { return s.Skipped == 1 }},
+		{"a time before the start", "1\n00:00:01,000 --> 00:00:02,000\na\n\n2\n-00:00:01,000 --> 00:00:03,000\nx\n\n3\n00:00:03,000 --> 00:00:04,000\nb\n", "1-2 a|3-4 b", func(s Subtitles) bool { return s.Skipped == 1 }},
 		{"sounds and empty cues", "00:00:01,000 --> 00:00:02,000\n[Music]\n\n00:00:02,000 --> 00:00:03,000\n\n00:00:03,000 --> 00:00:04,000\n(low) yes (loud)\n\n00:00:04,000 --> 00:00:05,000\n...\n",
 			"3-4 (low) yes (loud)", func(s Subtitles) bool { return s.Skipped == 3 }},
 		{"past the end of the recording", "00:01:39,000 --> 00:01:45,000\nlast\n\n00:01:40,000 --> 00:01:41,000\ngone\n", "99-100 last", func(s Subtitles) bool { return s.Outside == 1 }},
@@ -90,6 +91,12 @@ func TestParseSubtitles(t *testing.T) {
 	}
 }
 
+// manyWords is an .srt with n cues of words words each, one every sec
+// seconds, each a sentence.
+func manyWords(n int, every float64, words int) string {
+	return strings.ReplaceAll(manyCues(n, every), "\nword ", "\n"+strings.Repeat("why ", words-1))
+}
+
 func manyCues(n int, every float64) string {
 	var b strings.Builder
 	for i := range n {
@@ -111,6 +118,7 @@ func TestParseSubtitlesRefuses(t *testing.T) {
 		{"no spoken text", "00:00:01,000 --> 00:00:02,000\n[Music]\n", ErrSubtitleNoneInUse},
 		{"too large", strings.Repeat("a", MaxSubtitleBytes+1), ErrSubtitleTooLarge},
 		{"too many cues", strings.Repeat("0:1-->0:2\n", maxCues+1), ErrSubtitleTooMany},
+		{"too much text in a minute", manyWords(400, 0.16, 41), ErrSubtitleTooMany},
 		{"too many cues in a minute", manyCues(maxCuesPerMinute+1, 0.06), ErrSubtitleTooMany},
 	} {
 		if s, err := parseSubtitles([]byte(c.file), 0); !errors.Is(err, c.want) || !SubtitleError(err) {
@@ -127,6 +135,29 @@ func TestManyCues(t *testing.T) {
 	}
 	if ms := ScoreMoments("s", s.Segments, "en", 8, nil, Signals{}); len(ms) != 8 {
 		t.Errorf("%d moments", len(ms))
+	}
+}
+
+// The densest file Trady takes is scored without reading its text again for
+// each window: what it allocates grows with the segments, not with the
+// windows, of which each segment opens over a hundred.
+func TestScoringReadsEachSegmentOnce(t *testing.T) {
+	s, err := parseSubtitles([]byte(manyWords(1200, 0.16, 4)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := testing.AllocsPerRun(1, func() { ScoreMoments("s", s.Segments, "en", 8, nil, Signals{}) })
+	if most := float64(20 * len(s.Segments)); n > most {
+		t.Errorf("%.0f allocations for %d segments, want at most %.0f", n, len(s.Segments), most)
+	}
+}
+
+// Cues that touch: a moment runs to the end of its last cue.
+func TestMomentEndsWithItsCue(t *testing.T) {
+	segs := []inventory.Segment{{StartSec: 0, EndSec: 20, Text: "and so"}, {StartSec: 20, EndSec: 40, Text: "Why is it hard?"}, {StartSec: 40, EndSec: 110, Text: "more"}}
+	ms := ScoreMoments("s", segs, "", 1, nil, Signals{})
+	if len(ms) != 1 || ms[0].EndSec != 40 {
+		t.Errorf("%+v, want an end at 40", ms)
 	}
 }
 

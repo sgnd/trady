@@ -32,6 +32,7 @@ const (
 	maxCues          = 100_000
 	maxCueText       = 1000 // characters
 	maxCuesPerMinute = 400
+	maxTextPerMinute = 6000 // characters; fast speech has about 1,500, and a file can hold two languages
 )
 
 // minCue is the shortest cue Trady keeps, in seconds: SRT leaves out a
@@ -44,7 +45,7 @@ var (
 	ErrSubtitleTooLarge  = fmt.Errorf("it is larger than %d MiB", MaxSubtitleBytes>>20)
 	ErrSubtitleEncoding  = errors.New("its text is not UTF-8, or UTF-16 with a byte order mark")
 	ErrSubtitleUnknown   = errors.New("it has no cue with times in the form of an .srt or .vtt file")
-	ErrSubtitleTooMany   = fmt.Errorf("it has more than %d cues, or more than %d in one minute", maxCues, maxCuesPerMinute)
+	ErrSubtitleTooMany   = fmt.Errorf("it has more than %d cues, or more than %d cues or %d characters in one minute", maxCues, maxCuesPerMinute, maxTextPerMinute)
 	ErrSubtitleNoneInUse = errors.New("none of its cues has spoken text within the recording")
 )
 
@@ -149,12 +150,27 @@ func parseSubtitles(b []byte, durationSec float64) (Subtitles, error) {
 	if len(s.Segments) == 0 {
 		return Subtitles{}, ErrSubtitleNoneInUse
 	}
-	for i := maxCuesPerMinute; i < len(s.Segments); i++ {
-		if s.Segments[i].StartSec-s.Segments[i-maxCuesPerMinute].StartSec < 60 {
-			return Subtitles{}, ErrSubtitleTooMany
-		}
+	if tooDense(s.Segments) {
+		return Subtitles{}, ErrSubtitleTooMany
 	}
 	return s, nil
+}
+
+// tooDense says whether more cues or characters than speech has start
+// within one minute.
+func tooDense(segs []inventory.Segment) bool {
+	first, chars := 0, 0
+	for i, seg := range segs {
+		chars += utf8.RuneCountInString(seg.Text)
+		for seg.StartSec-segs[first].StartSec >= 60 {
+			chars -= utf8.RuneCountInString(segs[first].Text)
+			first++
+		}
+		if i-first+1 > maxCuesPerMinute || chars > maxTextPerMinute {
+			return true
+		}
+	}
+	return false
 }
 
 // decodeText is the text of b, UTF-8 or UTF-16 with a byte order mark,
@@ -254,7 +270,8 @@ func (s *Subtitles) readCues(text string) ([]cue, error) {
 func cueTimes(line string) (start, end float64, isTiming, ok bool) {
 	from, to, found := strings.Cut(line, "-->")
 	from = strings.TrimSpace(from)
-	if !found || from == "" || from[0] < '0' || from[0] > '9' {
+	digits := strings.TrimPrefix(from, "-") // a time before the start is a broken one
+	if !found || digits == "" || digits[0] < '0' || digits[0] > '9' {
 		return 0, 0, false, false
 	}
 	after := strings.Fields(to)
