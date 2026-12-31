@@ -48,7 +48,7 @@ func TestTranscriptImport(t *testing.T) {
 func TestTranscriptImportRefuses(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	good := subtitleFile(t, "ep1.srt", talkSRT)
-	bad := subtitleFile(t, "bad\nname.srt", "MARKERTEXT no cues here\n")
+	bad := subtitleFile(t, lineBreakName("bad", "name.srt"), "MARKERTEXT no cues here\n")
 	for _, c := range []struct {
 		args []string
 		exit int

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,15 @@ import (
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/out"
 )
+
+// lineBreakName is a file name with a line break in the middle, or, on
+// Windows, which allows none in a name, with a space there.
+func lineBreakName(before, after string) string {
+	if runtime.GOOS == "windows" {
+		return before + " " + after
+	}
+	return before + "\n" + after
+}
 
 func readFile(t *testing.T, path string) string {
 	t.Helper()
@@ -71,7 +81,7 @@ func TestExportReplacesOnlyTradysFile(t *testing.T) {
 	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "one"}}); err != nil {
 		t.Fatal(err)
 	}
-	to := filepath.Join(t.TempDir(), "a\nb.srt")
+	to := filepath.Join(t.TempDir(), lineBreakName("a", "b.srt"))
 	run := func(more ...string) (int, string, string) {
 		t.Helper()
 		code, env := trady(t, append([]string{"transcript", "export", "ep1", "--to", to}, more...)...)
@@ -166,67 +176,85 @@ func fakeFFprobeRate(t *testing.T, rate string) {
 	t.Setenv("PATH", bin)
 }
 
-func TestMomentExport(t *testing.T) {
+// exportTalk makes the recording "talk", whose file is there, and gives
+// its file, a folder to export to, and a call of `moment export talk`.
+func exportTalk(t *testing.T) (src inventory.Source, file, dir string, export func(args ...string) (int, map[string]any, string)) {
+	t.Helper()
 	ctx, _ := withRecording(t, 600)
-	file := filepath.Join(t.TempDir(), "talk.mp4")
+	file = filepath.Join(t.TempDir(), "talk.mp4")
 	writeFile(t, file, "x")
 	src, err := inventory.AddSource(ctx, "talk", file, inventory.Source{DurationSec: 600})
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	csvTo, edlTo := filepath.Join(dir, "talk.csv"), filepath.Join(dir, "talk.EDL")
-	export := func(args ...string) (int, map[string]any, string) {
+	return src, file, t.TempDir(), func(args ...string) (int, map[string]any, string) {
 		t.Helper()
 		code, env := trady(t, append([]string{"moment", "export", "talk"}, args...)...)
 		c, _, _ := errorOf(env)
 		return code, dataOf(env), c
 	}
-	if code, _, c := export("--to", csvTo); code != out.ExitNotFound || c != codeMomentNotFound {
+}
+
+func TestMomentExport(t *testing.T) {
+	src, file, dir, export := exportTalk(t)
+	to := filepath.Join(dir, "talk.CSV")
+	if code, _, c := export("--to", to); code != out.ExitNotFound || c != codeMomentNotFound {
 		t.Errorf("no moments: exit %d %s", code, c)
 	}
-	if _, err := inventory.AddMoment(ctx, inventory.Moment{SourceID: src.ID, Title: "Scored", StartSec: 5, EndSec: 25, Score: 60}); err != nil {
+	if _, err := inventory.AddMoment(context.Background(), inventory.Moment{SourceID: src.ID, Title: "Scored", StartSec: 5, EndSec: 25, Score: 60}); err != nil {
 		t.Fatal(err)
 	}
-	if code, d, _ := export("--to", csvTo); code != 0 || d["selection"] != "scored" || d["count"] != 1.0 || d["frame_rate"] != nil || !strings.Contains(readFile(t, csvTo), "Scored") {
+	if code, d, _ := export("--to", to); code != 0 || d["selection"] != "scored" || d["count"] != 1.0 || d["format"] != "csv" || d["frame_rate"] != nil || !strings.Contains(readFile(t, to), "Scored") {
 		t.Errorf("csv: exit %d, %v", code, d)
 	}
 	// with picks, only those, as clip create cuts, in the order of the recording
 	pickWindow(t, src, 100, 130)
 	pickWindow(t, src, 40, 60)
-	fakeFFprobeRate(t, "30000/1001")
-	code, d, _ := export("--to", edlTo)
-	body := ""
-	if code == 0 {
-		body = readFile(t, edlTo)
-	}
-	if code != 0 || d["selection"] != "picked" || d["count"] != 2.0 || d["format"] != "edl" || strings.Contains(body, "Scored") ||
-		!strings.Contains(body, "001  AX       B     C        00:00:39:29") || !strings.Contains(body, "* FROM CLIP NAME: talk.mp4") {
-		t.Errorf("edl: exit %d, %v\n%s", code, d, body)
-	}
-	if code, _, c := export("--to", edlTo); code != out.ExitConflict || c != codeFileExists {
+	if code, _, c := export("--to", to); code != out.ExitConflict || c != codeFileExists {
 		t.Errorf("again: exit %d %s", code, c)
 	}
-	if code, _, _ := export("--to", edlTo, "--overwrite"); code != 0 {
-		t.Errorf("--overwrite: exit %d", code)
+	code, d, _ := export("--to", to, "--overwrite")
+	body := readFile(t, to)
+	if first, second := strings.Index(body, ",40.000,"), strings.Index(body, ",100.000,"); code != 0 || d["selection"] != "picked" || d["count"] != 2.0 ||
+		strings.Contains(body, "Scored") || first < 0 || second < first {
+		t.Errorf("--overwrite: exit %d, %v\n%s", code, d, body)
 	}
-	other := filepath.Join(dir, "other.edl")
 	if code, _, c := export("--to", filepath.Join(dir, "talk.xml")); code != out.ExitUsage || c != codeUsage {
 		t.Errorf("another ending: exit %d %s", code, c)
 	}
-	fakeFFprobeRate(t, "0/0")
-	if code, _, c := export("--to", other); code != out.ExitUsage || c != codeUsage {
-		t.Errorf("no frame rate: exit %d %s", code, c)
-	}
+	edl := filepath.Join(dir, "talk.edl")
 	t.Setenv("PATH", t.TempDir())
-	if code, _, c := export("--to", other); code != out.ExitNotFound || c != codeEngineMissing {
+	if code, _, c := export("--to", edl); code != out.ExitNotFound || c != codeEngineMissing {
 		t.Errorf("no ffprobe: exit %d %s", code, c)
 	}
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, c := export("--to", other); code != out.ExitNotFound || c != codeFileNotFound {
+	if code, _, c := export("--to", edl); code != out.ExitNotFound || c != codeFileNotFound {
 		t.Errorf("recording gone: exit %d %s", code, c)
+	}
+	if _, err := os.Lstat(edl); !os.IsNotExist(err) {
+		t.Error("a refused export left a file")
+	}
+}
+
+// An .edl counts at the frame rate ffprobe reads, here a stand-in.
+func TestMomentExportEDL(t *testing.T) {
+	src, _, dir, export := exportTalk(t)
+	pickWindow(t, src, 40, 60)
+	fakeFFprobeRate(t, "30000/1001")
+	to := filepath.Join(dir, "talk.EDL")
+	code, d, _ := export("--to", to)
+	if code != 0 || d["format"] != "edl" {
+		t.Fatalf("edl: exit %d, %v", code, d)
+	}
+	if body := readFile(t, to); !strings.Contains(body, "001  AX       B     C        00:00:39:29") || !strings.Contains(body, "* FROM CLIP NAME: talk.mp4") {
+		t.Errorf("edl:\n%s", body)
+	}
+	fakeFFprobeRate(t, "0/0")
+	other := filepath.Join(dir, "other.edl")
+	if code, _, c := export("--to", other); code != out.ExitUsage || c != codeUsage {
+		t.Errorf("no frame rate: exit %d %s", code, c)
 	}
 	if _, err := os.Lstat(other); !os.IsNotExist(err) {
 		t.Error("a refused export left a file")

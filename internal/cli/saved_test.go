@@ -118,7 +118,10 @@ func TestSourceReadBrokenAndMissing(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(text, "nothing from yt-dlp") {
 		t.Errorf("nothing beside it: exit %d, %q", code, text)
 	}
-	code, env = trady(t, "source", "read", "ep1") // /media/ep1.mp4
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	code, env = trady(t, "source", "read", "my talk")
 	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeFileNotFound {
 		t.Errorf("folder gone: exit %d, %v", code, env)
 	}
