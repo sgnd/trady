@@ -56,8 +56,8 @@ func sourceRead(c call) int {
 			continue
 		}
 		file := filepath.Join(dir, e.Name())
-		if slices.ContainsFunc(exports, func(w inventory.Written) bool { return w.Path == file }) {
-			continue // Trady's own export
+		if slices.ContainsFunc(exports, func(w inventory.Written) bool { return w.Path == file && unchanged(w) }) {
+			continue // Trady's own export, still as it wrote it
 		}
 		switch ext := strings.ToLower(filepath.Ext(e.Name())); {
 		case rest == "info.json":

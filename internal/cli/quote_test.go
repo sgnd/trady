@@ -2,8 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sgnd/trady/internal/inventory"
 )
 
 // powerShellWords splits line as PowerShell does, for words that are plain
@@ -98,5 +101,45 @@ func TestPasteQuote(t *testing.T) {
 		if err != nil || len(words) != 3 || words[1] != c.in {
 			t.Errorf("%s: %s reads back as %q (%v), want %q", c.goos, got, words, err, c.in)
 		}
+	}
+}
+
+// pasteFor makes Trady print commands for the shells of goos.
+func pasteFor(t *testing.T, goos string) {
+	t.Helper()
+	old := pasteGOOS
+	pasteGOOS = goos
+	t.Cleanup(func() { pasteGOOS = old })
+}
+
+// Where a command has a placeholder, the answer says apart from it which
+// name or file it stands for; where the name is written, it says nothing more.
+func TestPlaceholdersNameWhatTheyStandFor(t *testing.T) {
+	pasteFor(t, "windows")
+	for _, c := range []struct{ got, want string }{
+		{nameNote("rock & roll"), ` (NAME is "rock & roll")`},
+		{nameNote("a\nb\x1b"), ` (NAME is "a\nb\e")`},
+		{fileNote(`C:\50%.bin`), ` (FILE is "C:\50%.bin")`},
+		{nameNote("my talk"), ""},
+		{fileNote(`C:\my talks\a.srt`), ""},
+	} {
+		if c.got != c.want {
+			t.Errorf("note %q, want %q", c.got, c.want)
+		}
+	}
+	ctx, _ := withRecording(t, 600)
+	if _, err := inventory.AddSource(ctx, "rock & roll", "/media/r.mp4", inventory.Source{DurationSec: 600}); err != nil {
+		t.Fatal(err)
+	}
+	_, env := trady(t, "transcript", "read", "rock & roll")
+	if _, _, hint := errorOf(env); hint != "make one with `trady transcript create NAME` (NAME is \"rock & roll\")" {
+		t.Errorf("hint %q", hint)
+	}
+	// a file: the name rock & roll is taken, so the hint has the path
+	file := filepath.Join(t.TempDir(), "rock & roll.mp4")
+	writeFile(t, file, "x")
+	_, env = trady(t, "source", "add", "rock & roll", file)
+	if _, _, hint := errorOf(env); !strings.Contains(hint, "source add NAME FILE`") || !strings.Contains(hint, `(FILE is "`+file+`")`) {
+		t.Errorf("hint %q", hint)
 	}
 }

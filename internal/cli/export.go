@@ -109,7 +109,7 @@ func transcriptExport(c call) int {
 	body, cues := media.WholeSRT(t.Segments)
 	if cues == 0 {
 		return c.fail(errc(codeTranscriptNotFound, "the transcript of %q has no speech, so there is nothing to write", src.Name).
-			WithHint("make it again with `trady transcript create " + shellQuote(src.Name) + "`"))
+			WithHint("make it again with `trady transcript create " + shellQuote(src.Name) + "`" + nameNote(src.Name)))
 	}
 	if err := export(c, src, to, body); err != nil {
 		return c.fail(err)
@@ -159,7 +159,7 @@ func momentExport(c call) int {
 	moments, picked := momentsToCut(all)
 	if len(moments) == 0 {
 		return c.fail(errc(codeMomentNotFound, "recording %q has no moments", src.Name).
-			WithHint("make them with `trady moment create " + shellQuote(src.Name) + "`"))
+			WithHint("make them with `trady moment create " + shellQuote(src.Name) + "`" + nameNote(src.Name)))
 	}
 	slices.SortStableFunc(moments, func(a, b inventory.Moment) int { return cmp.Compare(a.StartSec, b.StartSec) })
 	d := momentExportData{Source: src.Name, File: to, Format: format, Count: len(moments), Selection: "scored", dryRun: c.on("--dry-run")}

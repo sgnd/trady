@@ -91,7 +91,7 @@ func clipCreate(c call) int {
 	}
 	if frame != media.FrameOriginal && hasNoPicture(src) {
 		return c.fail(errc(codeFrameUnsupported, "%s has no picture, so it has no %s frame; no clip was cut", out.SafeText(src.Name), frame).
-			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + " --frame original`"))
+			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + " --frame original`" + nameNote(src.Name)))
 	}
 	head, herr := parseHeading(c)
 	if herr != nil {
@@ -102,7 +102,7 @@ func clipCreate(c call) int {
 	}
 	if head.on() && hasNoPicture(src) {
 		return c.fail(errc(codeHeadingUnsupported, "%s has no picture, so its clips cannot get a heading; no clip was cut", out.SafeText(src.Name)).
-			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + "`"))
+			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + "`" + nameNote(src.Name)))
 	}
 	teaser := modeOff
 	if v := c.vals["--teaser"]; v != "" {
@@ -120,7 +120,7 @@ func clipCreate(c call) int {
 	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
-			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again"))
+			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again" + nameNote(src.Name)))
 	}
 	outDir := c.vals["--to"]
 	if outDir == "" {
@@ -542,7 +542,7 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 		}
 		e := errc(codeFileExists, "%s is there already; no clip was cut", out.SafeText(t))
 		if made[t] {
-			return e.WithHint("Trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to")
+			return e.WithHint("Trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to" + nameNote(source))
 		}
 		return e.WithHint("Trady did not make it, so it never replaces it: give another folder with --to")
 	}
@@ -628,11 +628,11 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			headNotes = append(headNotes, fmt.Sprintf("%d of %d clips have no heading burned in: this ffmpeg has no libass (see `trady doctor`)", unburned, len(moments)))
 		}
 		if len(headNotes) > 0 {
-			d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`"
+			d.HeadingNote = strings.Join(headNotes, "; ") + "; see `trady clip list " + shellQuote(src.Name) + "`" + nameNote(src.Name)
 		}
 		if noTeaser > 0 {
-			d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`",
-				noTeaser, len(moments), shellQuote(src.Name))
+			d.TeaserNote = fmt.Sprintf("%d of %d clips have no teaser: their moments have no 2 to 3 seconds of speech with word times; see `trady clip list %s`%s",
+				noTeaser, len(moments), shellQuote(src.Name), nameNote(src.Name))
 		}
 		return d
 	}
@@ -771,10 +771,10 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		return workResult{status: "done", data: d}
 	case rendered == 0:
 		return workResult{status: "failed", data: d, err: errc(codeRenderFailed, "%s", msg).
-			WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
+			WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`" + nameNote(src.Name))}
 	}
 	return workResult{status: "partial", data: d, err: errc(codeRenderFailed, "%s", msg).
-		WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`")}
+		WithHint("see why each clip failed with `trady clip list " + shellQuote(src.Name) + "`" + nameNote(src.Name))}
 }
 
 // writeSidecar writes the .json beside the rendered clip cl when the run
@@ -993,7 +993,7 @@ type clipListData struct {
 
 func (d clipListData) Text() string {
 	if d.Count == 0 {
-		return "no clips yet: trady clip create " + shellQuote(d.source)
+		return "no clips yet: trady clip create " + shellQuote(d.source) + nameNote(d.source)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-10s %-8s %s\n", "STATUS", "MOMENT", "PATH OR NOTE")

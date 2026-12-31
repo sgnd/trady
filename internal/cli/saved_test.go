@@ -148,6 +148,12 @@ func TestSourceReadLeavesOutTradysExport(t *testing.T) {
 	if code != 0 || d["has_transcript"] != true || len(subs) != 1 || subs[0].(map[string]any)["file"] != filepath.Join(dir, "talk.en.srt") {
 		t.Errorf("exit %d, %v", code, d)
 	}
+	// one that a person changed since is theirs, so it is read
+	writeFile(t, filepath.Join(dir, "talk.srt"), strings.Replace(readFile(t, filepath.Join(dir, "talk.srt")), "Nobody", "Noone!", 1))
+	_, env = trady(t, "source", "read", "my talk")
+	if subs, _ := dataOf(env)["subtitles"].([]any); len(subs) != 2 {
+		t.Errorf("after a change: %v", subs)
+	}
 }
 
 // At most 100 subtitle files are read, the ones Trady cannot use too.

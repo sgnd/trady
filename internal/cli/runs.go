@@ -222,7 +222,7 @@ func follow(c call, r inventory.Run, src inventory.Source, from int64, wait time
 			d := runData{Run: r.ID, Kind: r.Kind, Source: src.Name, Status: state, Log: log.String(), NextFrom: &from}
 			d.text = fmt.Sprintf("run %s: %s", r.ID, state)
 			return out.P.FailData(errc(codeRunWaitTimeout, "run %s is still %s after %s", r.ID, state, wait).
-				WithHint(fmt.Sprintf("`trady %s %s --attach %s --offset %d` reads on; `trady status` shows every run", r.Kind, shellQuote(src.Name), r.ID, from)), d)
+				WithHint(fmt.Sprintf("`trady %s %s --attach %s --offset %d` reads on; `trady status` shows every run%s", r.Kind, shellQuote(src.Name), r.ID, from, nameNote(src.Name))), d)
 		}
 		pause.Reset(pollEvery)
 		select {
@@ -243,7 +243,7 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 		if last != "" {
 			e.Message += "; its last line: " + last
 		}
-		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer"
+		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer" + nameNote(src.Name)
 		_ = endRun(c.ctx, r.ID, "lost", nil, e) // without the record the run still shows as lost
 		return out.P.FailData(e, d)
 	}
@@ -378,7 +378,7 @@ func stopRun(c call, r inventory.Run, src inventory.Source) int {
 	attach := "trady " + r.Kind + " " + shellQuote(src.Name) + " --attach " + r.ID
 	if !alive {
 		return c.fail(errc(codeRunProcessMissing, "run %s is not running", r.ID).
-			WithHint("`" + attach + "` reads how it ended; `" + attach + " --remove` removes it"))
+			WithHint("`" + attach + "` reads how it ended; `" + attach + " --remove` removes it" + nameNote(src.Name)))
 	}
 	for end := time.Now().Add(startWait); r.PID == 0 && time.Now().Before(end); time.Sleep(pollEvery) {
 		if r, err = inventory.GetRun(c.ctx, r.ID); err != nil { // a worker that is starting writes its PID first
@@ -401,7 +401,8 @@ func stopRun(c call, r inventory.Run, src inventory.Source) int {
 			WithHint("see it with `trady status`; if it stays, end process " + strconv.Itoa(r.PID) + " yourself"))
 	}
 	if err := endRun(c.ctx, r.ID, "stopped", nil, errc(codeRunStopped, "run %s was stopped", r.ID)); err != nil {
-		return c.fail(stopNotKept(r.ID, attach, err))
+		e := stopNotKept(r.ID, attach, err)
+		return c.fail(e.WithHint(e.Hint + nameNote(src.Name)))
 	}
 	d.text = "stopped run " + r.ID
 	if r, err := inventory.GetRun(c.ctx, r.ID); err == nil { // what it did before the stop
@@ -448,7 +449,7 @@ func removeRun(c call, r inventory.Run, src inventory.Source) int {
 	}
 	if alive || runState(r, false) == "starting" {
 		return c.fail(errc(codeRunBusy, "run %s is still running", r.ID).
-			WithHint("stop it first with `trady " + r.Kind + " " + shellQuote(src.Name) + " --attach " + r.ID + " --stop`"))
+			WithHint("stop it first with `trady " + r.Kind + " " + shellQuote(src.Name) + " --attach " + r.ID + " --stop`" + nameNote(src.Name)))
 	}
 	d := removedData{Source: src.Name, Removed: "run " + r.ID, Count: 1}
 	if c.on("--dry-run") {

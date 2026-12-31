@@ -89,15 +89,18 @@ func TestStoredNameWithEscapePrintsSafely(t *testing.T) {
 	if _, err := inventory.AddSource(ctx, name, "/media/ep2.mp4", inventory.Source{DurationSec: 600}); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{
-		{"transcript", "read", name},
-		{"moment", "list", name},
-		{"moment", "remove", name, "nope0000"},
-		{"clip", "list", name},
-	} {
-		_, stdout, stderr := tradyText(t, args...)
-		if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
-			t.Errorf("%v: the name is not shown as visible text:\n%q\n%q", args, stdout, stderr)
+	for _, goos := range []string{"linux", "windows"} {
+		pasteFor(t, goos)
+		for _, args := range [][]string{
+			{"transcript", "read", name},
+			{"moment", "list", name},
+			{"moment", "remove", name, "nope0000"},
+			{"clip", "list", name},
+		} {
+			_, stdout, stderr := tradyText(t, args...)
+			if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
+				t.Errorf("%s: %v: the name is not shown as visible text:\n%q\n%q", goos, args, stdout, stderr)
+			}
 		}
 	}
 }

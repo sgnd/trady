@@ -9,18 +9,37 @@ import (
 )
 
 // Words that stand in a printed command for a name that no quoting makes
-// safe to paste (pasteQuote); the text around the command gives the name.
+// safe to paste (pasteQuote); the text around the command gives the name
+// (nameNote, fileNote).
 const (
 	nameWord = "NAME"
 	fileWord = "FILE"
 )
 
+// pasteGOOS is the system whose shells printed commands are for. Tests set it.
+var pasteGOOS = runtime.GOOS
+
 // shellQuote is a recording's name as one word of a command Trady prints,
 // for a person to paste into a shell of this system.
-func shellQuote(name string) string { return quoteOr(runtime.GOOS, name, nameWord) }
+func shellQuote(name string) string { return quoteOr(pasteGOOS, name, nameWord) }
 
 // fileQuote is a path as shellQuote gives a name.
-func fileQuote(path string) string { return quoteOr(runtime.GOOS, path, fileWord) }
+func fileQuote(path string) string { return quoteOr(pasteGOOS, path, fileWord) }
+
+// nameNote says which name NAME stands for, as text to put after a printed
+// command that has it, or "" when shellQuote wrote the name itself. An
+// answer whose own text shows the name needs none.
+func nameNote(name string) string { return standsFor(name, nameWord) }
+
+// fileNote is nameNote for fileQuote.
+func fileNote(path string) string { return standsFor(path, fileWord) }
+
+func standsFor(s, word string) string {
+	if _, ok := pasteQuote(pasteGOOS, s); ok {
+		return ""
+	}
+	return " (" + word + ` is "` + pathLine(s) + `")`
+}
 
 func quoteOr(goos, s, word string) string {
 	if q, ok := pasteQuote(goos, s); ok {

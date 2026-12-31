@@ -282,7 +282,7 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	case picked:
 		return cut, "picked with `trady moment add`", nil
 	case len(cut) > 0 && !rescore:
-		return cut, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
+		return cut, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again" + nameNote(src.Name), nil
 	}
 	moments, note, _, err := scoreMoments(ctx, src, segs, lang, media.Signals{})
 	return moments, note, err
@@ -507,7 +507,7 @@ type momentListData struct {
 
 func (d momentListData) Text() string {
 	if d.Count == 0 {
-		return "no moments yet: trady moment create " + shellQuote(d.source)
+		return "no moments yet: trady moment create " + shellQuote(d.source) + nameNote(d.source)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-8s %-6s %-12s %7s %7s  %s\n", "ID", "SCORE", "CATEGORY", "START", "END", "TITLE")
@@ -619,7 +619,7 @@ func findMoment(ctx context.Context, src inventory.Source, item string) (invento
 		return found[0], nil
 	case 0:
 		return inventory.Moment{}, errc(codeMomentNotFound, "recording %q has no moment %q", src.Name, item).
-			WithHint("see the IDs with `trady moment list " + shellQuote(src.Name) + "`")
+			WithHint("see the IDs with `trady moment list " + shellQuote(src.Name) + "`" + nameNote(src.Name))
 	}
 	return inventory.Moment{}, out.Usage("%q starts %d moment IDs; give more of it", item, len(found))
 }

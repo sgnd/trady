@@ -372,7 +372,7 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	} else if !errors.Is(err, os.ErrNotExist) {
 		if !overwrite {
 			return d, errc(codeFileExists, "%s is there already and is not model %s", out.SafeText(target), m.Name).
-				WithHint("replace it with `trady model install " + m.Name + " --from " + fileQuote(from) + " --overwrite`")
+				WithHint("replace it with `trady model install " + m.Name + " --from " + fileQuote(from) + " --overwrite`" + fileNote(from))
 		}
 		d.Action = "replaced"
 	}
