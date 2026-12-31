@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -126,14 +127,14 @@ func MomentsCSV(clip string, moments []inventory.Moment) (string, error) {
 	return b.String(), nil
 }
 
+// formulaStart is where a text, or its part after a semicolon, starts with
+// = + - or @, spaces and double quotes aside.
+var formulaStart = regexp.MustCompile(`(^|;)([ "]*[=+@-])`)
+
 // cell is s as the text of a table cell. A spreadsheet runs a cell that
-// starts with = + - or @ as a formula, so such a text gets a ' in front.
-func cell(s string) string {
-	if s = OneLine(s); s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
+// starts with = + - or @ as a formula, and in many countries it takes a
+// semicolon for the end of a cell, so such a start gets a ' in front.
+func cell(s string) string { return formulaStart.ReplaceAllString(OneLine(s), "${1}'${2}") }
 
 func clockMS(sec float64) string {
 	n := int64(math.Round(sec * 1000))

@@ -103,7 +103,7 @@ func (d styleExportData) Text() string {
 	if d.dryRun {
 		return fmt.Sprintf("would write the style %s to %s", d.Style, out.SafeText(d.File))
 	}
-	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, out.SafeText(d.File), shellQuote(d.File))
+	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, out.SafeText(d.File), fileQuote(d.File))
 }
 
 // styleExport writes a style to a new file, the form `--style FILE` reads,

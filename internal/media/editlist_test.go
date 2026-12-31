@@ -71,6 +71,14 @@ func TestMomentsCSV(t *testing.T) {
 			t.Errorf("row %d: %q, want %q", i, g, want)
 		}
 	}
+	for in, want := range map[string]string{
+		"x;=1+1": "x;'=1+1", `x; "=1+1"`: `x;' "=1+1"`, "a;b;@c": "a;b;'@c", "=a;=b": "'=a;'=b",
+		"": "", "one; two = 2": "one; two = 2", "C++ - a talk; part 2": "C++ - a talk; part 2",
+	} {
+		if got := cell(in); got != want {
+			t.Errorf("cell(%q) = %q, want %q", in, got, want)
+		}
+	}
 	for _, s := range []string{"+1", "-1", "@x", "\t=1", "\u202e=1"} {
 		if c := cell(s); !strings.HasPrefix(c, "'") {
 			t.Errorf("cell(%q) = %q", s, c)
