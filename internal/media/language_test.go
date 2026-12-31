@@ -90,7 +90,8 @@ func TestScoreTextEnglishUnchanged(t *testing.T) {
 	}
 }
 
-// The moments of an English talk are the ones main picked (taken from main).
+// The moments of an English talk are the ones picked before other languages
+// came; the segments touch and have no word times, so the edges are theirs.
 func TestScoreMomentsEnglishUnchanged(t *testing.T) {
 	var lines []string
 	for i := 0; i < 12; i++ {
@@ -102,9 +103,9 @@ func TestScoreMomentsEnglishUnchanged(t *testing.T) {
 		lines = append(lines, "And then we had some lunch.")
 	}
 	want := []inventory.Moment{
-		{SourceID: "p", Title: "Why does everyone get this wrong?", Category: "informational", Score: 99, StartSec: 59.75, EndSec: 99.75},
-		{SourceID: "p", Title: "And then we had some lunch.", Category: "story", Score: 70, StartSec: 99.75, EndSec: 119.75},
-		{SourceID: "p", Title: "And then we had some lunch.", Category: "story", Score: 69, StartSec: 119.75, EndSec: 140},
+		{SourceID: "p", Title: "Why does everyone get this wrong?", Category: "informational", Score: 99, StartSec: 60, EndSec: 100},
+		{SourceID: "p", Title: "And then we had some lunch.", Category: "story", Score: 70, StartSec: 100, EndSec: 120},
+		{SourceID: "p", Title: "And then we had some lunch.", Category: "story", Score: 70, StartSec: 120, EndSec: 140},
 	}
 	for _, lang := range []string{"", "auto", "en"} {
 		if got := ScoreMoments("p", talk(lines...), lang, 3, nil, Signals{}); !reflect.DeepEqual(got, want) {

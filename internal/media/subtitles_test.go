@@ -142,7 +142,7 @@ func TestManyCues(t *testing.T) {
 // each window: what it allocates grows with the segments, not with the
 // windows, of which each segment opens over a hundred.
 func TestScoringReadsEachSegmentOnce(t *testing.T) {
-	s, err := parseSubtitles([]byte(manyWords(1200, 0.16, 4)), 0)
+	s, err := parseSubtitles([]byte(manyWords(1200, 0.16, 3)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,12 +152,13 @@ func TestScoringReadsEachSegmentOnce(t *testing.T) {
 	}
 }
 
-// Cues that touch: a moment runs to the end of its last cue.
+// Cues that touch: a moment runs from the start of its first cue to the end
+// of its last one, so two moments can touch too.
 func TestMomentEndsWithItsCue(t *testing.T) {
 	segs := []inventory.Segment{{StartSec: 0, EndSec: 20, Text: "and so"}, {StartSec: 20, EndSec: 40, Text: "Why is it hard?"}, {StartSec: 40, EndSec: 110, Text: "more"}}
 	ms := ScoreMoments("s", segs, "", 1, nil, Signals{})
-	if len(ms) != 1 || ms[0].EndSec != 40 {
-		t.Errorf("%+v, want an end at 40", ms)
+	if len(ms) != 1 || ms[0].StartSec != 20 || ms[0].EndSec != 40 {
+		t.Errorf("%+v, want 20 to 40", ms)
 	}
 }
 

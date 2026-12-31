@@ -66,8 +66,9 @@ after the speech of its last word, so a clip neither opens inside its
 first word nor ends on the next one. Where the audio shows no pause, the
 moment starts a quarter of a second before its first word (never before
 the start of the word before it) and ends a quarter of a second before
-the next word, never before its own last word starts (without word times,
-at the end of its last segment). Speech that runs on with only commas is split at a comma once a
+the next word, never before its own last word starts (a transcript
+without word times: never before the end of the segment before, and at the
+end of its own last one). Speech that runs on with only commas is split at a comma once a
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced

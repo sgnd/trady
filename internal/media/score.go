@@ -138,12 +138,16 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 
 // windowStart is where a window that opens on segs[i] starts: leadIn
 // before its first word, but not before the start of the word before it
-// or before 0. The end time of the word before says nothing: with -ml 1 it
+// or before 0, and not before the end of a segment without word times: its
+// speech can last to there. Else the end time of the word before says nothing: with -ml 1 it
 // is the start of the next word.
 func windowStart(segs []inventory.Segment, i int) float64 {
 	start := max(segs[i].StartSec-leadIn, 0)
 	if i > 0 {
 		start = max(start, min(lastWordStart(segs[i-1]), segs[i].StartSec))
+		if len(segs[i-1].Words) == 0 {
+			start = max(start, min(segs[i-1].EndSec, segs[i].StartSec))
+		}
 	}
 	return start
 }
