@@ -230,7 +230,7 @@ func TestMomentCreateFindsAChatSpike(t *testing.T) {
 	if got := strs(d["signals"]); !slices.Equal(got, []string{"chat"}) {
 		t.Errorf("signals %v, want chat", got)
 	}
-	if got := strs(d["signal_notes"]); !slices.Equal(got, []string{"chat: 1 lines of the file were skipped: broken, or a time before the recording or past 48 hours"}) {
+	if got := strs(d["signal_notes"]); !slices.Equal(got, []string{"chat: 1 line of the file skipped: broken, or a time before the recording or past 48 hours"}) {
 		t.Errorf("notes %q", got)
 	}
 	raw, _ := json.Marshal(d["moments"])

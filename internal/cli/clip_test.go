@@ -13,6 +13,7 @@ import (
 	"github.com/sgnd/trady/internal/inventory"
 	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
+	"github.com/sgnd/trady/internal/run"
 )
 
 // Without ffmpeg no clip can be cut, so clip create fails before it starts
@@ -912,5 +913,231 @@ func TestSrtPlannedCaptionsOff(t *testing.T) {
 		if may(inventory.Moment{}) {
 			t.Errorf("captions off, teaser %v: an .srt is planned", teaser)
 		}
+	}
+}
+
+// inBackticks is the first command in backticks of a hint.
+func inBackticks(t *testing.T, hint string) string {
+	t.Helper()
+	parts := strings.Split(hint, "`")
+	if len(parts) < 3 {
+		t.Fatalf("no command in %q", hint)
+	}
+	return parts[1]
+}
+
+// The hint of a second run into --to DIR names DIR, so the command it
+// gives, pasted, replaces the clips there and not those of the default
+// folder. Without --to the hint names no folder.
+func TestClipCreateAgainHintNamesTheFolder(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	to := filepath.Join(t.TempDir(), "my clips")
+	for _, args := range [][]string{{"clip", "create", "ep1", "--to", to}, {"clip", "create", "ep1"}} {
+		if code, env := trady(t, args...); code != 0 {
+			t.Fatalf("%v: exit %d, %v", args, code, env)
+		}
+		code, env := trady(t, args...)
+		_, _, hint := errorOf(env)
+		if code != out.ExitConflict {
+			t.Fatalf("%v again: exit %d, %v", args, code, env)
+		}
+		words, err := shellWords(inBackticks(t, hint))
+		if want := append(append([]string{"trady"}, args...), "--overwrite"); err != nil || !slices.Equal(words, want) {
+			t.Errorf("%v again: the hint runs %q (%v), want %q", args, words, err, want)
+		}
+	}
+}
+
+// The other hints that give the command again keep the folder too.
+func TestClipCreateHintsKeepTheFolder(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	sound, err := inventory.AddSource(ctx, "sound", "/media/sound.mp3", inventory.Source{DurationSec: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := t.TempDir()
+	id, _ := run.NewID()
+	if err := run.Make(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running", Flags: map[string]string{"--to": to}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir()) // no ffmpeg
+	for _, c := range []struct {
+		what string
+		args []string
+	}{
+		{"no ffmpeg", []string{"ep1", "--to", to}},
+		{"no picture for a frame", []string{sound.Name, "--to", to, "--frame", "crop"}},
+		{"no picture for a heading", []string{sound.Name, "--to", to, "--heading", "on"}},
+		{"a lost run", []string{"ep1", "--attach", id}},
+	} {
+		code, env := trady(t, append([]string{"clip", "create"}, c.args...)...)
+		if _, _, hint := errorOf(env); code == 0 || !strings.Contains(hint, "trady clip create "+c.args[0]+" --to "+fileQuote(to)) {
+			t.Errorf("%s: exit %d, hint %q", c.what, code, hint)
+		}
+	}
+}
+
+// lockedFolder is a folder this user may not write in.
+func lockedFolder(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder the test may not write in")
+	}
+	dir := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// A --to that may not be written, or made, stops clip create before a run
+// starts, and the dry run answers the same.
+func TestClipCreateIntoAFolderItMayNotWrite(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	locked := lockedFolder(t)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	for _, to := range []string{locked, filepath.Join(locked, "new"), filepath.Join(locked, "new", "deep")} {
+		for _, more := range [][]string{{"--dry-run"}, nil} {
+			code, env := trady(t, append([]string{"clip", "create", "ep1", "--to", to}, more...)...)
+			if c, msg, _ := errorOf(env); code != out.ExitError || c != codeWriteFailed || !strings.Contains(msg, locked) {
+				t.Errorf("--to %s %v: exit %d, %v", to, more, code, env["error"])
+			}
+		}
+	}
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("a run started: %v", runs)
+	}
+}
+
+// The plan and the result count one moment as one.
+func TestClipCreatePlanCountsMoments(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
+	plan := func(want string) {
+		t.Helper()
+		_, env := trady(t, "clip", "create", "ep1", "--to", t.TempDir(), "--dry-run")
+		if got := dataOf(env)["moments"]; got != want {
+			t.Errorf("moments %q, want %q", got, want)
+		}
+	}
+	addMoments(t, src, 1, false)
+	plan("1 saved by an earlier scoring")
+	pickWindow(t, src, 400, 430)
+	plan("1 picked with `trady moment add`")
+	pickWindow(t, src, 500, 530)
+	plan("2 picked with `trady moment add`")
+	if ms, _ := inventory.ListMoments(ctx, src.ID); len(ms) != 3 {
+		t.Fatalf("%d moments, want 3", len(ms))
+	}
+}
+
+// clip list keeps each clip on one short line: a line break in a path shows
+// as \n, and of what ffmpeg printed it shows the last line. JSON has all.
+func TestClipListKeepsEachClipOnOneLine(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	printed := "ffmpeg: exit status 1: ize=N/A\n  Stream #0:0: Video\nframe=1 fps=0\rframe=2 fps=0\n[in#0] Error opening input\n"
+	long := "ffmpeg: exit status 1: x\n" + strings.Repeat("y", 400)
+	for _, cl := range []inventory.Clip{
+		{Path: "/clips/a\nb.mp4", Status: "rendered"},
+		{Path: "/clips/c.mp4", Status: "failed", Note: printed},
+		{Path: "/clips/d.mp4", Status: "failed", Note: "/clips/d\ne.mp4 is there already"},
+		{Path: "/clips/f.mp4", Status: "failed", Note: long},
+	} {
+		cl.SourceID = src.ID
+		if _, err := inventory.AddClip(ctx, cl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, stdout, _ := tradyText(t, "clip", "list", "ep1")
+	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
+	if len(lines) != 5 {
+		t.Fatalf("%d lines, want a header and 4 clips:\n%s", len(lines), stdout)
+	}
+	for _, want := range []string{`/clips/a\nb.mp4`, "ffmpeg failed: [in#0] Error opening input\n", `/clips/d\ne.mp4 is there already`} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("no %q in:\n%s", want, stdout)
+		}
+	}
+	for _, l := range lines {
+		if len(l) > 200 {
+			t.Errorf("a line of %d characters", len(l))
+		}
+	}
+	_, env := trady(t, "clip", "list", "ep1")
+	if b := mustJSON(t, dataOf(env)); !strings.Contains(b, "Stream #0:0: Video") {
+		t.Errorf("JSON lost what ffmpeg printed: %s", b)
+	}
+}
+
+// The clip that --stop ends says so, and not what ffmpeg printed.
+func TestStoppedClipSaysItWasStopped(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	log := &runLog{w: &cancelAt{mark: "cutting clip 1", cancel: cancel}}
+	clipWork(ctx, src, map[string]string{"--to": t.TempDir(), "--style": media.DefaultStyle.Name, "--captions": captionsOff}, log)
+	clips, _ := inventory.ListClips(t.Context(), src.ID)
+	if len(clips) != 1 || clips[0].Status != "failed" || clips[0].Note != "the run was stopped before this clip was done" {
+		t.Errorf("clips %+v", clips)
+	}
+}
+
+// FILE_EXISTS keeps a path with a line break on one line.
+func TestFileExistsKeepsThePathOnOneLine(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	to := filepath.Join(t.TempDir(), lineBreakName("a", "b"))
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	_, env := trady(t, "clip", "create", "ep1", "--to", to)
+	if c, msg, _ := errorOf(env); c != codeFileExists || strings.Contains(msg, "\n") || !strings.Contains(msg, `a\nb`) {
+		t.Errorf("%s %q", c, msg)
+	}
+}
+
+// A run into another folder replaces the clip records, so Trady has no
+// record of the files in the first one. It says that, and not that it did
+// not make them; the file stays.
+func TestClipCreateBackIntoAnEarlierFolder(t *testing.T) {
+	_, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	a, b := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
+	for _, to := range []string{a, b} {
+		if code, env := trady(t, "clip", "create", "ep1", "--to", to); code != 0 {
+			t.Fatalf("--to %s: exit %d, %v", to, code, env)
+		}
+	}
+	code, env := trady(t, "clip", "create", "ep1", "--to", a, "--overwrite")
+	if c, _, hint := errorOf(env); code != out.ExitConflict || c != codeFileExists || !strings.Contains(hint, "Trady has no record of making it") || strings.Contains(hint, "did not make") {
+		t.Errorf("exit %d, %v", code, env["error"])
+	}
+	if files, _ := filepath.Glob(filepath.Join(a, "*.mp4")); len(files) != 1 {
+		t.Errorf("files in the first folder: %v", files)
+	}
+}
+
+// The write before a run leaves nothing behind, and says when it may not.
+func TestTryFolder(t *testing.T) {
+	dir := t.TempDir()
+	if e := tryFolder(dir); e != nil {
+		t.Errorf("a folder it may write: %v", e)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("it left %v", left)
+	}
+	if e := tryFolder(filepath.Join(dir, "missing")); e == nil || e.Code != codeWriteFailed {
+		t.Errorf("a folder that is not there: %v, want %s", e, codeWriteFailed)
 	}
 }

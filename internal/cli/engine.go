@@ -178,7 +178,7 @@ func (d engineListData) Text() string {
 	for _, r := range d.Engines {
 		state := "missing"
 		if r.Found {
-			state = out.SafeText(r.Path)
+			state = pathLine(r.Path)
 		}
 		fmt.Fprintf(&b, "%-12s %s\n", r.Name, state)
 		if r.Note != "" {
@@ -232,7 +232,7 @@ func (d engineTestData) Text() string {
 	for _, r := range d.Engines {
 		state := "works: " + out.SafeText(r.Version)
 		if !r.Works {
-			state = "does not work: " + out.SafeText(r.Note)
+			state = "does not work: " + pathLine(r.Note)
 		}
 		fmt.Fprintf(&b, "%-12s %s\n", r.Name, state)
 	}

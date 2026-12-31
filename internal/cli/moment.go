@@ -69,7 +69,11 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 	if local := sig.Local(); len(local) > 0 {
 		why += "; no peak in " + andList(local)
 	}
-	return media.SuggestMoments(src.ID, src.DurationSec), "evenly spaced windows, not analysed, so no score (" + why + ")"
+	even := media.SuggestMoments(src.ID, src.DurationSec)
+	if len(even) == 0 {
+		return even, "the recording is shorter than 5 seconds, too short for a moment"
+	}
+	return even, "evenly spaced windows, not analysed, so no score (" + why + ")"
 }
 
 // wordsNote says how the windows of a transcript in the language lang were
@@ -140,11 +144,11 @@ func readChat(path string) (media.ChatCounts, error) {
 	case err == nil:
 		return counts, nil
 	case errors.Is(err, fs.ErrNotExist):
-		return counts, errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
+		return counts, errc(codeFileNotFound, "no file at %s", pathLine(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
 	case errors.Is(err, media.ErrChatNotFile):
-		return counts, errc(codeFileNotFound, "%s is not a file", out.SafeText(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
+		return counts, errc(codeFileNotFound, "%s is not a file", pathLine(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
 	case errors.Is(err, media.ErrChatTooLarge), errors.Is(err, media.ErrChatUnknown):
-		return counts, errc(codeChatInvalid, "%s: %v", out.SafeText(abs), err)
+		return counts, errc(codeChatInvalid, "%s: %v", pathLine(abs), err)
 	}
 	return counts, errc(codeFileNotFound, "%v", err)
 }
@@ -167,7 +171,7 @@ func readSignals(ctx context.Context, src inventory.Source, named []media.Signal
 		case media.SignalChat:
 			parts, err = chatSignal(chat, src.DurationSec)
 			if chat.Skipped > 0 {
-				notes = append(notes, fmt.Sprintf("chat: %d lines of the file were skipped: broken, or a time before the recording or past 48 hours", chat.Skipped))
+				notes = append(notes, fmt.Sprintf("chat: %s of the file skipped: broken, or a time before the recording or past 48 hours", plural(chat.Skipped, "line")))
 			}
 		default:
 			continue
@@ -390,15 +394,17 @@ type signalsShown struct {
 func (d momentCreateData) Text() string {
 	notes := ""
 	for _, n := range d.SignalNotes {
-		notes += "\n" + out.SafeText(n)
+		notes += "\n" + pathLine(n)
 	}
 	if d.dryRun {
 		return fmt.Sprintf("would score %s of %s, %s; it would remove %s that %s not made again, with %s (files on disk would stay); windows made again keep their IDs and clips; %s would stay",
 			plural(d.Count, "moment"), out.SafeText(d.Source), d.Selection, plural(d.Replaced, "scored moment"), map[bool]string{true: "is", false: "are"}[d.Replaced == 1],
 			plural(d.ClipsDropped, "clip record"), plural(d.PickedCount, "picked moment")) + notes
 	}
-	s := fmt.Sprintf("%s of %s, %s%s\n%s", plural(d.Count, "moment"), out.SafeText(d.Source), d.Selection, notes,
-		momentListData{Count: len(d.Moments), Moments: d.Moments}.Text())
+	s := fmt.Sprintf("%s of %s, %s%s", plural(d.Count, "moment"), out.SafeText(d.Source), d.Selection, notes)
+	if d.Count > 0 { // the text of an empty list says to run this command
+		s += "\n" + momentListData{Count: len(d.Moments), Moments: d.Moments}.Text()
+	}
 	if d.ClipsDropped > 0 {
 		s += fmt.Sprintf("\nremoved %s of moments not made again; their files on disk stay", plural(d.ClipsDropped, "clip record"))
 	}

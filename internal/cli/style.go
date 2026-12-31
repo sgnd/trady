@@ -61,7 +61,7 @@ func (d styleShowData) Text() string {
 	s, h := d.Style, d.Style.Heading
 	from := "built in"
 	if !s.BuiltIn {
-		from = "file " + out.SafeText(s.File)
+		from = "file " + pathLine(s.File)
 	}
 	return fmt.Sprintf("name: %s (%s)\nabout: %s\nfont: %s, %g%% of the video's shorter side, bold %v, capitals %v\n"+
 		"colours: text %s, spoken word %s (%s), outline %s (%s), box %s\nposition: %s, %g%% of the height from the edge\nwords per line: %d\n"+
@@ -101,9 +101,9 @@ type styleExportData struct {
 
 func (d styleExportData) Text() string {
 	if d.dryRun {
-		return fmt.Sprintf("would write the style %s to %s", d.Style, out.SafeText(d.File))
+		return fmt.Sprintf("would write the style %s to %s", d.Style, pathLine(d.File))
 	}
-	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, out.SafeText(d.File), fileQuote(d.File))
+	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, pathLine(d.File), fileQuote(d.File))
 }
 
 // styleExport writes a style to a new file, the form `--style FILE` reads,
@@ -126,8 +126,11 @@ func styleExport(c call) int {
 	}
 	d := styleExportData{Style: s.Name, File: abs}
 	if _, serr := os.Lstat(abs); serr == nil {
-		return c.fail(errc(codeFileExists, "%s is there already; nothing was written", out.SafeText(abs)).
+		return c.fail(errc(codeFileExists, "%s is there already; nothing was written", pathLine(abs)).
 			WithHint("give another file with --to"))
+	}
+	if e := exportFolder(filepath.Dir(abs)); e != nil {
+		return c.fail(e)
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()
@@ -136,7 +139,7 @@ func styleExport(c call) int {
 		return 0
 	}
 	if werr := media.WriteFile(abs, s.JSON(), false); werr != nil {
-		return c.fail(errc(codeWriteFailed, "%v", werr))
+		return c.fail(errc(codeWriteFailed, "%s", pathLine(werr.Error())))
 	}
 	out.P.Print(d)
 	return 0
@@ -160,12 +163,12 @@ func findStyle(v string) (media.Style, string, *out.Error) {
 	s, err := media.ReadStyleFile(abs)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return s, "", errc(codeFileNotFound, "no style file at %s", out.SafeText(abs)).
+		return s, "", errc(codeFileNotFound, "no style file at %s", pathLine(abs)).
 			WithHint("write one with `trady style export highlight --to FILE`, then change it")
 	case errors.Is(err, media.ErrStyleInvalid):
-		return s, "", errc(codeStyleInvalid, "%s: %v", out.SafeText(abs), err)
+		return s, "", errc(codeStyleInvalid, "%s: %v", pathLine(abs), err)
 	case err != nil:
-		return s, "", errc(codeFileNotFound, "%s: %v", out.SafeText(abs), err)
+		return s, "", errc(codeFileNotFound, "%s: %v", pathLine(abs), err)
 	}
 	return s, abs, nil
 }

@@ -61,9 +61,9 @@ func (r skillResult) Text() string {
 		if r.dryRun && action != "unchanged" {
 			action = "would " + map[string]string{"created": "create", "updated": "update"}[action]
 		}
-		b.WriteString(action + "  " + out.SafeText(f.Path) + "\n")
+		b.WriteString(action + "  " + pathLine(f.Path) + "\n")
 		if f.Backup != "" {
-			b.WriteString("  old version kept as " + out.SafeText(f.Backup) + "\n")
+			b.WriteString("  old version kept as " + pathLine(f.Backup) + "\n")
 		}
 		changed = changed || f.Action != "unchanged"
 	}

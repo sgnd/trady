@@ -3,7 +3,9 @@
 Every command prints either:
 
 - text in a terminal (tables and lines for people), or
-- one JSON envelope when stdout is not a TTY, or with `-o json` / `TRADY_OUTPUT=json`.
+- one JSON envelope when its output is not a terminal (a pipe, a file, a
+  script), or with `-o json` / `TRADY_OUTPUT=json`. In JSON everything is in
+  that envelope, errors too, on stdout ([Errors](#errors)).
 
 ```json
 {
@@ -14,7 +16,10 @@ Every command prints either:
 }
 ```
 
-`-o` takes `json`, `text` or `auto`; any other value is a usage error.
+`-o json|text|auto` sets the format; any other value is a usage error.
+`auto`, the same as no `-o`, chooses between the two as above. `-o text`
+gives text in a pipe as well.
+
 Agents must set `TRADY_AGENT=1` if stdin looks like a TTY so Trady never prompts.
 Trady also treats the caller as an AI agent, and never prompts it, when
 stdin or stderr is not a terminal, when an ssh login comes from this
@@ -39,7 +44,8 @@ or add `--dry-run` to see its steps without changing anything. For a
 removal in a script, a person adds `--yes`, and the command removes the
 items without the question.
 A list cut at `--limit` sets `meta.truncated: true`, and in text prints a
-note on stderr. A command run with `--dry-run` sets `meta.dry_run: true`:
+note on stderr that says which items it shows: the first N, or for `status`
+the newest N. A command run with `--dry-run` sets `meta.dry_run: true`:
 its data says what it would change, and it changed nothing. Every command
 that changes something takes `--dry-run`.
 
@@ -151,14 +157,17 @@ stays cut, with a note in `clip list` that says why.
 
 ## Errors
 
-An error envelope has `ok: false` and `error` with `code`, `message` and
+In JSON an error goes to stdout, as every result does, not to stderr: read
+`ok` or the exit code. An error envelope has `ok: false` and `error` with
+`code`, `message` and
 `hint`; the hint is the next step. `trady schema` prints every code with
 its exit code, meaning and usual hint (`errors`). A code is
 `<SUBJECT>_<OUTCOME>`, as in Komando, and is never renamed once released.
 An error envelope may carry `data` too: a run still going says how to
 come back to it, and a run that failed gives its log.
 
-As text, an error goes to stderr in the shape Komando gives it: what
+As text (in a terminal, or with `-o text`), an error goes to stderr in the
+shape Komando gives it: what
 happened, the next step, then the code to look up. A stop for safety
 (exit 6) starts with `Stopped:` and says that nothing was changed.
 

@@ -45,15 +45,15 @@ type linkFetch struct {
 func (f *linkFetch) text(d sourceAddData) string {
 	var b strings.Builder
 	if d.dryRun {
-		fmt.Fprintf(&b, "would fetch %s with yt-dlp into %s\n", f.URL, out.SafeText(f.Folder))
+		fmt.Fprintf(&b, "would fetch %s with yt-dlp into %s\n", f.URL, pathLine(f.Folder))
 	} else {
 		for _, s := range d.Sources {
-			fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
+			fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), pathLine(s.Path))
 		}
 	}
 	fmt.Fprintf(&b, "%s\nrun: %s\n", f.Sent, out.SafeText(f.CommandLine))
 	if f.Info != "" {
-		fmt.Fprintf(&b, "info: %s\n", out.SafeText(f.Info))
+		fmt.Fprintf(&b, "info: %s\n", pathLine(f.Info))
 	}
 	if !d.dryRun && len(d.Sources) == 1 {
 		fmt.Fprintf(&b, "next: trady clip create %s", shellQuote(d.Sources[0].Name))
@@ -130,7 +130,7 @@ func sourceAddLink(c call) int {
 		return 0
 	}
 	if _, err := link.Check(c.ctx, exe); err != nil {
-		return c.fail(errc(codeEngineFailed, "yt-dlp is not run: %s", out.SafeText(err.Error())).
+		return c.fail(errc(codeEngineFailed, "yt-dlp is not run: %s", pathLine(err.Error())).
 			WithHint("update yt-dlp to " + link.Floor + " or newer: `trady engine install yt-dlp` shows how; `trady engine test yt-dlp` checks it"))
 	}
 	var probe inventory.Source
@@ -144,7 +144,7 @@ func sourceAddLink(c call) int {
 	var fe *link.FetchError
 	switch {
 	case errors.Is(err, link.ErrExists):
-		return c.fail(errc(codeFileExists, "the folder %s is there already; nothing was touched", out.SafeText(dir)).
+		return c.fail(errc(codeFileExists, "the folder %s is there already; nothing was touched", pathLine(dir)).
 			WithHint("run it again: each run picks a new folder"))
 	case errors.As(err, &fe):
 		return out.P.FailData(errc(codeLinkFetchFailed, "%s", fe.Reason), linkFailData{EngineOutput: fe.Output})

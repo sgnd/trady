@@ -243,7 +243,8 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 		if last != "" {
 			e.Message += "; its last line: " + last
 		}
-		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer" + nameNote(src.Name)
+		folder, folderNote := toFlag(givenTo(src, r.Flags["--to"]))
+		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + folder + "` again; `trady doctor` checks this computer" + nameNote(src.Name) + folderNote
 		_ = endRun(c.ctx, r.ID, "lost", nil, e) // without the record the run still shows as lost
 		return out.P.FailData(e, d)
 	}

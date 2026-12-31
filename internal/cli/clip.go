@@ -86,13 +86,14 @@ func clipCreate(c call) int {
 		sidecar = v
 	}
 	src, _ = sizeNow(c.ctx, src)
+	folder, folderNote := toFlag(c.vals["--to"])
 	frame, ok := media.ParseFrame(c.vals["--frame"])
 	if !ok {
 		return c.fail(c.usage("--frame is original, crop or blur, not %q", c.vals["--frame"]))
 	}
 	if frame != media.FrameOriginal && hasNoPicture(src) {
 		return c.fail(errc(codeFrameUnsupported, "%s has no picture, so it has no %s frame; no clip was cut", out.SafeText(src.Name), frame).
-			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + " --frame original`" + nameNote(src.Name)))
+			WithHint("cut it in its own frame: `trady clip create " + shellQuote(src.Name) + folder + " --frame original`" + nameNote(src.Name) + folderNote))
 	}
 	head, herr := parseHeading(c)
 	if herr != nil {
@@ -103,7 +104,7 @@ func clipCreate(c call) int {
 	}
 	if head.on() && hasNoPicture(src) {
 		return c.fail(errc(codeHeadingUnsupported, "%s has no picture, so its clips cannot get a heading; no clip was cut", out.SafeText(src.Name)).
-			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + "`" + nameNote(src.Name)))
+			WithHint("cut it without --heading, --heading-text and --heading-for: `trady clip create " + shellQuote(src.Name) + folder + "`" + nameNote(src.Name) + folderNote))
 	}
 	teaser := modeOff
 	if v := c.vals["--teaser"]; v != "" {
@@ -121,11 +122,11 @@ func clipCreate(c call) int {
 	}
 	if ff, _ := media.LookPath(); ff == "" {
 		return c.fail(errc(codeEngineMissing, "cutting clips of %s needs ffmpeg, which is not installed", src.Name).
-			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + "` again" + nameNote(src.Name)))
+			WithHint("`trady engine install ffmpeg` shows how to install it; then run `trady clip create " + shellQuote(src.Name) + folder + "` again" + nameNote(src.Name) + folderNote))
 	}
 	outDir := c.vals["--to"]
 	if outDir == "" {
-		outDir = filepath.Join(store.Path(""), "exports", src.ID)
+		outDir = exportsFolder(src)
 	}
 	abs, err := filepath.Abs(outDir)
 	if err != nil {
@@ -162,7 +163,7 @@ func clipCreate(c call) int {
 		if err != nil {
 			return c.fail(storeErr(err))
 		}
-		if e := checkTargets(targets, made, c.on("--overwrite"), src.Name); e != nil {
+		if e := checkTargets(targets, made, c.on("--overwrite"), src.Name, c.vals["--to"]); e != nil {
 			return c.fail(e)
 		}
 	}
@@ -186,20 +187,51 @@ func clipCreate(c call) int {
 		return 0
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
-		return c.fail(errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", out.SafeText(abs), out.SafeText(err.Error())))
+		return c.fail(errc(codeWriteFailed, "Trady cannot make the folder %s for the clips: %s", pathLine(abs), pathLine(err.Error())))
+	}
+	if e := tryFolder(abs); e != nil {
+		return c.fail(e)
 	}
 	return startRun(c, src, flags, wait)
 }
 
-// clipFolder checks before a run starts that dir is a folder, or can be
-// made one, so a --to that names a file stops here and not in the run.
+// exportsFolder is where the clips of src go without --to.
+func exportsFolder(src inventory.Source) string {
+	return filepath.Join(store.Path(""), "exports", src.ID)
+}
+
+// givenTo is the --to of a run that cuts src into dir, "" when dir is
+// the folder clips go to without it.
+func givenTo(src inventory.Source, dir string) string {
+	if abs, err := filepath.Abs(exportsFolder(src)); err == nil && abs == dir {
+		return ""
+	}
+	return dir
+}
+
+// toFlag is --to dir as a printed command has it after the name, and the
+// note that says which folder FILE stands for (fileNote); both are ""
+// without a dir.
+func toFlag(dir string) (words, note string) {
+	if dir == "" {
+		return "", ""
+	}
+	return " --to " + fileQuote(dir), fileNote(dir)
+}
+
+// clipFolder checks before a run starts that dir is a folder it may write
+// in, or can be made one, so a --to that names a file, or a folder this user
+// may not write in, stops here and not in the run.
 // The real run makes the folder after its last check, just before it
 // starts, so a refused run leaves no empty folder.
 func clipFolder(c call, dir string) *out.Error {
 	for p := dir; ; p = filepath.Dir(p) {
 		if st, err := os.Stat(p); err == nil {
 			if !st.IsDir() {
-				return c.usage("--to %s: %s is a file; give a folder for the clips", out.SafeText(dir), out.SafeText(p))
+				return c.usage("--to %s: %s is a file; give a folder for the clips", pathLine(dir), pathLine(p))
+			}
+			if err := mayWrite(p); err != nil {
+				return noClipFolder(p, err)
 			}
 			break
 		}
@@ -208,6 +240,21 @@ func clipFolder(c call, dir string) *out.Error {
 		}
 	}
 	return nil
+}
+
+// tryFolder makes a folder in dir and removes it, as a cut does, just
+// before a run starts: on Windows nothing else tells that dir may be written.
+func tryFolder(dir string) *out.Error {
+	tmp, err := os.MkdirTemp(dir, ".trady-cut-")
+	if err != nil {
+		return noClipFolder(dir, err)
+	}
+	_ = os.Remove(tmp) // empty, and made by the line above
+	return nil
+}
+
+func noClipFolder(dir string, err error) *out.Error {
+	return errc(codeWriteFailed, "Trady may not write in the folder %s (%s); no clip was cut", pathLine(dir), pathLine(err.Error()))
 }
 
 // clipPlan is what `clip create --dry-run` says the run would do.
@@ -427,9 +474,9 @@ func plannedMoments(ctx context.Context, src inventory.Source) ([]inventory.Mome
 	newTranscript := terr != nil && media.WhisperPath() != "" && media.ModelPath() != ""
 	switch {
 	case picked:
-		return cut, true, fmt.Sprintf("the %d picked with `trady moment add`", len(cut)), nil
+		return cut, true, fmt.Sprintf("%d picked with `trady moment add`", len(cut)), nil
 	case len(cut) > 0 && !newTranscript:
-		return cut, true, fmt.Sprintf("the %d an earlier scoring saved", len(cut)), nil
+		return cut, true, fmt.Sprintf("%d saved by an earlier scoring", len(cut)), nil
 	case newTranscript:
 		return nil, false, "scored from the transcript the run makes first", nil
 	}
@@ -555,8 +602,9 @@ func madeBy(clips []inventory.Clip) map[string]bool {
 
 // checkTargets refuses to write over a file that is there: only with
 // --overwrite, and only a file trady made (spec 7.2). Anything else stops
-// with FILE_EXISTS, and nothing is cut.
-func checkTargets(targets []string, made map[string]bool, overwrite bool, source string) *out.Error {
+// with FILE_EXISTS, and nothing is cut. to is the --to the person gave, for
+// the command in the hint.
+func checkTargets(targets []string, made map[string]bool, overwrite bool, source, to string) *out.Error {
 	for _, t := range targets {
 		if _, err := os.Lstat(t); err != nil {
 			continue
@@ -564,11 +612,12 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 		if overwrite && made[t] {
 			continue
 		}
-		e := errc(codeFileExists, "%s is there already; no clip was cut", out.SafeText(t))
+		e := errc(codeFileExists, "%s is there already; no clip was cut", pathLine(t))
 		if made[t] {
-			return e.WithHint("Trady made it: replace the clips with `trady clip create " + shellQuote(source) + " --overwrite`, or give another folder with --to" + nameNote(source))
+			folder, folderNote := toFlag(to)
+			return e.WithHint("Trady made it: replace the clips with `trady clip create " + shellQuote(source) + folder + " --overwrite`, or give another folder with --to" + nameNote(source) + folderNote)
 		}
-		return e.WithHint("Trady did not make it, so it never replaces it: give another folder with --to")
+		return e.WithHint(noRecord + "give another folder with --to")
 	}
 	return nil
 }
@@ -633,7 +682,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	}
 	made := madeBy(last)
 	overwrite := flags["--overwrite"] == "true"
-	if e := checkTargets(clipTargets(outDir, moments, srtWritten(ctx, mode, src, segs, lang, teaserOn), sidecar), made, overwrite, src.Name); e != nil {
+	if e := checkTargets(clipTargets(outDir, moments, srtWritten(ctx, mode, src, segs, lang, teaserOn), sidecar), made, overwrite, src.Name, givenTo(src, outDir)); e != nil {
 		return failed(e)
 	}
 	// the records go to the store also after a stop: they name the files
@@ -748,6 +797,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		if err != nil {
 			cl.Status = "failed"
 			cl.Note = err.Error()
+			if ctx.Err() != nil { // what ffmpeg printed until then explains nothing
+				cl.Note = "the run was stopped before this clip was done"
+			}
 			log.line("clip %d failed: %s", i+1, out.SafeText(cl.Note))
 		} else {
 			cl.Status = "rendered"
@@ -834,7 +886,7 @@ func writeSidecar(cl *inventory.Clip, on bool, made map[string]bool, overwrite b
 			note = cl.Note + "; " + note
 		}
 		cl.Note = note
-		log.line("clip %s: %s", out.SafeText(filepath.Base(cl.Path)), out.SafeText(note))
+		log.line("clip %s: %s", out.SafeText(filepath.Base(cl.Path)), pathLine(note))
 		return false
 	}
 	cl.Sidecar = path
@@ -1032,9 +1084,28 @@ func (d clipListData) Text() string {
 	for _, cl := range d.Clips {
 		extra := cl.Path
 		if extra == "" || cl.Status == "failed" {
-			extra = cl.Note
+			extra = shortNote(cl.Note)
 		}
-		fmt.Fprintf(&b, "%-10s %-8s %s\n", cl.Status, shortID(cl.MomentID), out.SafeText(extra))
+		fmt.Fprintf(&b, "%-10s %-8s %s\n", cl.Status, shortID(cl.MomentID), pathLine(extra))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// maxNote is how many characters of a note a row of `clip list` shows.
+const maxNote = 160
+
+// shortNote is the note of a clip for its row in `clip list`: of the many
+// lines ffmpeg printed the last one, which says what stopped it, and at most
+// maxNote characters. JSON has the whole note.
+func shortNote(note string) string {
+	if strings.HasPrefix(note, "ffmpeg") {
+		lines := strings.FieldsFunc(note, func(r rune) bool { return r == '\n' || r == '\r' })
+		if len(lines) > 1 {
+			note = "ffmpeg failed: " + strings.TrimSpace(lines[len(lines)-1])
+		}
+	}
+	if r := []rune(note); len(r) > maxNote {
+		return string(r[:maxNote-3]) + "..."
+	}
+	return note
 }

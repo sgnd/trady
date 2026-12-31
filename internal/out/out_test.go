@@ -72,7 +72,7 @@ func TestTruncatedListSaysSo(t *testing.T) {
 	var b bytes.Buffer
 	p := &Printer{Out: &b, Format: "json"}
 	p.Reset("source list")
-	p.Truncated(2)
+	p.Truncated(2, "first")
 	p.Print(map[string]int{"count": 2})
 	var e Envelope
 	if err := json.Unmarshal(b.Bytes(), &e); err != nil || !e.Meta.Truncated {
@@ -83,7 +83,7 @@ func TestTruncatedListSaysSo(t *testing.T) {
 	var errb bytes.Buffer
 	p = &Printer{Out: &b, Err: &errb, Format: "text"}
 	p.Reset("source list")
-	p.Truncated(2)
+	p.Truncated(2, "first")
 	p.Print("two rows")
 	if !strings.Contains(errb.String(), "showing the first 2; --limit 0 shows all") || strings.Contains(b.String(), "--limit") {
 		t.Fatalf("text note: stdout %q, stderr %q", b.String(), errb.String())

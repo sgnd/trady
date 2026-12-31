@@ -105,7 +105,7 @@ func TestExportReplacesOnlyTradysFile(t *testing.T) {
 		}
 	}
 	writeFile(t, to, "mine")
-	refused("a person's file", "Trady did not make it", "--overwrite")
+	refused("a person's file", "Trady has no record of making it", "--overwrite")
 	if err := os.Remove(to); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestExportReplacesOnlyTradysFile(t *testing.T) {
 	} else if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "two"}}); err != nil {
 		t.Fatal(err)
 	}
-	refused("the recording was removed", "Trady did not make it", "--overwrite")
+	refused("the recording was removed", "Trady has no record of making it", "--overwrite")
 }
 
 func TestExportNeverWritesThroughALink(t *testing.T) {
@@ -311,4 +311,32 @@ func TestExportSaysWhatItWroteWhenTheStoreFails(t *testing.T) {
 	if !strings.Contains(readFile(t, to), "one") {
 		t.Error("the file is not there")
 	}
+}
+
+// An export into a folder that is not there, or that may not be written,
+// fails, and its dry run fails the same way.
+func TestExportDryRunChecksTheFolder(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "one"}}); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 10, 40)
+	check := func(dir string) {
+		t.Helper()
+		for _, args := range [][]string{
+			{"transcript", "export", "ep1", "--to", filepath.Join(dir, "ep1.srt")},
+			{"moment", "export", "ep1", "--to", filepath.Join(dir, "ep1.csv")},
+			{"style", "export", "boxed", "--to", filepath.Join(dir, "boxed.json")},
+		} {
+			code, env := trady(t, append(args, "--dry-run")...)
+			runCode, runEnv := trady(t, args...)
+			c, msg, _ := errorOf(env)
+			rc, rmsg, _ := errorOf(runEnv)
+			if code != out.ExitError || code != runCode || c != codeWriteFailed || c != rc || msg != rmsg || !strings.Contains(msg, dir) {
+				t.Errorf("%v: dry run exit %d, %s %q; the run exit %d, %s %q", args, code, c, msg, runCode, rc, rmsg)
+			}
+		}
+	}
+	check(filepath.Join(t.TempDir(), "missing"))
+	check(lockedFolder(t))
 }

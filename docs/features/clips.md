@@ -86,7 +86,7 @@ the pauses, starts and ends on a sentence edge (from a subtitle file it can star
 any cue), and does not overlap another. There are fewer when the transcript has fewer such windows. The evenly spaced windows are 45
 seconds long, one for each full 90 seconds, also at least 1 and at most 8;
 a window shorter than 5 seconds is left out, so a recording shorter than
-that gets no moment.
+that gets no moment, and `moment create` says that it is too short.
 
 The cue words follow the language of the transcript. Trady has its own
 lists for English (`en`) and Indonesian (`id`): words of strong opinion
@@ -129,7 +129,9 @@ the new transcript. Each run replaces the clip records of the last one,
 each as it starts to write over that clip's file; a run that was stopped
 keeps the records of the files it did not reach.
 Clips are cut with ffmpeg. `clip create` exits 0 only when every clip
-exists. Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
+exists. A `--to` folder that you may not write in, or that cannot be made
+there, stops it with `WRITE_FAILED` (exit 1) before a run starts, and
+`--dry-run` says so too (on Windows only the run checks it). Without ffmpeg it starts nothing and fails with `ENGINE_MISSING`
 (exit 3); `trady engine install ffmpeg` shows how to install it. If ffmpeg
 is there but a cut fails, it fails with `RENDER_FAILED` (exit 1), and so
 does a recording shorter than 5 seconds, which has no moment to cut. With
@@ -154,8 +156,10 @@ A clip never goes over a file that is there. With `--overwrite`, `clip
 create` replaces a clip that a clip record says Trady made, and the `.srt`
 and `.json` beside it when the record says Trady wrote them, also one that a
 stopped run or a failed cut left; any other
-file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. `clip create --dry-run` lists the files it would
-write. When the recording has no transcript and whisper-cli or its model
+file stops the run with `FILE_EXISTS` (exit 8) before a clip is cut. The
+records are those of the last run: after a run into another `--to`, Trady
+has no record of making the clips in the first folder, so it leaves them as
+they are. `clip create --dry-run` lists the files it would write. When the recording has no transcript and whisper-cli or its model
 is missing, the run makes no captions: the dry run then says `captions:
 off` with the reason and lists no `.srt`. A moment with no speech gets no
 `.srt`, and the dry run lists none for it. When the run makes the
@@ -181,6 +185,10 @@ cut or a `--stop`. A hard stop (the process killed, a power cut) can leave
 one, with a partial clip in it. Trady does not remove such a folder later,
 since another run into the same folder may be using it: remove it by hand
 when no `clip create` runs there.
+
+`clip list` shows one line for each clip: its path, or a short note that says
+why it was not cut (of what ffmpeg printed, the last line). `-o json` has the
+whole note. The clip that a `--stop` ended says that the run was stopped.
 
 ## Signals
 
