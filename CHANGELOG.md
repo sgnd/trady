@@ -10,6 +10,8 @@ changes go into one release; not every merge gets a tag.
 
 ## [Unreleased]
 
+## v1.9.0 - 2027-01-01
+
 ### Added
 
 - `clip create` names every file it wrote by its full path: a `files` list in JSON and `wrote PATH` lines in text, also when a run is read back with `--attach`. A run that was stopped, failed partway or was lost names the files it finished too; a run that was killed may miss its last clip in the list. The default folder stays `~/.trady/exports/<recording ID>/`.
