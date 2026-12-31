@@ -1,6 +1,7 @@
 ---
 name: trady
 description: Local-first CLI for short captioned clips from long recordings. Use whenever the task involves Trady, local recordings, transcripts, moments, clips, or ~/.trady.
+license: AGPL-3.0-only
 ---
 
 # Trady
@@ -53,7 +54,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 - `trady model list`: list the whisper models, found or missing, with the commands that get each
 - `trady model test`: check each whisper model against its SHA-256
 - `trady model install`: show how to get a whisper model; with `--from FILE`, check a downloaded one against its SHA-256 and copy it in; you may run it
-- `trady agent skill install`: teach Claude Code, Codex, Cursor and Gemini CLI to use Trady (an agent may add `--project` or `--dry-run`)
+- `trady agent skill install`: teach Claude Code, Codex, Cursor, Gemini CLI, Cline, Kiro and Factory to use Trady (an agent may add `--project` or `--dry-run`)
 - `trady agent mcp start`: serve the commands as MCP tools on stdin and stdout; an MCP client starts it
 
 ## Rules
@@ -62,7 +63,7 @@ A command is `trady TYPE VERB NAME [ITEM] [flags]`. NAME is the recording's name
 2. Do not read or edit `~/.trady` or change `TRADY_HOME`.
 3. Flow: `source add NAME PATH`, then `clip create NAME`. `clip create` makes a missing transcript and missing moments itself; `transcript create` and `moment create` run those steps on their own. `FILE_UNSUPPORTED` (exit 2) from `source add` means ffprobe read the file and it holds no video or audio; nothing was added, so give another file.
 4. To choose the moments yourself: read `trady transcript read NAME`, then `trady moment add NAME --start SEC --end SEC --title TEXT` for each pick (5 to 180 seconds, no two overlapping, at most 8), then `clip create NAME`. It cuts exactly your picks. `trady moment remove NAME --picked` goes back to the scored moments.
-5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them. `engine install` prints that command too; `model install --from FILE` copies in a model the human downloaded, after checking its SHA-256.
+5. A missing program or model stops with `ENGINE_MISSING` or `MODEL_MISSING` (exit 3). Installing is for the human: `trady doctor` prints the exact command for each, and you show it to them. `engine install` prints that command too; `model install --from FILE` copies in a model the human downloaded, after checking its SHA-256. `base` is the one a transcript uses; for better text the human can get `small` or `medium` the same way, and a transcript uses it when `TRADY_WHISPER_MODEL` names its path.
 6. On `NEEDS_PERSON` (exit 6), ask the human. Do not retry with other flags on your own. Removing more than 3 moments at once (`--picked` or `--all`) stops with `CONFIRM_REQUIRED` (exit 6): ask the human, and add `--yes` only after they agree.
 7. Prefer `-o json` when branching on results, and read `error.code` and `error.hint`.
 8. `transcript create` and `clip create` are long runs. They wait `--wait` (1 minute) for the run; exit 7 (`RUN_WAIT_TIMEOUT`) means it still runs, and the result has its `run` ID and `next_from`. Come back with `trady clip create NAME --attach ID --offset N` (the hint has it); do not start a second run. `trady status` lists the runs; `--attach ID --stop` stops one.

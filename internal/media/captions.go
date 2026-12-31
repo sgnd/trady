@@ -92,7 +92,8 @@ func cleanWord(s string) string {
 // at a sentence end, a pause of more than wordPause or the end of a span,
 // and every word turns the spoken colour as the style's highlight says. Times are the
 // clip's own: they start at 0, and each span starts where the one before
-// it ends. width and height are the video's size (0 when unknown).
+// it ends. A line wider than the room between the side margins wraps.
+// width and height are the video's upright size (0 when unknown).
 // It returns "" when no word with a time falls in a span, so the caller
 // can use SRT instead.
 func ASS(segs []inventory.Segment, parts []Span, width, height int, st Style) string {
@@ -125,7 +126,7 @@ func ASS(segs []inventory.Segment, parts []Span, width, height int, st Style) st
 		width, height = 1920, 1080
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n", width, height)
+	fmt.Fprintf(&b, "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n", width, height)
 	b.WriteString("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
 	b.WriteString(st.assStyleLine(width, height) + "\n")
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")

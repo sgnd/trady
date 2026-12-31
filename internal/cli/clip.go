@@ -85,6 +85,7 @@ func clipCreate(c call) int {
 		}
 		sidecar = v
 	}
+	src, _ = sizeNow(c.ctx, src)
 	frame, ok := media.ParseFrame(c.vals["--frame"])
 	if !ok {
 		return c.fail(c.usage("--frame is original, crop or blur, not %q", c.vals["--frame"]))
@@ -167,6 +168,9 @@ func clipCreate(c call) int {
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()
+		if !known && len(media.SuggestMoments(src.ID, src.DurationSec)) == 0 {
+			return c.fail(noMomentToCut(src))
+		}
 		w, h := frame.Size(src.Width, src.Height)
 		captions := mode
 		if noCaptions != "" && mode != captionsOff {
@@ -370,6 +374,26 @@ func parseHeading(c call) (heading, *out.Error) {
 	return h, nil
 }
 
+// sizeNow is src with the size ffprobe reads from its file now, and
+// whether that differs from the record: an older Trady kept the stored size
+// of a turned picture. A file that gives no size keeps the one it had.
+func sizeNow(ctx context.Context, src inventory.Source) (inventory.Source, bool) {
+	pctx, cancel := media.WithTimeout(ctx)
+	defer cancel()
+	p, err := media.Probe(pctx, src.Path)
+	if err != nil || p.Width <= 0 || p.Height <= 0 || p.Width == src.Width && p.Height == src.Height {
+		return src, false
+	}
+	src.Width, src.Height = p.Width, p.Height
+	return src, true
+}
+
+// noMomentToCut is the failure of a recording too short for a moment.
+func noMomentToCut(src inventory.Source) *out.Error {
+	return errc(codeRenderFailed, "%s has no moment to cut: it is shorter than 5 seconds; no clip was cut", out.SafeText(src.Name)).
+		WithHint("add a longer recording with `trady source add NAME PATH`")
+}
+
 // hasNoPicture says whether ffprobe read the recording and found no video
 // in it. A recording ffprobe could not read may still have one.
 func hasNoPicture(src inventory.Source) bool {
@@ -561,7 +585,7 @@ func checkTargets(targets []string, made map[string]bool, overwrite bool, source
 // clip's file, and the rest once it has gone through every moment. A run
 // that is stopped keeps the records of the files it did not reach, and
 // each record names its file before the cut starts, so a later --overwrite
-// knows every file trady made. 0 of N clips cut is a failure, and k of N
+// knows every file trady made. No moment to cut and 0 of N clips cut are failures, and k of N
 // is partial: both end with RENDER_FAILED.
 func clipWork(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
 	ffmpeg, _ := media.LookPath()
@@ -589,6 +613,12 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		return failed(errc(codeError, "the run names an unknown frame %q", flags["--frame"]))
 	}
 	style = style.ForFrame(frame)
+	if now, changed := sizeNow(ctx, src); changed {
+		src = now
+		// the cut needs only the size it read; a record that cannot be
+		// written now is corrected by the next run
+		_ = inventory.SetSourceSize(ctx, src.ID, src.Width, src.Height)
+	}
 	width, height := frame.Size(src.Width, src.Height)
 	// a run started before --heading, --teaser and --loudness existed has none
 	head := headingOf(flags)
@@ -774,6 +804,8 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 	d := result()
 	msg := fmt.Sprintf("%d of %d clips rendered", rendered, len(moments))
 	switch {
+	case len(moments) == 0:
+		return workResult{status: "failed", data: d, err: noMomentToCut(src)}
 	case rendered == len(moments):
 		return workResult{status: "done", data: d}
 	case rendered == 0:

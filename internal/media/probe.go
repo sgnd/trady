@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,8 +39,8 @@ var ErrUnreadable = errors.New("cannot open the file")
 // says nothing of the file: it would not start, or it crashed.
 var ErrProbeFailed = errors.New("ffprobe stopped before it read the file")
 
-// Probe reads the length, size and codec of the recording at path with
-// ffprobe. Without ffprobe, or when its output cannot be read, the
+// Probe reads the length, size (upright, as it is shown) and codec of the
+// recording at path with ffprobe. Without ffprobe, or when its output cannot be read, the
 // recording is kept with a note. A file ffprobe cannot read, or one with
 // no audio and no video stream, gives ErrNotMedia, with what it found; a
 // file Trady may not open gives ErrUnreadable, and an ffprobe that would
@@ -104,6 +105,7 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 			CodecName string `json:"codec_name"`
 			Width     int    `json:"width"`
 			Height    int    `json:"height"`
+			rotation
 		} `json:"streams"`
 	}
 	if err := json.Unmarshal(buf.Bytes(), &raw); err != nil {
@@ -118,6 +120,9 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		hasStream = hasStream || s.CodecType == "audio" || s.CodecType == "video"
 		if s.CodecType == "video" {
 			out.Width, out.Height, out.Codec = s.Width, s.Height, s.CodecName
+			if s.quarterTurn() {
+				out.Width, out.Height = s.Height, s.Width
+			}
 			break
 		}
 	}
@@ -126,6 +131,29 @@ func Probe(ctx context.Context, path string) (inventory.Source, error) {
 		return out, fmt.Errorf("%w: %s", ErrNotMedia, out.ProbeNote)
 	}
 	return out, nil
+}
+
+// rotation is how a player turns a stored picture, as ffprobe prints it:
+// a phone stores a portrait recording as a landscape picture with a
+// quarter turn. It is the display matrix only: ffmpeg does not turn a
+// file that has just a rotate tag.
+type rotation struct {
+	SideData []struct {
+		Rotation *float64 `json:"rotation"`
+	} `json:"side_data_list"`
+}
+
+// quarterTurn says whether the picture is shown turned by 90 degrees
+// either way. ffmpeg turns it upright before any filter, so the size
+// Trady works with is the upright one.
+func (r rotation) quarterTurn() bool {
+	deg := 0.0
+	for _, d := range r.SideData {
+		if d.Rotation != nil {
+			deg = *d.Rotation
+		}
+	}
+	return math.Abs(math.Mod(math.Abs(deg), 180)-90) < 1 // the tolerance ffmpeg turns by
 }
 
 // input are ffmpeg's arguments that read the recording src: through the

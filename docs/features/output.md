@@ -24,8 +24,11 @@ whatever its value: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `GEMINI_CLI`,
 `AI_AGENT`, `KOMANDO_SSH_GATE` (set for a session through komando's ssh
 gate). This list, the same as komando's, cannot be complete.
 
-Two things are for a person: `config set links on`, and removing more than
-3 items at once without `--yes`. An agent signal (`TRADY_AGENT=1`, one of
+Three things are for a person: `config set links on`, removing more than
+3 items at once without `--yes`, and `agent skill install` for the home
+folder. That install is refused with `NEEDS_PERSON`, without a question,
+whenever Trady treats the caller as an agent: run it in a terminal, or add
+`--project` or `--dry-run`. For the other two, an agent signal (`TRADY_AGENT=1`, one of
 the variables, an ssh login from this computer) is refused with
 `NEEDS_PERSON` or `CONFIRM_REQUIRED`. A person who runs Trady from a script
 or with stdin or stderr piped, with no agent signal, is asked at the
@@ -134,6 +137,16 @@ its exit code, meaning and usual hint (`errors`). A code is
 `<SUBJECT>_<OUTCOME>`, as in Komando, and is never renamed once released.
 An error envelope may carry `data` too: a run still going says how to
 come back to it, and a run that failed gives its log.
+
+As text, an error goes to stderr in the shape Komando gives it: what
+happened, the next step, then the code to look up. A stop for safety
+(exit 6) starts with `Stopped:` and says that nothing was changed.
+
+```text
+Error: no recording named "ep1"
+Hint: see the names with `trady source list`
+(code SOURCE_NOT_FOUND, exit 3)
+```
 
 ## Exit codes
 

@@ -127,8 +127,30 @@ func TestFail(t *testing.T) {
 	if code := p.Fail(Usage("bad %s", "arg")); code != ExitUsage {
 		t.Fatalf("usage: exit %d", code)
 	}
-	if !strings.Contains(errb.String(), "USAGE: bad arg") || !strings.Contains(errb.String(), "hint:") {
-		t.Fatalf("usage text: %q", errb.String())
+	if want := "Error: bad arg\nHint: " + UsageHint + "\n(code USAGE, exit 2)\n"; errb.String() != want {
+		t.Fatalf("usage text: %q, want %q", errb.String(), want)
+	}
+}
+
+// As text a failure reads as komando's does: what happened, the next step,
+// then the code to look up. A stop for safety is no error: it says
+// Stopped and that nothing was changed, once.
+func TestFailTextShape(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("boom"), "Error: boom\nHint: " + ErrorHint + "\n(code ERROR, exit 1)\n"},
+		{Errf(ExitNotFound, "SOURCE_NOT_FOUND", "", "no recording named %q", "ep1"), "Error: no recording named \"ep1\"\n(code SOURCE_NOT_FOUND, exit 3)\n"},
+		{Errf(ExitPolicy, "CONFIRM_REQUIRED", "ask", "it needs a yes"), "Stopped: it needs a yes; nothing was changed\nHint: ask\n(code CONFIRM_REQUIRED, exit 6)\n"},
+		{Errf(ExitPolicy, "NEEDS_PERSON", "ask", "it needs a person; nothing was changed"), "Stopped: it needs a person; nothing was changed\nHint: ask\n(code NEEDS_PERSON, exit 6)\n"},
+	} {
+		var b bytes.Buffer
+		p := &Printer{Out: &b, Err: &b, Format: "text"}
+		p.Fail(c.err)
+		if b.String() != c.want {
+			t.Errorf("got  %q\nwant %q", b.String(), c.want)
+		}
 	}
 }
 
@@ -153,7 +175,7 @@ func TestFailWithData(t *testing.T) {
 	b.Reset()
 	p.Format = "text"
 	p.FailData(Errf(ExitTimeout, "RUN_WAIT_TIMEOUT", "attach", "still running"), textData("run abc"))
-	if b.String() != "run abc\n" || !strings.HasPrefix(e.String(), "RUN_WAIT_TIMEOUT: still running") {
+	if b.String() != "run abc\n" || !strings.HasPrefix(e.String(), "Error: still running\nHint: attach\n(code RUN_WAIT_TIMEOUT, exit 7)\n") {
 		t.Fatalf("text: %q %q", b.String(), e.String())
 	}
 }

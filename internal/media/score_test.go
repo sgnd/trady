@@ -2,6 +2,8 @@ package media
 
 import (
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -84,11 +86,20 @@ func TestTitle(t *testing.T) {
 	}
 }
 
+// The rule docs/features/clips.md gives: one moment for each full 2
+// minutes, at least 1 and at most 8.
 func TestMomentCount(t *testing.T) {
-	for dur, want := range map[float64]int{0: 1, 300: 2, 3600: 8} {
+	for dur, want := range map[float64]int{0: 1, 119: 1, 239: 1, 240: 2, 300: 2, 959: 7, 960: 8, 3600: 8} {
 		if got := MomentCount(dur); got != want {
 			t.Errorf("%v: got %d want %d", dur, got, want)
 		}
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "features", "clips.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "one for each full 2 minutes, at least 1 and at most 8"; !strings.Contains(strings.Join(strings.Fields(string(b)), " "), want) {
+		t.Errorf("clips.md does not say %q", want)
 	}
 }
 
