@@ -72,7 +72,7 @@ scored moments it did not make again went (their files stay), and
 `signal_notes` (why a signal it was asked for is not used, and what of a
 chat file was skipped) when `--signals` or `--chat` named more than the
 words, and each scored moment then has `signals`: `signal` (`words`,
-`loudness`, `chat` or `scene`), `part` (0 to 1; none for `words`) and
+`loudness`, `chat`, `scene` or `topic`), `part` (0 to 1; none for `words`) and
 `points`, what it added to the score ([clips.md](clips.md#signals)).
 Without them the result is as before.
 

@@ -34,8 +34,9 @@ const search = 1.5
 // windowStart and windowEnd). With quiet, each kept window then moves its
 // edges into the silence of the audio around them (quietStart, quietEnd).
 // With local signals (sig), each window also gets the points of their
-// parts in it (Signals.windowParts), and without the words (sig.NoWords)
-// it starts from baseScore; the moments then name what each signal added.
+// parts in it (Signals.windowParts) and of the topic changes at its edges
+// (Signals.topicPart), and without the words (sig.NoWords) it starts from
+// baseScore; the moments then name what each signal added.
 // The zero Signals scores by the words alone, as before signals came.
 // Without segments it returns nil.
 func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most int, quiet Quiet, sig Signals) []inventory.Moment {
@@ -73,7 +74,8 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 			}
 			if sig.extra() {
 				_, points := sig.windowParts(start, end)
-				score += points
+				_, topic := sig.topicPart(i, j)
+				score += points + topic
 			}
 			if !best.ok || score > best.score {
 				best = cand{start, end, score, i, j, true}
@@ -114,6 +116,11 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 			}
 			parts, _ := sig.windowParts(c.start, c.end)
 			signals = append(signals, parts...)
+			if sig.Topics != nil {
+				p, points := sig.topicPart(c.i, c.j)
+				part := round(p, 100)
+				signals = append(signals, inventory.MomentSignal{Signal: string(SignalTopic), Part: &part, Points: round(points, 10)})
+			}
 		}
 		if quiet != nil {
 			c.start = quietStart(segs, c.i, c.start, quiet)

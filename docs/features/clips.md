@@ -75,7 +75,7 @@ second span of it ends on a sentence end, it falls back to evenly spaced
 windows. Nothing analysed those, so they get no score (`score` 0, `-` in
 `moment list`) and the category `none`. The `selection` field in the
 result says which and why.
-`--signals` adds loudness, chat and scene changes to the score
+`--signals` adds loudness, chat, scene and topic changes to the score
 ([Signals](#signals)).
 
 How many moments it looks for follows the length of the recording: one
@@ -191,6 +191,7 @@ more. `--signals` names what scores the moments, joined by commas:
 trady moment create ep1 --signals words,loudness,scene
 trady moment create ep1 --chat ./ep1.live_chat.json   # words and chat
 trady moment create ep1 --signals loudness            # not the words
+trady moment create ep1 --signals words,topic         # edges where the topic changes
 ```
 
 Your existing moments and clips do not change. Without `--signals` and
@@ -207,10 +208,11 @@ Each signal is local and optional: no model, no network.
 | `loudness` | One ffmpeg run with the `ebur128` filter: the loudest momentary loudness of each second | 0 up to 3 LU over the recording's usual loudness (the median of its seconds above -70 LUFS), 1 from 12 LU over it: laughter, shouting, applause | 15 |
 | `chat` | The chat file of `--chat`, counted per second | The messages of the 10 seconds around it (5 before, 4 after) over their median for the recording; 1 from a rise of twice the median (at least 5 messages) | 20 |
 | `scene` | One ffmpeg run with the `scdet` filter, which scores every frame: the highest scene score of each second | 0 up to a score of 10, 1 from 40: a cut, a new scene | 10 |
+| `topic` | The transcript: where its words change ([Topic changes](#topic-changes)) | Not by the second: half for a clear change at the window's start and half for one at its end | 30 |
 
-A window's part of a signal is its highest second, and its score is the
-word score (40 without `words`) plus the points of each signal: 15 x
-loudness + 20 x chat + 10 x scene. The best windows that do not overlap
+A window's part of loudness, chat and scene is its highest second, and its
+score is the word score (40 without `words`) plus the points of each
+signal: 15 x loudness + 20 x chat + 10 x scene + 30 x topic. The best windows that do not overlap
 become the moments, as without signals. Each moment's `signals` field
 names what scored it: `words` with its points, and each other signal with
 its `part` and its `points`. The result's `signals` lists the signals
@@ -253,6 +255,29 @@ Each of loudness and scene is one more ffmpeg run over the recording. On
 a generated 10-minute recording (640x360, 25 frames a second) on an Apple
 silicon Mac, loudness took about 0.5 s and scene about 1.5 s; scene
 decodes every frame, so it grows with the size of the picture.
+
+### Topic changes
+
+`--signals words,topic` prefers moments that start and end where the talk
+moves to another topic, so a clip is less often the end of one story and
+the start of the next. It finds the changes by word overlap, without a
+model: at each edge between two segments of the transcript, it compares
+the words of the 45 seconds before with those of the 45 seconds after.
+Where they have clearly less in common than around the edges near by, the
+topic changes; two changes are at least 15 seconds apart. Words that any
+topic uses (`the`, `because`, `yang`, `karena`) do not count, in English
+and Indonesian together, since people mix them; an Indonesian ending
+(`-nya`, `-lah`, `-kah`, `-pun`) and an English `'s` or plural `s` are cut
+off first, so `rotinya` is `roti`. In another language every word counts,
+which finds fewer changes. The start and the end of the recording are no
+change.
+
+It is a preference, not a rule: a window with a much better word score
+still wins, and a moment is still 15 to 60 seconds long, so a longer topic
+gets a change at one edge at most. Then the edges move into the pauses as
+always. Without a transcript, or in one that keeps to one topic, the
+signal is left out with a note. It needs no word times, so it works for an
+imported subtitle file too.
 
 ## Edit list
 

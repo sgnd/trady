@@ -65,7 +65,7 @@ type Moment struct {
 
 // MomentSignal is what one signal added to the score of a scored moment.
 type MomentSignal struct {
-	Signal string   `json:"signal"`         // words, loudness, chat or scene
+	Signal string   `json:"signal"`         // words, loudness, chat, scene or topic
 	Part   *float64 `json:"part,omitempty"` // how strong it is in the moment, 0 to 1; none for the words
 	Points float64  `json:"points"`         // what it added to the score
 }
