@@ -137,7 +137,8 @@ whisper.cpp and a model, captions are burned in; `--style` and
 `--captions` change how ([captions.md](captions.md)). `--frame` cuts
 vertical 9:16 clips ([Vertical clips](#vertical-clips)). `--heading`
 draws the moment's title at the top ([Heading](#heading)), and `--teaser`
-plays the moment's peak before the clip ([Teaser](#teaser)), and `--loudness`
+plays the moment's peak before the clip ([Teaser](#teaser)),
+`--cut-pauses` cuts the silences between words short ([Pauses](#pauses)), and `--loudness`
 brings the clip's sound to one level ([Loudness](#loudness)). Beside each clip
 goes a `.json` that says what it is: the recording, the times, the
 moment, the frame, the captions and the words spoken
@@ -416,6 +417,41 @@ one picture and one sound. `--dry-run` shows the graph (`graph`):
 A recording without a picture is joined as sound only
 (`[0:a][1:a]concat=n=2:v=0:a=1[a]`). The sidecar names the teaser's span
 in the recording; the moment starts that many seconds into the clip.
+
+## Pauses
+
+`clip create --cut-pauses on` cuts each pause inside a clip short: a
+silence of 0.7 seconds or more between words becomes 0.3 seconds, half
+before the cut and half after it. It is off by default, so clips cut
+without it play as before.
+
+```bash
+trady clip create ep1 --cut-pauses on --dry-run   # how many pauses, how many seconds
+trady clip create ep1 --cut-pauses on
+```
+
+ffmpeg's `silencedetect` finds the silences in the sound (below -35 dB),
+since whisper.cpp's word times alone do not show them: a word often ends
+where the next one starts. The word times say which silence is a pause. One
+that holds a whole word is soft speech and stays. Laughter, applause or
+music between words is no silence, so it stays too. A silence at the start
+or the end of the moment stays, since a pick is cut at exactly the times
+you give.
+
+Everything in the clip runs on the clock without the pauses: the picture
+and the sound are cut at the same places in one ffmpeg run, the captions
+(burned in or in the `.srt`) come with their words, the heading goes when
+its time or the clip is over, and `--loudness` works on what is left. The
+teaser is chosen without the pauses, so it plays 2 to 3 seconds also when
+it runs over one. The moment itself does not change: `moment list` and
+`moment export` show it whole, and the sidecar's `pauses` lists what is
+not in the clip.
+
+A moment without word times keeps its pauses: Trady could not tell soft
+speech from silence there. That is so without a transcript, and with one
+imported from a subtitle file or made by v0.0.1. A clip whose sound ffmpeg
+could not read keeps them too. The clip is cut all the same, `clip list`
+notes why, and `pauses_note` in the result counts those clips.
 
 ## Loudness
 

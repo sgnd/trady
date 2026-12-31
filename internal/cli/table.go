@@ -45,6 +45,7 @@ var (
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
+	flagCutPauses   = flag{"--cut-pauses", "MODE", "on (each silence of 0.7 seconds or more between the words of a clip cut to 0.3 seconds) or off; off when not given"}
 	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, most replayed parts, language and link) and the subtitles beside the video"}
 )
 
@@ -230,10 +231,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style STYLE] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--loudness MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style STYLE] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--cut-pauses MODE] [--loudness MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagLoudness, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --style karaoke", "trady clip create ep1 --style ./brand.json", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --loudness on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagCutPauses, flagLoudness, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --style karaoke", "trady clip create ep1 --style ./brand.json", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --cut-pauses on", "trady clip create ep1 --loudness on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},

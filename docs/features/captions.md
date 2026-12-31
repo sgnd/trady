@@ -257,6 +257,7 @@ English.
 | Word times | Each word has its own | None |
 | Captions in a clip | Word by word, in the style | One plain line per segment; the style's word colours do not apply |
 | Teaser | Yes | None: a clip is cut without it, with a note |
+| `--cut-pauses on` | Yes | The pauses stay, with a note |
 | Scored moments | Edges by word | Edges by cue |
 
 A `.vtt` with a time inside its lines for each word is read by the line

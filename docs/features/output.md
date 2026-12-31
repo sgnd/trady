@@ -52,11 +52,16 @@ result. In text, the log shows as it comes.
 (the caption style's name) with `style_file` (the absolute path of the
 style file of `--style`; none for a built-in style), `frame`
 (`original`, `crop` or `blur`) with `width` and `height`, the size of each
-clip when it is known, `heading`, `teaser` and `loudness` (`on` or `off`), with
+clip when it is known, `heading`, `teaser`, `cut_pauses` and `loudness` (`on` or `off`), with
 `heading_note` when some clips got no heading because their moment has
 no title of its own or this ffmpeg has no libass, `teaser_note` when some clips got no teaser because
 their moment has no 2 to 3 seconds of speech with word times, and
-`sidecar` (`on` or `off`). Its result also has `out_dir`, the folder, and
+`sidecar` (`on` or `off`). With `--cut-pauses on` it also gives
+`pauses_cut` (how many pauses were cut short, over all clips),
+`pauses_sec` (how many seconds that took out of the moments) and
+`pauses_note` when some clips keep their pauses, and why; the `--dry-run`
+gives the same numbers when the moments and the transcript are there, and
+leaves them out when the run makes either first. Its result also has `out_dir`, the folder, and
 `files`, the full absolute path of every file the run wrote: each clip, and
 the `.srt` and `.json` beside it. It is an empty list when the run wrote
 none. As text, each file is a line `wrote PATH`. A run read back with
@@ -139,7 +144,8 @@ clip is, for a program that posts or files it, or an agent that picks one.
 | `frame`, `width`, `height` | The clip's frame and size; no size when the recording's size is not known |
 | `captions` | `mode` (`burn`, `file` or `off`, as asked), `style`, `burned` (the captions are in the picture), `srt`, the file name of the `.srt` beside the clip when Trady wrote one, and `style_file`, the file name of the style file without its folder when the style came from one |
 | `heading` | Only when the clip was cut with a heading: `text` as given, `start_sec` and `end_sec` (when it comes and goes, in seconds from the clip's start; it comes where the moment starts, after a teaser) and `burned` (it is in the picture) |
-| `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip |
+| `teaser` | Only when the clip opens with a teaser: its `start_sec` and `end_sec` in the recording; the moment starts `end_sec - start_sec` seconds into the clip, less the `pauses` between those two times |
+| `pauses` | Only when `--cut-pauses on` cut any: the `start_sec` and `end_sec` of each stretch of the recording that is not in the clip. The clip is that much shorter than `end_sec - start_sec` |
 | `loudness` | Only when the clip was cut with `--loudness on`: the ffmpeg filter that brought its sound to one level (`loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000`) |
 | `text` | The words spoken in the moment, from the transcript; empty without a transcript |
 | `signals` | Only when the moment was scored with `moment create --signals`: what each signal added to its score, as the moment has it ([clips.md](clips.md#signals)) |
