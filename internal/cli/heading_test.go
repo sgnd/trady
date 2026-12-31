@@ -78,7 +78,7 @@ func TestClipCreateHeadingTeaserFlags(t *testing.T) {
 		{[]string{"--heading-for", "Inf"}, "--heading-for is 1 to 60 seconds, or all"},
 		{[]string{"--heading-for", "ALL"}, "--heading-for is 1 to 60 seconds, or all"},
 		{[]string{"--heading-text", strings.Repeat("a", 121)}, "--heading-text is at most 120 characters"},
-		{[]string{"--heading-text", "two\nlines"}, "--heading-text must be plain text"},
+		{[]string{"--heading-text", "two\nlines"}, "--heading-text is plain text"},
 	}
 	for _, c := range cases {
 		code, env := trady(t, append([]string{"clip", "create", "ep1"}, c.args...)...)

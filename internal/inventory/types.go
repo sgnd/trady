@@ -96,14 +96,19 @@ type Word struct {
 	EndSec   float64 `json:"end_sec"`
 }
 
-// Transcript is the timed text of a source, made locally by whisper.cpp.
+// Transcript is the timed text of a source, made locally by whisper.cpp or
+// read from a subtitle file.
 type Transcript struct {
 	ID       string `json:"id"`
 	SourceID string `json:"source_id"`
-	Model    string `json:"model"`
+	Model    string `json:"model"` // whisper.cpp's model; "" for an imported transcript
+	// Imported is the form of the subtitle file the transcript was read
+	// from, srt or vtt; "" for one whisper.cpp made.
+	Imported string `json:"imported,omitempty"`
 	// Language is the code of the language of the speech: the one given
 	// with --language, else the one whisper.cpp found. Empty when neither
-	// is known, as in a transcript made before Trady kept it.
+	// is known, as in a transcript made before Trady kept it or one
+	// imported without --language.
 	Language  string    `json:"language,omitempty"`
 	Segments  []Segment `json:"segments"`
 	CreatedAt time.Time `json:"created_at"`

@@ -48,13 +48,17 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady source add`: add a recording (`NAME PATH`, or one or more paths), or a YouTube or TikTok link (`[NAME] LINK`, only when the human turned links on)
 - `trady source list`: list the recordings
 - `trady source show`: show a recording with its transcript, moments and clips
+- `trady source read`: read what yt-dlp saved beside a recording (title, chapters, most replayed parts, subtitles, live chat), with the command that uses each file; changes nothing
 - `trady source remove`: take a recording and its records out of Trady's list (files on disk stay; for a link, the folder Trady made for it goes)
 - `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
+- `trady transcript import`: use an .srt or .vtt file as the transcript (`--from FILE`, `--language CODE`), in place of the one it has; it has no word times
 - `trady transcript read`: print the transcript
+- `trady transcript export`: write the subtitles of the whole recording to one .srt file (`--to FILE`, `--overwrite`)
 - `trady transcript remove`: remove the transcript
 - `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
+- `trady moment export`: write the moments `clip create` would cut to one edit list for a video editor (`--to FILE.edl` or `FILE.csv`, `--overwrite`)
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
 - `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME|FILE`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--heading on|off` with `--heading-text TEXT` and `--heading-for SEC|all` for a line at the top, `--teaser on|off` for the moment's peak before the clip, `--loudness on|off` for one sound level, `--sidecar on|off`, `--overwrite`); a long run whose result has the full path of every file it wrote (`files`)
 - `trady style list`: list the caption styles

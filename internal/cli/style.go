@@ -79,7 +79,7 @@ func boxText(box string) string {
 }
 
 // styleNote says what a style does not cover.
-const styleNote = "a style shapes word-by-word captions and the heading; a transcript without word times gets one plain line per segment, and `trady transcript create` again gives it word times"
+const styleNote = "a style shapes word-by-word captions and the heading; a transcript without word times gets one plain line per segment, and `trady transcript create` gives it word times"
 
 func styleShow(c call) int {
 	if err := c.want("STYLE"); err != nil {
@@ -103,7 +103,7 @@ func (d styleExportData) Text() string {
 	if d.dryRun {
 		return fmt.Sprintf("would write the style %s to %s", d.Style, out.SafeText(d.File))
 	}
-	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, out.SafeText(d.File), shellQuote(d.File))
+	return fmt.Sprintf("wrote the style %s to %s\nnext: change it, then `trady clip create NAME --style %s`", d.Style, out.SafeText(d.File), fileQuote(d.File))
 }
 
 // styleExport writes a style to a new file, the form `--style FILE` reads,

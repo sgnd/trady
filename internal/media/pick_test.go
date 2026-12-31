@@ -1,6 +1,7 @@
 package media
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -70,3 +71,22 @@ func TestValidatePickAmong(t *testing.T) {
 }
 
 func nan() float64 { var z float64; return z / z }
+
+// The refusals say what a pick is, without blame.
+func TestPickMessagesSayTheRule(t *testing.T) {
+	for _, c := range []struct {
+		start, end, length float64
+		want               string
+	}{
+		{math.NaN(), 10, 0, "start and end are numbers of seconds"},
+		{-1, 10, 0, "start is 0 or later, not -1.0"},
+		{10, 10, 0, "end is after start, and 10.0 is not after 10.0"},
+		{10, 12, 0, "a clip is at least 5 seconds long"},
+		{0, 181, 0, "a clip is at most 180 seconds long"},
+		{590, 640, 600, "end (640.0) is past the end of the recording (600.0 seconds)"},
+	} {
+		if err := ValidatePick(c.start, c.end, c.length); err == nil || err.Error() != c.want {
+			t.Errorf("%g to %g: %v, want %q", c.start, c.end, err, c.want)
+		}
+	}
+}

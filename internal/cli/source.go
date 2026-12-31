@@ -66,7 +66,7 @@ func sourceAdd(c call) int {
 		_, err = inventory.GetSource(c.ctx, e.name)
 		if err == nil || taken[e.name] {
 			return c.fail(errc(codeSourceExists, "a recording named %q is in Trady's list already", e.name).
-				WithHint("give it another name: `trady source add NAME " + shellQuote(abs) + "`"))
+				WithHint("give it another name: `trady source add NAME " + fileQuote(abs) + "`" + fileNote(abs)))
 		}
 		if !isNotFound(err) {
 			return c.fail(storeErr(err))

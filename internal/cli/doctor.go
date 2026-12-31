@@ -78,20 +78,6 @@ func doctorModels(rows []modelRow) []modelRow {
 	return keep
 }
 
-// shellQuote quotes s for a POSIX shell only when it needs it. Control
-// characters show as text (out.SafeText), so a name from the store never
-// reaches the terminal as a terminal command.
-func shellQuote(s string) string {
-	if strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:~", r))
-	}) < 0 {
-		return s
-	}
-	// inside double quotes \ escapes " $ ` and \, so each is escaped; a
-	// name ending in \ would otherwise escape the closing quote
-	return `"` + out.SafeText(strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(s)) + `"`
-}
-
 func (d doctorData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "home: %s\n", out.SafeText(d.Home))
@@ -208,7 +194,7 @@ func homeWarning(dir string) string {
 	if ok, err := home.Private(dir); err == nil && ok {
 		return ""
 	}
-	fix := "run `chmod 700 " + shellQuote(dir) + "`"
+	fix := "run `chmod 700 " + fileQuote(dir) + "`"
 	if runtime.GOOS == "windows" {
 		fix = "in the folder's Properties, Security, leave access for your own account only, or use a TRADY_HOME inside your user folder"
 	}

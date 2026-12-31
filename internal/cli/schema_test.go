@@ -160,8 +160,8 @@ func TestSchemaOfSomeCommands(t *testing.T) {
 		t.Fatalf("schema moment add: exit %d, %v", code, env)
 	}
 	_, env = trady(t, "schema", "moment")
-	if cmds, _ := dataOf(env)["commands"].([]any); len(cmds) != 4 {
-		t.Errorf("schema moment: %d commands, want 4", len(cmds))
+	if cmds, _ := dataOf(env)["commands"].([]any); len(cmds) != 5 {
+		t.Errorf("schema moment: %d commands, want 5", len(cmds))
 	}
 	if code, _ := trady(t, "schema", "project"); code != out.ExitUsage {
 		t.Errorf("schema of a removed command: exit %d, want 2", code)

@@ -513,6 +513,7 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "out")
 	modelFile := filepath.Join(t.TempDir(), "good.bin")
 	writeFile(t, modelFile, string(fakeModel(t)))
+	subs := subtitleFile(t, "ep1.srt", talkSRT)
 	c := startMCP(t)
 	cases := []struct {
 		tool string
@@ -529,9 +530,14 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"source_list", nil, []string{"source", "list"}},
 		{"source_show", map[string]any{"name": "ep1"}, []string{"source", "show", "ep1"}},
 		{"source_show", map[string]any{"name": "nosuch"}, []string{"source", "show", "nosuch"}},
+		{"source_read", map[string]any{"name": "ep1"}, []string{"source", "read", "ep1"}},
 		{"source_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"source", "remove", "ep1", "--dry-run"}},
 		{"transcript_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "create", "ep1", "--dry-run"}},
+		{"transcript_import", map[string]any{"name": "ep1", "from": subs, "language": "id", "dry_run": true},
+			[]string{"transcript", "import", "ep1", "--from", subs, "--language", "id", "--dry-run"}},
 		{"transcript_read", map[string]any{"name": "ep1"}, []string{"transcript", "read", "ep1"}},
+		{"transcript_export", map[string]any{"name": "ep1", "to": filepath.Join(to, "ep1.srt"), "dry_run": true},
+			[]string{"transcript", "export", "ep1", "--to", filepath.Join(to, "ep1.srt"), "--dry-run"}},
 		{"transcript_remove", map[string]any{"name": "ep1", "dry_run": true}, []string{"transcript", "remove", "ep1", "--dry-run"}},
 		{"moment_create", map[string]any{"name": "ep1", "dry_run": true}, []string{"moment", "create", "ep1", "--dry-run"}},
 		{"moment_add", map[string]any{"name": "ep1", "start": 100, "end": 130.5, "title": "Why", "dry_run": true},
@@ -539,6 +545,8 @@ func TestMCPToolsAnswerAsTheirCommands(t *testing.T) {
 		{"moment_add", map[string]any{"name": "ep1", "start": 20, "end": 30, "dry_run": true},
 			[]string{"moment", "add", "ep1", "--start", "20", "--end", "30", "--dry-run"}},
 		{"moment_list", map[string]any{"name": "ep1"}, []string{"moment", "list", "ep1"}},
+		{"moment_export", map[string]any{"name": "ep1", "to": filepath.Join(to, "ep1.csv"), "dry_run": true},
+			[]string{"moment", "export", "ep1", "--to", filepath.Join(to, "ep1.csv"), "--dry-run"}},
 		{"moment_remove", map[string]any{"name": "ep1", "picked": true, "dry_run": true}, []string{"moment", "remove", "ep1", "--picked", "--dry-run"}},
 		{"clip_create", map[string]any{"name": "ep1", "to": to, "frame": "crop", "dry_run": true},
 			[]string{"clip", "create", "ep1", "--to", to, "--frame", "crop", "--dry-run"}},

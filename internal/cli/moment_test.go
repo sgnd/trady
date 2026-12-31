@@ -349,7 +349,7 @@ func TestCaptionsNoteSaysHow(t *testing.T) {
 		want string
 	}{
 		{captionsBurn, words, "burned in word by word, from the saved transcript (1 segment)"},
-		{captionsBurn, lines, "burned in one line per segment, from the saved transcript (1 segment); run `trady transcript create` again for word by word"},
+		{captionsBurn, lines, "burned in one line per segment, from the saved transcript (1 segment); the transcript has no word times; `trady transcript create` makes one that has"},
 		{captionsFile, words, "saved as an .srt beside each clip, from the saved transcript (1 segment)"},
 		{captionsOff, words, "off: --captions off"},
 		{captionsBurn, nil, "off: from the saved transcript"},

@@ -12,7 +12,7 @@ import (
 // SRT builds captions for the spans of the source a clip plays, in order
 // (a teaser, then the moment). Times in the file are the clip's own: they
 // start at 0, and each span starts where the one before it ends.
-// It returns "" when no segment falls in a span.
+// It returns "" when no segment with text falls in a span.
 func SRT(segs []inventory.Segment, parts []Span) string {
 	var b strings.Builder
 	n, offset := 0, 0.0
@@ -20,15 +20,27 @@ func SRT(segs []inventory.Segment, parts []Span) string {
 		for _, s := range segs {
 			from := math.Max(s.StartSec, p.Start)
 			to := math.Min(s.EndSec, p.End)
-			if to-from < 0.05 {
+			text := plainCaption(s.Text)
+			if to-from < 0.05 || text == "" {
 				continue
 			}
 			n++
-			fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", n, srtTime(from-p.Start+offset), srtTime(to-p.Start+offset), plainCaption(s.Text))
+			fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", n, srtTime(from-p.Start+offset), srtTime(to-p.Start+offset), text)
 		}
 		offset += p.End - p.Start
 	}
 	return b.String()
+}
+
+// WholeSRT is the transcript segs as one .srt on the recording's own
+// clock, one cue per segment as SRT makes them, and how many cues it has.
+func WholeSRT(segs []inventory.Segment) (string, int) {
+	end := 0.0
+	for _, s := range segs {
+		end = math.Max(end, s.EndSec)
+	}
+	srt := SRT(segs, []Span{{0, end}})
+	return srt, strings.Count(srt, " --> ") // plainCaption leaves no > in the text
 }
 
 // SpokenText is the text spoken in the window [start,end) of the source,

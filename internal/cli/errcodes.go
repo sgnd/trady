@@ -64,6 +64,7 @@ const (
 	codeNoFolder               = "NO_FOLDER"
 	codeWriteFailed            = "WRITE_FAILED"
 	codeChatInvalid            = "CHAT_INVALID"
+	codeSubtitleInvalid        = "SUBTITLE_INVALID"
 	codeLinkInvalid            = "LINK_INVALID"
 	codeLinksOnRequired        = "LINKS_ON_REQUIRED"
 	codeLinkFetchFailed        = "LINK_FETCH_FAILED"
@@ -75,6 +76,7 @@ var errorCodes = []errorCode{
 	{codeHeadingUnsupported, out.ExitUsage, "the recording has no picture, so its clips cannot get a heading", "cut it without --heading, --heading-text and --heading-for"},
 	{codeStyleInvalid, out.ExitUsage, "the style file of --style is not one Trady reads: not JSON, a key Trady does not know, or a value out of its range", "the message names the key; `trady style export highlight --to FILE` writes a file to start from; see docs/features/captions.md#style-files"},
 	{codeChatInvalid, out.ExitUsage, "the chat file of --chat is larger than 1 GiB, or none of its lines is a chat message in a form Trady reads", "give yt-dlp's live_chat.json, or a text file with one message a line that starts with its time (12.5 or 0:01:23); see docs/features/clips.md#signals"},
+	{codeSubtitleInvalid, out.ExitUsage, "the file of --from is no subtitle file Trady reads: no cue with times, text that is not UTF-8 or UTF-16, larger than 16 MiB, too many cues, or no spoken text within the recording", "give an .srt or .vtt file saved as UTF-8; see docs/features/captions.md#use-a-subtitle-file"},
 	{codeLinkInvalid, out.ExitUsage, "the link is not one Trady takes: only an http or https link to one YouTube or TikTok video, with no user name, password, port or IP address, in plain ASCII and at most 2048 bytes", "give a link such as https://www.youtube.com/watch?v=ID, https://youtu.be/ID or https://www.tiktok.com/@user/video/ID; see docs/features/links.md"},
 	{codeFileUnsupported, out.ExitUsage, "ffprobe read the file and it is no recording: it cannot read it as video or audio, or the file has no sound and no picture", "give a video or audio file; `ffprobe FILE` shows what is in it"},
 	{codeSourceNotFound, out.ExitNotFound, "no recording in Trady's list has that name", "see the names with `trady source list`"},

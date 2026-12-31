@@ -26,7 +26,7 @@ func titleProblem(title string) string {
 		return fmt.Sprintf("is at most %d characters", maxPickTitle)
 	}
 	if strings.ContainsFunc(title, unicode.IsControl) {
-		return "must be plain text, without control characters or line breaks"
+		return "is plain text, without control characters or line breaks"
 	}
 	return ""
 }
@@ -251,6 +251,24 @@ func quietIn(ctx context.Context, src inventory.Source) media.Quiet {
 	}
 }
 
+// momentsToCut are the moments of a recording that `clip create` cuts and
+// `moment export` writes: the picked ones when there are any, and picked is
+// true, else the scored ones.
+func momentsToCut(all []inventory.Moment) (cut []inventory.Moment, picked bool) {
+	var picks, scored []inventory.Moment
+	for _, m := range all {
+		if m.Picked {
+			picks = append(picks, m)
+		} else {
+			scored = append(scored, m)
+		}
+	}
+	if len(picks) > 0 {
+		return picks, true
+	}
+	return scored, false
+}
+
 // chooseMoments returns the moments `clip create` cuts: the picked ones
 // when there are any; else the scored ones already saved, unless rescore;
 // else new ones scored from segs in the language lang. The note says which.
@@ -259,19 +277,12 @@ func chooseMoments(ctx context.Context, src inventory.Source, segs []inventory.S
 	if err != nil {
 		return nil, "", err
 	}
-	var picks, scored []inventory.Moment
-	for _, m := range existing {
-		if m.Picked {
-			picks = append(picks, m)
-		} else {
-			scored = append(scored, m)
-		}
-	}
+	cut, picked := momentsToCut(existing)
 	switch {
-	case len(picks) > 0:
-		return picks, "picked with `trady moment add`", nil
-	case len(scored) > 0 && !rescore:
-		return scored, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again", nil
+	case picked:
+		return cut, "picked with `trady moment add`", nil
+	case len(cut) > 0 && !rescore:
+		return cut, "saved by an earlier scoring; `trady moment create " + shellQuote(src.Name) + "` scores again" + nameNote(src.Name), nil
 	}
 	moments, note, _, err := scoreMoments(ctx, src, segs, lang, media.Signals{})
 	return moments, note, err
@@ -496,7 +507,7 @@ type momentListData struct {
 
 func (d momentListData) Text() string {
 	if d.Count == 0 {
-		return "no moments yet: trady moment create " + shellQuote(d.source)
+		return "no moments yet: trady moment create " + shellQuote(d.source) + nameNote(d.source)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-8s %-6s %-12s %7s %7s  %s\n", "ID", "SCORE", "CATEGORY", "START", "END", "TITLE")
@@ -608,7 +619,7 @@ func findMoment(ctx context.Context, src inventory.Source, item string) (invento
 		return found[0], nil
 	case 0:
 		return inventory.Moment{}, errc(codeMomentNotFound, "recording %q has no moment %q", src.Name, item).
-			WithHint("see the IDs with `trady moment list " + shellQuote(src.Name) + "`")
+			WithHint("see the IDs with `trady moment list " + shellQuote(src.Name) + "`" + nameNote(src.Name))
 	}
 	return inventory.Moment{}, out.Usage("%q starts %d moment IDs; give more of it", item, len(found))
 }

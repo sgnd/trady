@@ -21,6 +21,15 @@ type Info struct {
 	Chapters   []Chapter `json:"chapters,omitempty"`
 	Language   string    `json:"language,omitempty"`
 	WebpageURL string    `json:"webpage_url,omitempty"`
+	Heatmap    []Heat    `json:"heatmap,omitempty"`
+}
+
+// Heat is how often viewers replay one part of the video, 0 to 1, against
+// its most replayed part.
+type Heat struct {
+	StartTime float64 `json:"start_time"`
+	EndTime   float64 `json:"end_time"`
+	Value     float64 `json:"value"`
 }
 
 // Chapter is one chapter of the video, as yt-dlp gives it.
@@ -33,6 +42,19 @@ type Chapter struct {
 // maxInfo is the largest info file Trady reads.
 const maxInfo = 64 << 20
 
+// ReadInfo reads the fields of Info from an info file, at most maxInfo of it.
+func ReadInfo(r io.Reader) (Info, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxInfo+1))
+	if err != nil {
+		return Info{}, err
+	}
+	if len(b) > maxInfo {
+		return Info{}, errors.New("the info file is larger than 64 MiB")
+	}
+	var info Info
+	return info, json.Unmarshal(b, &info)
+}
+
 // RewriteInfo reads the info file at path with a typed parser and writes
 // it again with only the fields of Info, owner-only (0600). A file it
 // cannot read is an error, and the caller removes it.
@@ -41,16 +63,9 @@ func RewriteInfo(path string) error {
 	if err != nil {
 		return err
 	}
-	b, err := io.ReadAll(io.LimitReader(f, maxInfo+1))
+	info, err := ReadInfo(f)
 	f.Close()
 	if err != nil {
-		return err
-	}
-	if len(b) > maxInfo {
-		return errors.New("the info file is larger than 64 MiB")
-	}
-	var info Info
-	if err := json.Unmarshal(b, &info); err != nil {
 		return err
 	}
 	out, err := json.MarshalIndent(info, "", "  ")

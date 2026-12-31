@@ -55,7 +55,7 @@ func useModel(m model, path string) string {
 	if m.File == media.DefaultModel {
 		return ""
 	}
-	return "a transcript uses this model once you set TRADY_WHISPER_MODEL to " + shellQuote(path)
+	return "a transcript uses this model once you set TRADY_WHISPER_MODEL to " + fileQuote(path) + fileNote(path)
 }
 
 func findModel(name string) (model, bool) {
@@ -418,7 +418,7 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	} else if !errors.Is(err, os.ErrNotExist) {
 		if !overwrite {
 			return d, errc(codeFileExists, "%s is there already and is not model %s", out.SafeText(target), m.Name).
-				WithHint("replace it with `trady model install " + m.Name + " --from " + shellQuote(from) + " --overwrite`")
+				WithHint("replace it with `trady model install " + m.Name + " --from " + fileQuote(from) + " --overwrite`" + fileNote(from))
 		}
 		d.Action = "replaced"
 	}

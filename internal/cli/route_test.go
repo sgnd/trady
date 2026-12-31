@@ -89,15 +89,18 @@ func TestStoredNameWithEscapePrintsSafely(t *testing.T) {
 	if _, err := inventory.AddSource(ctx, name, "/media/ep2.mp4", inventory.Source{DurationSec: 600}); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{
-		{"transcript", "read", name},
-		{"moment", "list", name},
-		{"moment", "remove", name, "nope0000"},
-		{"clip", "list", name},
-	} {
-		_, stdout, stderr := tradyText(t, args...)
-		if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
-			t.Errorf("%v: the name is not shown as visible text:\n%q\n%q", args, stdout, stderr)
+	for _, goos := range []string{"linux", "windows"} {
+		pasteFor(t, goos)
+		for _, args := range [][]string{
+			{"transcript", "read", name},
+			{"moment", "list", name},
+			{"moment", "remove", name, "nope0000"},
+			{"clip", "list", name},
+		} {
+			_, stdout, stderr := tradyText(t, args...)
+			if strings.Contains(stdout+stderr, "\x1b") || !strings.Contains(stdout+stderr, `"ep\e[31m"`) {
+				t.Errorf("%s: %v: the name is not shown as visible text:\n%q\n%q", goos, args, stdout, stderr)
+			}
 		}
 	}
 }
@@ -269,11 +272,15 @@ func TestEveryCommandPrintsText(t *testing.T) {
 		{[]string{"source", "add", "ep2", media}, "added ep2"},
 		{[]string{"source", "list"}, "ep1"},
 		{[]string{"source", "show", "ep1"}, "transcript: yes"},
+		{[]string{"source", "read", "ep2"}, "no info file, subtitles or live chat"},
 		{[]string{"transcript", "read", "ep1"}, "biggest mistake"},
 		{[]string{"transcript", "create", "ep2"}, "transcript of ep2: 1 segment,"},
+		{[]string{"transcript", "import", "ep2", "--from", subtitleFile(t, "ep2.srt", talkSRT)}, "imported the transcript of ep2"},
+		{[]string{"transcript", "export", "ep1", "--to", filepath.Join(t.TempDir(), "ep1.srt")}, "wrote the subtitles of ep1, 1 cue"},
 		{[]string{"moment", "create", "ep1"}, "scored from the transcript"},
 		{[]string{"moment", "add", "ep1", "--start", "300", "--end", "330"}, "picked Picked moment"},
 		{[]string{"moment", "list", "ep1"}, "picked"},
+		{[]string{"moment", "export", "ep1", "--to", filepath.Join(t.TempDir(), "ep1.csv")}, "wrote 1 picked moment of ep1"},
 		{[]string{"clip", "create", "ep1", "--to", t.TempDir()}, "cut 1 of 1 clips"},
 		{[]string{"clip", "list", "ep1"}, "rendered"},
 		{[]string{"moment", "remove", "ep1", "--picked"}, "removed 1 picked moment of ep1, with its clip records"},

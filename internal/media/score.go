@@ -39,68 +39,82 @@ const search = 1.5
 // The zero Signals scores by the words alone, as before signals came.
 // Without segments it returns nil.
 func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most int, quiet Quiet, sig Signals) []inventory.Moment {
-	cues := cuesFor(lang)
+	texts := make([]string, len(segs))
+	for i, seg := range segs {
+		texts[i] = seg.Text
+	}
+	counts := countCues(texts, cuesFor(lang))
 	type cand struct {
 		start, end float64
-		text       string
 		score      float64
-		cat        string
 		i, j       int
-		signals    []inventory.MomentSignal
+		ok         bool
 	}
-	var cands []cand
-	for i := range segs {
+	var picked []cand
+	// bestFrom is the first of the best windows that open on segs[i] and
+	// overlap none of the picked ones
+	bestFrom := func(i int) (best cand) {
 		start := windowStart(segs, i)
-		var text strings.Builder
 		for j := i; j < len(segs); j++ {
 			end := windowEnd(segs, j)
 			dur := end - start
 			if dur > maxClip {
 				break
 			}
-			text.WriteString(segs[j].Text)
-			text.WriteString(" ")
 			if dur < minClip || !sentenceEnd(segs[j].Text) {
 				continue
 			}
-			t := strings.TrimSpace(text.String())
-			score, cat := scoreText(t, dur, cues)
-			var signals []inventory.MomentSignal
+			if slices.ContainsFunc(picked, func(p cand) bool { return start < p.end && p.start < end }) {
+				continue
+			}
+			score := baseScore
+			if !sig.NoWords {
+				score, _ = counts.score(i, j+1, dur)
+			}
 			if sig.extra() {
-				if sig.NoWords {
-					score = baseScore
-				} else {
-					signals = append(signals, inventory.MomentSignal{Signal: string(SignalWords), Points: round(score-baseScore, 10)})
-				}
-				parts, points := sig.windowParts(start, end)
-				signals = append(signals, parts...)
+				_, points := sig.windowParts(start, end)
 				score += points
 			}
-			cands = append(cands, cand{start, end, t, score, cat, i, j, signals})
-		}
-	}
-	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score > cands[b].score })
-
-	var picked []cand
-	for _, c := range cands {
-		if len(picked) == most {
-			break
-		}
-		overlaps := false
-		for _, p := range picked {
-			if c.start < p.end && p.start < c.end {
-				overlaps = true
-				break
+			if !best.ok || score > best.score {
+				best = cand{start, end, score, i, j, true}
 			}
 		}
-		if !overlaps {
-			picked = append(picked, c)
+		return best
+	}
+	bests := make([]cand, len(segs))
+	for i := range segs {
+		bests[i] = bestFrom(i)
+	}
+	for len(picked) < most {
+		var top cand
+		for _, c := range bests {
+			if c.ok && (!top.ok || c.score > top.score) {
+				top = c
+			}
+		}
+		if !top.ok {
+			break
+		}
+		picked = append(picked, top)
+		for i, c := range bests {
+			if c.ok && c.start < top.end && top.start < c.end {
+				bests[i] = bestFrom(i)
+			}
 		}
 	}
 	sort.Slice(picked, func(a, b int) bool { return picked[a].start < picked[b].start })
 
 	out := make([]inventory.Moment, 0, len(picked))
 	for k, c := range picked {
+		words, cat := counts.score(c.i, c.j+1, c.end-c.start)
+		var signals []inventory.MomentSignal
+		if sig.extra() {
+			if !sig.NoWords {
+				signals = append(signals, inventory.MomentSignal{Signal: string(SignalWords), Points: round(words-baseScore, 10)})
+			}
+			parts, _ := sig.windowParts(c.start, c.end)
+			signals = append(signals, parts...)
+		}
 		if quiet != nil {
 			c.start = quietStart(segs, c.i, c.start, quiet)
 			c.end = quietEnd(segs, c.j, c.end, quiet)
@@ -111,12 +125,12 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 		}
 		out = append(out, inventory.Moment{
 			SourceID: sourceID,
-			Title:    title(c.text),
-			Category: c.cat,
+			Title:    title(strings.Join(texts[c.i:c.j+1], " ")),
+			Category: cat,
 			Score:    clamp(int(c.score), 1, 99),
 			StartSec: c.start,
 			EndSec:   c.end,
-			Signals:  c.signals,
+			Signals:  signals,
 		})
 	}
 	return out
@@ -124,12 +138,16 @@ func ScoreMoments(sourceID string, segs []inventory.Segment, lang string, most i
 
 // windowStart is where a window that opens on segs[i] starts: leadIn
 // before its first word, but not before the start of the word before it
-// or before 0. The end time of the word before says nothing: with -ml 1 it
+// or before 0, and not before the end of a segment without word times: its
+// speech can last to there. Else the end time of the word before says nothing: with -ml 1 it
 // is the start of the next word.
 func windowStart(segs []inventory.Segment, i int) float64 {
 	start := max(segs[i].StartSec-leadIn, 0)
 	if i > 0 {
 		start = max(start, min(lastWordStart(segs[i-1]), segs[i].StartSec))
+		if len(segs[i-1].Words) == 0 {
+			start = max(start, min(segs[i-1].EndSec, segs[i].StartSec))
+		}
 	}
 	return start
 }
@@ -137,9 +155,12 @@ func windowStart(segs []inventory.Segment, i int) float64 {
 // windowEnd is where a window that closes on segs[j] ends: at its last
 // word's end, but leadIn before the next segment's first word, and never
 // before its own last word starts.
+//
+// leadIn is for the late start of a word time: a segment without word times
+// ends at its own end.
 func windowEnd(segs []inventory.Segment, j int) float64 {
 	end := segs[j].EndSec
-	if j+1 < len(segs) {
+	if j+1 < len(segs) && len(segs[j].Words) > 0 {
 		end = max(min(end, segs[j+1].StartSec-leadIn), lastWordStart(segs[j]))
 	}
 	return end
@@ -148,11 +169,19 @@ func windowEnd(segs []inventory.Segment, j int) float64 {
 // quietStart moves the start of a window that opens on segs[i] into the
 // last silence of the audio before its first word, after the start of the
 // word before: leadIn before the speech starts, or the start of that
-// silence when it is shorter. Without such a silence the start stays.
+// silence when it is shorter. Without such a silence the start stays. When
+// the segment before has no word times, a silence inside it may be a pause
+// between its words, so only the time after its end is searched.
 func quietStart(segs []inventory.Segment, i int, start float64, quiet Quiet) float64 {
 	word, from := segs[i].StartSec, max(segs[i].StartSec-search, 0)
 	if i > 0 {
 		from = max(from, min(lastWordStart(segs[i-1]), word))
+		if len(segs[i-1].Words) == 0 {
+			from = max(from, min(segs[i-1].EndSec, word))
+		}
+	}
+	if from >= word {
+		return start
 	}
 	spans := quiet(from, word)
 	if len(spans) == 0 {
@@ -166,7 +195,9 @@ func quietStart(segs []inventory.Segment, i int, start float64, quiet Quiet) flo
 // silence of the audio after its last word starts and before the next
 // segment: leadIn after the speech ends, or the end of that silence when
 // it is shorter. A silence from the last word's start on (a soft
-// recording) does not show where the word ends, so the end stays.
+// recording) does not show where the word ends, so the end stays. When
+// segs[j] has no word times, a silence that ends inside it may be a pause
+// between its words, so the end stays too.
 func quietEnd(segs []inventory.Segment, j int, end float64, quiet Quiet) float64 {
 	from, to := lastWordStart(segs[j]), segs[j].EndSec+search
 	if j+1 < len(segs) {
@@ -177,6 +208,9 @@ func quietEnd(segs []inventory.Segment, j int, end float64, quiet Quiet) float64
 		return end
 	}
 	s := spans[len(spans)-1]
+	if len(segs[j].Words) == 0 && s.End < min(segs[j].EndSec, to) {
+		return end
+	}
 	return min(s.Start+leadIn, s.End)
 }
 
@@ -192,53 +226,114 @@ func lastWordStart(seg inventory.Segment) float64 {
 // scoreText scores a window of text that lasts dur seconds, and names its
 // category: the one with the most cue words, story when it has none.
 func scoreText(text string, dur float64, cues cueList) (float64, string) {
-	lower := strings.ToLower(text)
-	words := strings.Fields(lower)
+	return countCues([]string{text}, cues).score(0, 1, dur)
+}
+
+// maxPhrase is the most words a cue phrase has.
+const maxPhrase = 3
+
+// cueCounts are what the texts of a transcript's segments hold, added up
+// from the first one, so any window of them is scored by subtraction and
+// no text is read twice. Entry k of each is the sum before segment k, or
+// for hits before word k.
+type cueCounts struct {
+	words, questions, shouts, digits []int
+	// opens[k] says whether the first sentence end from segment k on is a
+	// question mark
+	opens []bool
+	// hits are, by category and by the words in the phrase less one, the
+	// cue phrases that start before word k
+	hits [][maxPhrase][]int
+}
+
+func countCues(texts []string, cues cueList) *cueCounts {
+	n := len(texts)
+	c := &cueCounts{words: make([]int, n+1), questions: make([]int, n+1), shouts: make([]int, n+1), digits: make([]int, n+1),
+		opens: make([]bool, n+1), hits: make([][maxPhrase][]int, len(categories))}
+	var words []string // without the punctuation around them
+	for i, text := range texts {
+		for _, w := range strings.Fields(strings.ToLower(text)) {
+			words = append(words, strings.TrimFunc(w, notLetter))
+		}
+		c.words[i+1] = len(words)
+		c.questions[i+1] = c.questions[i] + strings.Count(text, "?")
+		c.shouts[i+1] = c.shouts[i] + strings.Count(text, "!")
+		c.digits[i+1] = c.digits[i]
+		if strings.IndexFunc(text, unicode.IsDigit) >= 0 {
+			c.digits[i+1]++
+		}
+	}
+	for i := n - 1; i >= 0; i-- {
+		c.opens[i] = c.opens[i+1]
+		if k := strings.IndexAny(texts[i], ".?!"); k >= 0 {
+			c.opens[i] = texts[i][k] == '?'
+		}
+	}
+	for k, cat := range categories {
+		for l := range maxPhrase {
+			c.hits[k][l] = make([]int, len(words)+1)
+		}
+		for _, cue := range cues.words[cat] {
+			p := strings.Fields(cue)
+			hits := c.hits[k][len(p)-1]
+			for w := 0; w+len(p) <= len(words); w++ {
+				if phraseAt(words[w:], p, cues.endings) {
+					hits[w+1]++
+				}
+			}
+		}
+		for l := range maxPhrase {
+			for w := range words {
+				c.hits[k][l][w+1] += c.hits[k][l][w]
+			}
+		}
+	}
+	return c
+}
+
+// score scores the window of segments from to before end, which lasts dur
+// seconds, and names its category.
+func (c *cueCounts) score(from, end int, dur float64) (float64, string) {
 	score := baseScore
 	best, bestHits := "story", 0
-	for _, cat := range categories {
+	first, last := c.words[from], c.words[end]
+	for k, cat := range categories {
 		hits := 0
-		for _, cue := range cues.words[cat] {
-			hits += countPhrase(words, cue, cues.endings)
+		for l := range maxPhrase {
+			if last-l > first { // the phrase ends in the window too
+				hits += c.hits[k][l][last-l] - c.hits[k][l][first]
+			}
 		}
 		score += float64(min(hits, 4)) * 6
 		if hits > bestHits {
 			best, bestHits = cat, hits
 		}
 	}
-	score += float64(min(strings.Count(text, "?"), 2)) * 5
-	score += float64(min(strings.Count(text, "!"), 2)) * 3
-	if strings.IndexFunc(text, unicode.IsDigit) >= 0 {
+	questions := c.questions[end] - c.questions[from]
+	score += float64(min(questions, 2)) * 5
+	score += float64(min(c.shouts[end]-c.shouts[from], 2)) * 3
+	if c.digits[end] > c.digits[from] {
 		score += 5
 	}
 	// lively speech (about 2.5 words per second or more) scores higher
-	rate := float64(len(words)) / dur
+	rate := float64(last-first) / dur
 	score += min(rate, 3) * 5
 	// a window that opens with a question or a cue word hooks the viewer
-	if first := firstSentence(text); strings.HasSuffix(first, "?") {
+	if questions > 0 && c.opens[from] {
 		score += 6
 	}
 	return score, best
 }
 
-// countPhrase counts phrase in words. A word matches its cue word as it
-// is, or with one of endings after it.
-func countPhrase(words []string, phrase string, endings []string) int {
-	p := strings.Fields(phrase)
-	n := 0
-	for i := 0; i+len(p) <= len(words); i++ {
-		ok := true
-		for k, w := range p {
-			if !cueMatch(strings.TrimFunc(words[i+k], notLetter), w, endings) {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			n++
+// phraseAt says whether words start with phrase. A word matches its cue
+// word as it is, or with one of endings after it.
+func phraseAt(words, phrase, endings []string) bool {
+	for i, w := range phrase {
+		if !cueMatch(words[i], w, endings) {
+			return false
 		}
 	}
-	return n
+	return true
 }
 
 func cueMatch(word, cue string, endings []string) bool {

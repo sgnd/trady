@@ -40,12 +40,12 @@ var (
 	flagHeading     = flag{"--heading", "MODE", "on (the moment's title as a line at the top of the clip, in the caption style's font and colours) or off; off when not given"}
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from where the moment starts (after a teaser, when the clip has one): 1 to 60 seconds, or all for the whole moment; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
-	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; auto (whisper.cpp finds it) when not given"}
+	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; when not given, whisper.cpp finds it (auto), and an imported file's is not known"}
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
-	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, language and link) and the subtitles beside the video"}
+	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, most replayed parts, language and link) and the subtitles beside the video"}
 )
 
 // globalFlags work on every command.
@@ -125,9 +125,9 @@ func (c *command) flag(name string) (flag, bool) {
 
 // groups are the words that stand before a verb, with what they hold.
 var groups = map[string]string{
-	"source":      "Recordings in Trady's list: add, list, show, remove",
-	"transcript":  "The timed text of a recording: create, read, remove",
-	"moment":      "The parts of a recording worth cutting: score, pick, list, remove",
+	"source":      "Recordings in Trady's list: add, list, show, read what yt-dlp saved beside one, remove",
+	"transcript":  "The timed text of a recording: create, import, read, export, remove",
+	"moment":      "The parts of a recording worth cutting: score, pick, list, export, remove",
 	"clip":        "Short captioned clips cut from the moments: create, list",
 	"style":       "Caption styles, built in or in a file you change: list, show, export",
 	"engine":      "Programs Trady runs and never ships: ffmpeg, whisper-cli and yt-dlp",
@@ -184,6 +184,9 @@ func init() {
 		{Path: "source show", Usage: []string{"trady source show NAME"}, Short: "Show a recording with its transcript, moments and clips",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady source show ep1"}, run: sourceShow},
+		{Path: "source read", Usage: []string{"trady source read NAME"}, Short: "Read what yt-dlp saved beside a recording: info, subtitles, chat",
+			Tier: tierRead, Agent: agentMayRun,
+			Examples: []string{"trady source read ep1"}, run: sourceRead},
 		{Path: "source remove", Usage: []string{"trady source remove NAME [--dry-run]"}, Short: "Take a recording and its records out of Trady's list",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},
@@ -192,9 +195,17 @@ func init() {
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
 			Flags: append([]flag{flagLanguage}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
 			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
+		{Path: "transcript import", Usage: []string{"trady transcript import NAME --from FILE [--language CODE] [--dry-run]"},
+			Short: "Use an .srt or .vtt file as the transcript of a recording", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagFrom, flagLanguage, flagDryRun},
+			Examples: []string{"trady transcript import ep1 --from ./ep1.srt", "trady transcript import ep1 --from ./ep1.id.vtt --language id", "trady transcript import ep1 --from ./ep1.srt --dry-run"}, run: transcriptImport},
 		{Path: "transcript read", Usage: []string{"trady transcript read NAME"}, Short: "Print the transcript of a recording",
 			Tier: tierRead, Agent: agentMayRun,
 			Examples: []string{"trady transcript read ep1"}, run: transcriptRead},
+		{Path: "transcript export", Usage: []string{"trady transcript export NAME --to FILE [--overwrite] [--dry-run]"},
+			Short: "Write the subtitles of the whole recording to one .srt file", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagTo, flagOverwrite, flagDryRun},
+			Examples: []string{"trady transcript export ep1 --to ./ep1.srt", "trady transcript export ep1 --to ./ep1.srt --overwrite", "trady transcript export ep1 --to ./ep1.srt --dry-run"}, run: transcriptExport},
 		{Path: "transcript remove", Usage: []string{"trady transcript remove NAME [--dry-run]"}, Short: "Remove the transcript of a recording",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady transcript remove ep1", "trady transcript remove ep1 --dry-run"}, run: transcriptRemove},
@@ -209,6 +220,10 @@ func init() {
 		{Path: "moment list", Usage: []string{"trady moment list NAME [--limit N]"}, Short: "List the moments of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady moment list ep1"}, run: momentList},
+		{Path: "moment export", Usage: []string{"trady moment export NAME --to FILE [--overwrite] [--dry-run]"},
+			Short: "Write the moments to one edit list for a video editor: .edl or .csv", Tier: tierChange, Agent: agentMayRun,
+			Flags:    []flag{flagTo, flagOverwrite, flagDryRun},
+			Examples: []string{"trady moment export ep1 --to ./ep1.edl", "trady moment export ep1 --to ./ep1.csv --overwrite", "trady moment export ep1 --to ./ep1.edl --dry-run"}, run: momentExport},
 		{Path: "moment remove", Usage: []string{"trady moment remove NAME ITEM [--dry-run]", "trady moment remove NAME --picked [--yes] [--dry-run]", "trady moment remove NAME --all [--yes] [--dry-run]"},
 			Short: "Remove one moment, the picked moments or every moment", Tier: tierChange,
 			Agent:    "may run; more than 3 at once needs `--yes` after the person agrees (`CONFIRM_REQUIRED`)",

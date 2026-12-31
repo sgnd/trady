@@ -233,7 +233,7 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	}
 	for _, p := range job.Parts {
 		if p.End <= p.Start {
-			return res, fmt.Errorf("end must be after start")
+			return res, fmt.Errorf("end is not after start")
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(job.Out), 0o755); err != nil {

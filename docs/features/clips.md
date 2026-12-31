@@ -42,9 +42,10 @@ unknown.
 | Record | What it holds |
 |---|---|
 | `source` | Path of a local media file, plus duration and size when ffprobe is installed |
-| `transcript` | Timed text of a source, made locally (see [captions.md](captions.md)) |
+| `transcript` | Timed text of a source, made locally or read from a subtitle file (see [captions.md](captions.md)) |
 | `moment` | One window of a source, scored or picked |
 | `clip` | The file of one moment, named before its cut starts, the `.srt` and `.json` Trady wrote beside it, and whether it was rendered or why its cut failed |
+| `written` | One file an export command wrote: its path, size and SHA-256 |
 | `run` | One `clip create` or `transcript create`: what its worker does and how it ended; `trady status` lists them by start, oldest first, and `--limit N` shows the N newest |
 
 Moments, clips and runs hang on their source. `source remove` removes the
@@ -65,7 +66,9 @@ after the speech of its last word, so a clip neither opens inside its
 first word nor ends on the next one. Where the audio shows no pause, the
 moment starts a quarter of a second before its first word (never before
 the start of the word before it) and ends a quarter of a second before
-the next word, never before its own last word starts. Speech that runs on with only commas is split at a comma once a
+the next word, never before its own last word starts (a transcript
+without word times: never before the end of the segment before, and at the
+end of its own last one). Speech that runs on with only commas is split at a comma once a
 part passes 15 seconds, and at its longest pause before 30 seconds, so a
 window can start inside it. Without a transcript, or when no 15 to 60
 second span of it ends on a sentence end, it falls back to evenly spaced
@@ -79,8 +82,8 @@ How many moments it looks for follows the length of the recording: one
 for each full 2 minutes, at least 1 and at most 8. A recording of 5
 minutes gets up to 2 moments, and one of 16 minutes or longer up to 8.
 Each scored moment is 15 to 60 seconds long before its edges move into
-the pauses, starts and ends on a sentence edge, and does not overlap
-another. There are fewer when the transcript has fewer such windows. The evenly spaced windows are 45
+the pauses, starts and ends on a sentence edge (from a subtitle file it can start at
+any cue), and does not overlap another. There are fewer when the transcript has fewer such windows. The evenly spaced windows are 45
 seconds long, one for each full 90 seconds, also at least 1 and at most 8;
 a window shorter than 5 seconds is left out, so a recording shorter than
 that gets no moment.
@@ -96,6 +99,11 @@ words. An Indonesian word also counts with the particle
 need no words (questions, exclamations, numbers, speech pace), and
 `selection` says it was scored without cue words. A transcript without a
 language, made before Trady kept one, is scored in English as before.
+A transcript imported from a subtitle file
+([captions.md](captions.md#use-a-subtitle-file)) has no word times, so its
+windows sit on the edges of its cues: a moment ends with its last cue, and
+it can start in the middle of a sentence when a cue does. An edge moves only into a silence outside the
+cues, since one inside a cue can be a pause between its words.
 `moment create` replaces the scored moments of the last scoring. A
 window it makes again (the same start and end) keeps its moment ID and
 its clip records, so the clips Trady cut for it stay Trady's and
@@ -246,6 +254,38 @@ a generated 10-minute recording (640x360, 25 frames a second) on an Apple
 silicon Mac, loudness took about 0.5 s and scene about 1.5 s; scene
 decodes every frame, so it grows with the size of the picture.
 
+## Edit list
+
+```bash
+trady moment export ep1 --to ./ep1.edl
+trady moment export ep1 --to ./ep1.csv
+```
+
+`moment export` writes the moments `clip create` would cut (the picks when
+there are any, else the scored ones), in the order of the recording, to
+one file, so you can finish the cut in a video editor. Nothing is cut. The
+file's ending says the form:
+
+| Ending | What it is |
+|---|---|
+| `.edl` | A CMX 3600 edit list: one cut of picture and sound per moment, one after the other, with the recording's file name and the moment's title as comments. It needs ffprobe, for the frame rate |
+| `.csv` | A table: `moment` (the ID), `title`, `category`, `score`, `picked`, `start_sec`, `end_sec`, `duration_sec`, `start`, `end` (`H:MM:SS.mmm`) and `file`. It needs no program |
+
+An `.edl` counts in frames, so its times are rounded to the nearest one.
+Set the editor's timeline to the `frame_rate` in the result. The timecode is
+non-drop, and the recording's own clock is taken to start at
+`00:00:00:00`: with a camera file whose timecode starts elsewhere, or a
+recording with a changing frame rate, check the first cut, or use the
+`.csv`. A recording without a picture, one of 100 frames a second or
+more, and a moment that ends past 24 hours have no `.edl` (`USAGE`, exit
+2). In the `.csv`, a text that starts with `=`, `+`, `-` or `@`, or has one
+right after a `;`, gets a `'` before it, so a spreadsheet shows it and
+does not run it.
+
+A file that is there is replaced only with `--overwrite`, and only when
+it is still as Trady wrote it, as with
+[`transcript export`](captions.md#subtitles-of-the-whole-recording).
+
 ## Vertical clips
 
 `clip create --frame MODE` says which picture each clip gets:
@@ -335,7 +375,7 @@ wholly inside the moment. A teaser in the moment's first 3 seconds is
 taken only when no later one fits, since the clip plays those seconds
 right after it; between two teasers that score the same, the earlier one
 wins. A moment without 2 to 3 seconds of speech with word times (no
-transcript, a transcript made by v0.0.1, silence) is cut without a
+transcript, one imported from a subtitle file or made by v0.0.1, silence) is cut without a
 teaser: `clip list` notes why, and the result's `teaser_note` counts those
 clips.
 
@@ -413,8 +453,8 @@ trady clip create ep1 --attach ID --remove   # remove an ended run's log and rec
   When the worker did its work but could not write the result to the store,
   that line says why, and the lines `wrote PATH` before it name the files.
   The `result` of a lost run holds the clips it recorded before it ended.
-- While a run of a recording goes, `source remove`, `transcript remove`,
-  `moment remove`, `moment create` and `moment add` stop with
+- While a run of a recording goes, `source remove`, `transcript import`,
+  `transcript remove`, `moment remove`, `moment create` and `moment add` stop with
   `SOURCE_BUSY` (exit 8): the run's worker reads and writes those records.
 
 On Windows the worker starts detached from the console, and a job object

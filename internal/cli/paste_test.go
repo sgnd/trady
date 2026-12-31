@@ -33,6 +33,10 @@ func shellWords(line string) ([]string, error) {
 			w.WriteString(line[i+1 : i+1+end])
 			i += end + 1
 			in = true
+		case ch == '\\' && strings.HasPrefix(line[i+1:], "'"): // between two words in single quotes
+			i++
+			w.WriteByte(line[i])
+			in = true
 		case ch == '"':
 			i++
 			for ; i < len(line) && line[i] != '"'; i++ {

@@ -155,7 +155,7 @@ jobs:
 
   secret-scan:
     name: Secret scan
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch' # a run by hand has no new commits
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -163,5 +163,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Secret scan of the pull request's commits
+          fetch-tags: true
+      - name: Secret scan of the new commits
         run: sh scripts/secret-scan.sh

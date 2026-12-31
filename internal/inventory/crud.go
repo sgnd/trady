@@ -106,7 +106,8 @@ func SetSourceSize(ctx context.Context, id string, width, height int) error {
 }
 
 // RemoveSource takes a recording out of trady's list with every record that
-// hangs on it: its transcript, moments, clips and runs. Files on disk stay.
+// hangs on it: its transcript, moments, clips, runs and the records of the
+// files an export wrote. Files on disk stay.
 func RemoveSource(ctx context.Context, idOrName string) error {
 	s, err := GetSource(ctx, idOrName)
 	if err != nil {
@@ -129,23 +130,40 @@ func RemoveSource(ctx context.Context, idOrName string) error {
 			}
 		}
 	}
+	files, err := ListWritten(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if f.SourceID == s.ID {
+			if err := deleteID(ctx, f.ID); err != nil {
+				return err
+			}
+		}
+	}
 	return deleteID(ctx, s.ID)
 }
 
 // SaveTranscript stores the transcript of a source in the language lang
 // ("" when it is not known), replacing an older one.
 func SaveTranscript(ctx context.Context, sourceID, model, lang string, segs []Segment) (Transcript, error) {
-	id := ""
-	if old, err := GetTranscript(ctx, sourceID); err == nil {
-		id = old.ID
-	} else {
-		var err error
-		if id, err = sealrow.NewID(); err != nil {
-			return Transcript{}, err
-		}
+	return saveTranscript(ctx, Transcript{SourceID: sourceID, Model: model, Language: lang, Segments: segs})
+}
+
+// ImportTranscript stores the segments read from a subtitle file of the
+// given format as the transcript of a source, replacing an older one.
+func ImportTranscript(ctx context.Context, sourceID, format, lang string, segs []Segment) (Transcript, error) {
+	return saveTranscript(ctx, Transcript{SourceID: sourceID, Imported: format, Language: lang, Segments: segs})
+}
+
+func saveTranscript(ctx context.Context, t Transcript) (Transcript, error) {
+	if old, err := GetTranscript(ctx, t.SourceID); err == nil {
+		t.ID = old.ID
+	} else if t.ID, err = sealrow.NewID(); err != nil {
+		return Transcript{}, err
 	}
-	t := Transcript{ID: id, SourceID: sourceID, Model: model, Language: lang, Segments: segs, CreatedAt: time.Now().UTC()}
-	_, err := putJSON(ctx, TypeTranscript, id, t)
+	t.CreatedAt = time.Now().UTC()
+	_, err := putJSON(ctx, TypeTranscript, t.ID, t)
 	return t, err
 }
 
