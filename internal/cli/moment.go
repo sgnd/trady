@@ -137,7 +137,7 @@ func momentSignals(c call) ([]media.Signal, string, error) {
 func readChat(path string) (media.ChatCounts, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return media.ChatCounts{}, errc(codeFileNotFound, "%v", err)
+		return media.ChatCounts{}, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 	}
 	counts, err := media.ReadChat(abs)
 	switch {
@@ -148,9 +148,9 @@ func readChat(path string) (media.ChatCounts, error) {
 	case errors.Is(err, media.ErrChatNotFile):
 		return counts, errc(codeFileNotFound, "%s is not a file", pathLine(abs)).WithHint("give the path of the chat file, such as yt-dlp's .live_chat.json")
 	case errors.Is(err, media.ErrChatTooLarge), errors.Is(err, media.ErrChatUnknown):
-		return counts, errc(codeChatInvalid, "%s: %v", pathLine(abs), err)
+		return counts, errc(codeChatInvalid, "%s: %v", pathLine(abs), pathLine(err.Error()))
 	}
-	return counts, errc(codeFileNotFound, "%v", err)
+	return counts, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 }
 
 // readSignals reads the local signals of src that named lists, one ffmpeg

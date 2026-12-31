@@ -290,3 +290,14 @@ func TestFromThisComputer(t *testing.T) {
 		}
 	}
 }
+
+// An error without a code of its own keeps a path in it on one line.
+func TestPlainErrorStaysOnOneLine(t *testing.T) {
+	var b bytes.Buffer
+	p := &Printer{Out: &b, Format: "json"}
+	p.Fail(errors.New("open /media/a\nb: permission denied"))
+	var e Envelope
+	if err := json.Unmarshal(b.Bytes(), &e); err != nil || e.Error == nil || e.Error.Message != `open /media/a\nb: permission denied` {
+		t.Errorf("%s (%v)", b.String(), err)
+	}
+}

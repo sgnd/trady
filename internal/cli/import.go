@@ -63,7 +63,7 @@ func readSubtitles(path string, durationSec float64) (string, media.Subtitles, e
 	const hint = "give the path of an .srt or .vtt file"
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", media.Subtitles{}, errc(codeFileNotFound, "%v", err)
+		return "", media.Subtitles{}, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 	}
 	subs, err := media.ReadSubtitles(abs, durationSec)
 	var pe *fs.PathError
@@ -71,13 +71,13 @@ func readSubtitles(path string, durationSec float64) (string, media.Subtitles, e
 	case err == nil:
 		return abs, subs, nil
 	case media.SubtitleError(err):
-		return abs, subs, errc(codeSubtitleInvalid, "%s: %v", pathLine(abs), err)
+		return abs, subs, errc(codeSubtitleInvalid, "%s: %v", pathLine(abs), pathLine(err.Error()))
 	case errors.Is(err, fs.ErrNotExist):
 		return abs, subs, errc(codeFileNotFound, "no file at %s", pathLine(abs)).WithHint(hint)
 	case errors.As(err, &pe):
 		err = pe.Err // the message names the path
 	}
-	return abs, subs, errc(codeFileNotFound, "%s: %v", pathLine(abs), err).WithHint(hint)
+	return abs, subs, errc(codeFileNotFound, "%s: %v", pathLine(abs), pathLine(err.Error())).WithHint(hint)
 }
 
 // importNote says what the transcript made of subs lacks, and what of the

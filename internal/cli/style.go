@@ -158,7 +158,7 @@ func findStyle(v string) (media.Style, string, *out.Error) {
 	}
 	abs, err := filepath.Abs(v)
 	if err != nil {
-		return media.Style{}, "", errc(codeFileNotFound, "%s: %v", out.SafeText(v), err)
+		return media.Style{}, "", errc(codeFileNotFound, "%s: %v", out.SafeText(v), pathLine(err.Error()))
 	}
 	s, err := media.ReadStyleFile(abs)
 	switch {
@@ -166,9 +166,9 @@ func findStyle(v string) (media.Style, string, *out.Error) {
 		return s, "", errc(codeFileNotFound, "no style file at %s", pathLine(abs)).
 			WithHint("write one with `trady style export highlight --to FILE`, then change it")
 	case errors.Is(err, media.ErrStyleInvalid):
-		return s, "", errc(codeStyleInvalid, "%s: %v", pathLine(abs), err)
+		return s, "", errc(codeStyleInvalid, "%s: %v", pathLine(abs), pathLine(err.Error()))
 	case err != nil:
-		return s, "", errc(codeFileNotFound, "%s: %v", pathLine(abs), err)
+		return s, "", errc(codeFileNotFound, "%s: %v", pathLine(abs), pathLine(err.Error()))
 	}
 	return s, abs, nil
 }
@@ -179,7 +179,7 @@ func styleOf(flags map[string]string) (media.Style, *out.Error) {
 	if data, ok := flags["--style-json"]; ok {
 		s, err := media.ParseStyle([]byte(data))
 		if err != nil {
-			return s, errc(codeStyleInvalid, "the run's style: %v", err)
+			return s, errc(codeStyleInvalid, "the run's style: %v", pathLine(err.Error()))
 		}
 		return s, nil
 	}

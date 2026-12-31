@@ -341,7 +341,7 @@ func modelInstall(c call) int {
 	dry := c.on("--dry-run")
 	dir, err := modelsDir()
 	if err != nil {
-		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", err))
+		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", pathLine(err.Error())))
 	}
 	target := filepath.Join(dir, m.File)
 	if dry {
@@ -378,7 +378,7 @@ func modelInstall(c call) int {
 func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, *out.Error) {
 	abs, err := filepath.Abs(from)
 	if err != nil {
-		return modelCopied{}, errc(codeFileNotFound, "%v", err)
+		return modelCopied{}, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 	}
 	// m.Size and m.SHA256 come from trady's own model list, never from the
 	// file or anything beside it, so only a listed model is copied in
@@ -425,7 +425,7 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	if dry {
 		sum, err := fileSHA256(abs, m.Size)
 		if err != nil {
-			return d, errc(codeFileNotFound, "%v", err)
+			return d, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 		}
 		if sum != m.SHA256 {
 			return d, mismatch("its checksum is " + sum)
@@ -433,11 +433,11 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 		return d, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return d, errc(codeWriteFailed, "%v", err)
+		return d, errc(codeWriteFailed, "%v", pathLine(err.Error()))
 	}
 	sum, err := copyChecked(abs, target, m.Size, m.SHA256)
 	if err != nil {
-		return d, errc(codeWriteFailed, "%v", err)
+		return d, errc(codeWriteFailed, "%v", pathLine(err.Error()))
 	}
 	if sum != m.SHA256 {
 		return d, mismatch("its checksum is " + sum)

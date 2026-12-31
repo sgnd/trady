@@ -207,7 +207,8 @@ func (p *Printer) FailData(err error, data any) int {
 	defer p.mu.Unlock()
 	e, ok := err.(*Error)
 	if !ok {
-		e = Errf(ExitError, "ERROR", ErrorHint, "%v", err)
+		// a path in it may have a line break; the message stays on one line
+		e = Errf(ExitError, "ERROR", ErrorHint, "%s", strings.ReplaceAll(SafeText(err.Error()), "\n", `\n`))
 	}
 	if e.Exit == 0 {
 		e.Exit = ExitError

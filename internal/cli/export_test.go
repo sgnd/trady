@@ -340,3 +340,57 @@ func TestExportDryRunChecksTheFolder(t *testing.T) {
 	check(filepath.Join(t.TempDir(), "missing"))
 	check(lockedFolder(t))
 }
+
+// What the system says of a file it may not open or make has the path in
+// it: a line break there shows as \n too.
+func TestSystemErrorsKeepThePathOnOneLine(t *testing.T) {
+	locked := lockedFolder(t) // skips where a folder or file cannot be locked
+	withRecording(t, 600)
+	body := fakeModel(t)
+	dir := filepath.Join(t.TempDir(), "a\nb")
+	for _, f := range []string{"chat.txt", "brand.json", "model.bin"} {
+		writeFile(t, filepath.Join(dir, f), string(body))
+		if err := os.Chmod(filepath.Join(dir, f), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(code int, env map[string]any, want string) {
+		t.Helper()
+		if c, msg, _ := errorOf(env); code == 0 || c != want || strings.Contains(msg, "\n") || !strings.Contains(msg, `a\nb`) {
+			t.Errorf("exit %d, %s %q, want %s with the path on one line", code, c, msg, want)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"moment", "create", "ep1", "--chat", filepath.Join(dir, "chat.txt")}, codeFileNotFound},
+		{[]string{"style", "show", filepath.Join(dir, "brand.json")}, codeFileNotFound},
+		{[]string{"model", "install", "base", "--from", filepath.Join(dir, "model.bin"), "--dry-run"}, codeFileNotFound},
+		{[]string{"model", "install", "base", "--from", filepath.Join(dir, "model.bin")}, codeWriteFailed},
+	} {
+		code, env := trady(t, c.args...)
+		check(code, env, c.want)
+	}
+
+	fakeHome(t)
+	linked, full := filepath.Join(dir, "linked"), filepath.Join(dir, "full")
+	for _, d := range []string{linked, full} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(locked, filepath.Join(linked, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(linked)
+	code, env := runInstall(t, false, "--project")
+	check(code, env, codeWriteFailed)
+	t.Chdir(full)
+	if err := os.Chmod(full, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(full, 0o700) })
+	code, env = runInstall(t, false, "--project")
+	check(code, env, codeWriteFailed)
+}

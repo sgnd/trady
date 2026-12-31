@@ -101,7 +101,7 @@ func sourceAdd(c call) int {
 		probe, err := media.Probe(pctx, e.path)
 		cancel()
 		if errors.Is(err, media.ErrNotMedia) {
-			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", pathLine(e.path), err))
+			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", pathLine(e.path), pathLine(err.Error())))
 		}
 		if errors.Is(err, media.ErrUnreadable) {
 			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", pathLine(e.path),

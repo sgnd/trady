@@ -1039,7 +1039,8 @@ func TestClipCreatePlanCountsMoments(t *testing.T) {
 }
 
 // clip list keeps each clip on one short line: a line break in a path shows
-// as \n, and of what ffmpeg printed it shows the last line. JSON has all.
+// as \n, and of what ffmpeg printed it shows the line that names the cause. The last
+// line says how to read the whole notes, which JSON has.
 func TestClipListKeepsEachClipOnOneLine(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	printed := "ffmpeg: exit status 1: ize=N/A\n  Stream #0:0: Video\nframe=1 fps=0\rframe=2 fps=0\n[in#0] Error opening input\n"
@@ -1057,8 +1058,8 @@ func TestClipListKeepsEachClipOnOneLine(t *testing.T) {
 	}
 	_, stdout, _ := tradyText(t, "clip", "list", "ep1")
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 5 {
-		t.Fatalf("%d lines, want a header and 4 clips:\n%s", len(lines), stdout)
+	if len(lines) != 6 || lines[5] != "whole notes: trady clip list ep1 -o json" {
+		t.Fatalf("%d lines, want a header, 4 clips and where the whole notes are:\n%s", len(lines), stdout)
 	}
 	for _, want := range []string{`/clips/a\nb.mp4`, "ffmpeg failed: [in#0] Error opening input\n", `/clips/d\ne.mp4 is there already`} {
 		if !strings.Contains(stdout, want) {
@@ -1139,5 +1140,26 @@ func TestTryFolder(t *testing.T) {
 	}
 	if e := tryFolder(filepath.Join(dir, "missing")); e == nil || e.Code != codeWriteFailed {
 		t.Errorf("a folder that is not there: %v, want %s", e, codeWriteFailed)
+	}
+}
+
+// The row of a failed clip names the cause, which stands above the lines
+// ffmpeg ends with; without one it says how ffmpeg ended.
+func TestShortNoteNamesTheCause(t *testing.T) {
+	const cause = "[vost#0:0/libx264 @ 0x1] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height."
+	const ending = "[out#0/mp4 @ 0x2] Nothing was written into output file, because at least one of its streams received no packets.\n" +
+		"frame=    0 fps=0.0 q=0.0 size=       0KiB time=N/A bitrate=N/A speed=N/A    \rframe=    0 fps=0.0 q=0.0 Lsize=       0KiB time=N/A\n\nConversion failed!"
+	for _, c := range []struct{ name, note, want string }{
+		{"an encoder that fails", "ffmpeg: exit status 234: am #0:0 (h264)\n" + cause + "\n" + ending, "ffmpeg failed: " + cause},
+		{"sound only", "ffmpeg: exit status 1: x\n[af#0:0] Error\nsize=       0KiB time=N/A\nConversion failed!", "ffmpeg failed: [af#0:0] Error"},
+		{"the cause on the first line", "ffmpeg: exit status 1: No such filter: 'x'\nConversion failed!", "ffmpeg failed: No such filter: 'x'"},
+		{"no cause left", "ffmpeg: exit status 1: " + ending, "ffmpeg: exit status 1"},
+		{"nothing printed", "ffmpeg: exit status 1: ", "ffmpeg: exit status 1"},
+		{"out of time", "ffmpeg: signal: killed: Stream #0:0\n  encoder : Lavc\nframe=  90 fps=9", "ffmpeg: signal: killed"},
+		{"not from ffmpeg's run", "ffmpeg not found in PATH", "ffmpeg not found in PATH"},
+	} {
+		if got := shortNote(c.note); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

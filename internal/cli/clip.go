@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1081,12 +1082,17 @@ func (d clipListData) Text() string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-10s %-8s %s\n", "STATUS", "MOMENT", "PATH OR NOTE")
+	cut := false // a row shows less than the whole note
 	for _, cl := range d.Clips {
 		extra := cl.Path
 		if extra == "" || cl.Status == "failed" {
 			extra = shortNote(cl.Note)
+			cut = cut || extra != cl.Note
 		}
 		fmt.Fprintf(&b, "%-10s %-8s %s\n", cl.Status, shortID(cl.MomentID), pathLine(extra))
+	}
+	if cut {
+		fmt.Fprintf(&b, "whole notes: trady clip list %s -o json%s\n", shellQuote(d.source), nameNote(d.source))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -1094,18 +1100,39 @@ func (d clipListData) Text() string {
 // maxNote is how many characters of a note a row of `clip list` shows.
 const maxNote = 160
 
-// shortNote is the note of a clip for its row in `clip list`: of the many
-// lines ffmpeg printed the last one, which says what stopped it, and at most
-// maxNote characters. JSON has the whole note.
+// ffmpegHead is how a note of a failed ffmpeg starts: how the program ended.
+var ffmpegHead = regexp.MustCompile(`^ffmpeg[^:]*: (exit status [^:\s]+|signal: [^:\r\n]+|context [a-z ]+)`)
+
+// shortNote is the note of a clip for its row in `clip list`, at most
+// maxNote characters. Of what ffmpeg printed it is the last line that may
+// name the cause (ffmpegCause); without one, or when a signal ended ffmpeg,
+// it is how ffmpeg ended. JSON has the whole note.
 func shortNote(note string) string {
-	if strings.HasPrefix(note, "ffmpeg") {
-		lines := strings.FieldsFunc(note, func(r rune) bool { return r == '\n' || r == '\r' })
-		if len(lines) > 1 {
-			note = "ffmpeg failed: " + strings.TrimSpace(lines[len(lines)-1])
+	if head := ffmpegHead.FindString(note); head != "" {
+		cause := ffmpegCause(strings.TrimPrefix(note[len(head):], ":"))
+		if cause == "" || !strings.Contains(head, ": exit status ") {
+			note = head
+		} else {
+			note = "ffmpeg failed: " + cause
 		}
 	}
 	if r := []rune(note); len(r) > maxNote {
 		return string(r[:maxNote-3]) + "..."
 	}
 	return note
+}
+
+// ffmpegCause is the last line of printed that is not empty, not progress,
+// and not one of the lines ffmpeg ends with after any failure; or "".
+func ffmpegCause(printed string) string {
+	lines := strings.FieldsFunc(printed, func(r rune) bool { return r == '\n' || r == '\r' })
+	for _, l := range slices.Backward(lines) {
+		l = strings.TrimSpace(l)
+		if l == "" || l == "Conversion failed!" || strings.HasPrefix(l, "frame=") || strings.HasPrefix(l, "size=") ||
+			strings.Contains(l, "Nothing was written into output file") {
+			continue
+		}
+		return l
+	}
+	return ""
 }
