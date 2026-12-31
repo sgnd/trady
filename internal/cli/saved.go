@@ -41,13 +41,24 @@ func sourceRead(c call) int {
 			WithHint("put the recording back where it was, or add it again from where it is now"))
 	}
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
-	d := sourceReadData{Source: src.Name, Folder: filepath.Clean(dir), Subtitles: []savedSubtitles{}}
+	exports, err := inventory.ListWritten(c.ctx)
+	if err != nil {
+		return c.fail(storeErr(err))
+	}
+	_, err = inventory.GetTranscript(c.ctx, src.ID)
+	if err != nil && !isNotFound(err) {
+		return c.fail(storeErr(err))
+	}
+	d := sourceReadData{HasTranscript: err == nil, Source: src.Name, Folder: filepath.Clean(dir), Subtitles: []savedSubtitles{}}
 	for _, e := range entries {
 		rest, ours := strings.CutPrefix(e.Name(), stem+".")
 		if !ours || !e.Type().IsRegular() || e.Name() == base {
 			continue
 		}
 		file := filepath.Join(dir, e.Name())
+		if slices.ContainsFunc(exports, func(w inventory.Written) bool { return w.Path == file }) {
+			continue // Trady's own export
+		}
 		switch ext := strings.ToLower(filepath.Ext(e.Name())); {
 		case rest == "info.json":
 			d.readInfo(file)
@@ -62,12 +73,14 @@ func sourceRead(c call) int {
 }
 
 type sourceReadData struct {
-	Source    string           `json:"source"`
-	Folder    string           `json:"folder"`
-	Info      *savedInfo       `json:"info,omitempty"`
-	Subtitles []savedSubtitles `json:"subtitles"`
-	Chat      *savedChat       `json:"chat,omitempty"`
-	Notes     []string         `json:"notes,omitempty"` // a file that could not be used, and why
+	Source        string           `json:"source"`
+	Folder        string           `json:"folder"`
+	HasTranscript bool             `json:"has_transcript"` // an import would take its place
+	Info          *savedInfo       `json:"info,omitempty"`
+	Subtitles     []savedSubtitles `json:"subtitles"`
+	Chat          *savedChat       `json:"chat,omitempty"`
+	Notes         []string         `json:"notes,omitempty"` // a file that could not be used, and why
+	subtitlesRead int
 }
 
 // savedInfo is what the info file says of the video. Its text comes from
@@ -164,7 +177,7 @@ func (d *sourceReadData) readChat(src inventory.Source, file string) {
 		d.skip(file, "it holds no message")
 	default:
 		d.Chat = &savedChat{File: file, Messages: counts.Messages,
-			Next: "trady moment create " + shellQuote(src.Name) + " --chat " + shellQuote(file)}
+			Next: "trady moment create " + shellQuote(src.Name) + " --chat " + fileQuote(file)}
 	}
 }
 
@@ -180,8 +193,10 @@ func (d *sourceReadData) readSubtitles(src inventory.Source, file, tag string) {
 	if !languageTag.MatchString(tag) {
 		tag = ""
 	}
-	if len(d.Subtitles) == maxSavedSubtitles {
-		d.skip(file, fmt.Sprintf("Trady reads %d subtitle files at most", maxSavedSubtitles))
+	if d.subtitlesRead++; d.subtitlesRead > maxSavedSubtitles {
+		if d.subtitlesRead == maxSavedSubtitles+1 {
+			d.Notes = append(d.Notes, fmt.Sprintf("there are more than %d subtitle files; the others were not read", maxSavedSubtitles))
+		}
 		return
 	}
 	subs, err := media.ReadSubtitles(file, src.DurationSec)
@@ -189,7 +204,7 @@ func (d *sourceReadData) readSubtitles(src inventory.Source, file, tag string) {
 		d.skip(file, openWhy(err))
 		return
 	}
-	next := "trady transcript import " + shellQuote(src.Name) + " --from " + shellQuote(file)
+	next := "trady transcript import " + shellQuote(src.Name) + " --from " + fileQuote(file)
 	lang, _, _ := strings.Cut(strings.ToLower(tag), "-") // en-US and id-orig are en and id
 	if lang != media.AutoLanguage && media.ValidLanguage(lang) {
 		next += " --language " + lang
@@ -209,9 +224,9 @@ func openWhy(err error) string {
 func (d sourceReadData) Text() string {
 	var b strings.Builder
 	if d.Info == nil && len(d.Subtitles) == 0 && d.Chat == nil {
-		fmt.Fprintf(&b, "nothing from yt-dlp that Trady can use is beside %s, in %s", out.SafeText(d.Source), pathLine(d.Folder))
+		fmt.Fprintf(&b, "no info file, subtitles or live chat that Trady can use is beside %s, in %s", out.SafeText(d.Source), pathLine(d.Folder))
 	} else {
-		fmt.Fprintf(&b, "saved by yt-dlp beside %s, in %s", out.SafeText(d.Source), pathLine(d.Folder))
+		fmt.Fprintf(&b, "beside %s, in %s", out.SafeText(d.Source), pathLine(d.Folder))
 	}
 	if i := d.Info; i != nil {
 		fmt.Fprintf(&b, "\ninfo: %s", pathLine(i.File))
@@ -233,6 +248,9 @@ func (d sourceReadData) Text() string {
 			lang = s.Language + ", "
 		}
 		fmt.Fprintf(&b, "\nsubtitles: %s (%s%s, %s)\n  use them: %s", pathLine(s.File), lang, s.Format, plural(s.CueCount, "cue"), s.Next)
+	}
+	if d.HasTranscript && len(d.Subtitles) > 0 {
+		b.WriteString("\nthe recording has a transcript: an import takes its place")
 	}
 	if d.Chat != nil {
 		fmt.Fprintf(&b, "\nchat: %s (%s)\n  use it: %s", pathLine(d.Chat.File), plural(d.Chat.Messages, "message"), d.Chat.Next)

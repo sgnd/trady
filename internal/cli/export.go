@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -31,24 +30,25 @@ func exportTo(c call, endings ...string) (abs, ending string, err error) {
 }
 
 // mayExport checks that an export may write path: nothing is there, or
-// with --overwrite a file that is still as Trady wrote it.
-func mayExport(c call, path string) error {
+// with --overwrite a file that is still as Trady wrote it; only then is
+// replace true.
+func mayExport(c call, path string) (replace bool, err error) {
 	if _, err := os.Lstat(path); err != nil {
-		return nil // nothing there, or the write says what is wrong
+		return false, nil // nothing there, or the write says what is wrong
 	}
 	stop := errc(codeFileExists, "%s is there already; nothing was written", pathLine(path))
 	w, made, err := inventory.WrittenAt(c.ctx, path)
 	switch {
 	case err != nil:
-		return storeErr(err)
+		return false, storeErr(err)
 	case !made:
-		return stop.WithHint("Trady did not make it, so it never replaces it: give another file with --to")
+		return false, stop.WithHint("Trady did not make it, so it never replaces it: give another file with --to")
 	case !unchanged(w):
-		return stop.WithHint("it changed since Trady wrote it, so Trady does not replace it: give another file with --to")
+		return false, stop.WithHint("it changed since Trady wrote it, so Trady does not replace it: give another file with --to")
 	case !c.on("--overwrite"):
-		return stop.WithHint("Trady made it: add --overwrite to replace it, or give another file with --to")
+		return false, stop.WithHint("Trady made it: add --overwrite to replace it, or give another file with --to")
 	}
-	return nil
+	return true, nil
 }
 
 // unchanged says whether the file of w is still what Trady wrote.
@@ -66,15 +66,29 @@ func unchanged(w inventory.Written) bool {
 	return err == nil && hex.EncodeToString(h.Sum(nil)) == w.SHA256
 }
 
-// export writes body to path for src, after mayExport, and records it as
-// Trady's.
-func export(ctx context.Context, src inventory.Source, path, body string, overwrite bool) error {
-	if err := media.WriteFile(path, []byte(body), overwrite); err != nil {
+// export writes body, which is ready, to path for src and records the file
+// as Trady's; a dry run only checks. mayExport looks right before the
+// write, and a file that comes to path after a look that found none stays.
+func export(c call, src inventory.Source, path, body string) error {
+	replace, err := mayExport(c, path)
+	if err != nil || c.on("--dry-run") {
+		return err
+	}
+	if err := media.WriteFile(path, []byte(body), replace); err != nil {
 		return errc(codeWriteFailed, "%s", pathLine(err.Error()))
 	}
 	sum := sha256.Sum256([]byte(body))
-	err := inventory.SaveWritten(ctx, inventory.Written{SourceID: src.ID, Path: path, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])})
-	return storeErr(err)
+	err = inventory.SaveWritten(c.ctx, inventory.Written{SourceID: src.ID, Path: path, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])})
+	if err == nil {
+		return nil
+	}
+	what := fmt.Sprintf("%s was written, but Trady could not record it as its own, so --overwrite will not replace it", pathLine(path))
+	var known *out.Error
+	if errors.As(storeErr(err), &known) {
+		known.Message = what + ": " + known.Message
+		return known
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }
 
 // transcriptExport writes the whole transcript as one .srt file, on the
@@ -97,15 +111,12 @@ func transcriptExport(c call) int {
 		return c.fail(errc(codeTranscriptNotFound, "the transcript of %q has no speech, so there is nothing to write", src.Name).
 			WithHint("make it again with `trady transcript create " + shellQuote(src.Name) + "`"))
 	}
-	if err := mayExport(c, to); err != nil {
+	if err := export(c, src, to, body); err != nil {
 		return c.fail(err)
 	}
-	d := transcriptExportData{Source: src.Name, File: to, Format: format, CueCount: cues}
-	if c.on("--dry-run") {
+	d := transcriptExportData{Source: src.Name, File: to, Format: format, CueCount: cues, dryRun: c.on("--dry-run")}
+	if d.dryRun {
 		out.P.DryRun()
-		d.dryRun = true
-	} else if err := export(c.ctx, src, to, body, c.on("--overwrite")); err != nil {
-		return c.fail(err)
 	}
 	out.P.Print(d)
 	return 0
@@ -151,10 +162,7 @@ func momentExport(c call) int {
 			WithHint("make them with `trady moment create " + shellQuote(src.Name) + "`"))
 	}
 	slices.SortStableFunc(moments, func(a, b inventory.Moment) int { return cmp.Compare(a.StartSec, b.StartSec) })
-	if err := mayExport(c, to); err != nil {
-		return c.fail(err)
-	}
-	d := momentExportData{Source: src.Name, File: to, Format: format, Count: len(moments), Selection: "scored"}
+	d := momentExportData{Source: src.Name, File: to, Format: format, Count: len(moments), Selection: "scored", dryRun: c.on("--dry-run")}
 	if picked {
 		d.Selection = "picked"
 	}
@@ -173,11 +181,11 @@ func momentExport(c call) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	if c.on("--dry-run") {
-		out.P.DryRun()
-		d.dryRun = true
-	} else if err := export(c.ctx, src, to, body, c.on("--overwrite")); err != nil {
+	if err := export(c, src, to, body); err != nil {
 		return c.fail(err)
+	}
+	if d.dryRun {
+		out.P.DryRun()
 	}
 	out.P.Print(d)
 	return 0

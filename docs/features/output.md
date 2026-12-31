@@ -73,12 +73,13 @@ words, and each scored moment then has `signals`: `signal` (`words`,
 `points`, what it added to the score ([clips.md](clips.md#signals)).
 Without them the result is as before.
 
-`source read` gives `folder`, `info` (when there is an info file: `file`,
+`source read` gives `folder`, `has_transcript` (an import would replace it), `info` (when there is an info file: `file`,
 `title`, `uploader`, `upload_date`, `language`, `chapters` and
 `most_replayed`, each with `start_sec` and `end_sec`), `subtitles` (each
 with `file`, `language` as its name says it, `format`, `cue_count` and
 `next`), `chat` (`file`, `messages` and `next`) and `notes`, the files it
-could not use and why. `next` is the command that uses the file.
+could not use and why. `next` is the command that uses the file; on Windows `NAME` or `FILE` in
+it stands for a name that cannot be quoted safely there.
 
 `transcript import` gives `file` (the absolute path), `format` (`srt` or
 `vtt`), `segment_count`, `word_count` (always 0: a subtitle file gives no

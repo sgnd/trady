@@ -23,7 +23,8 @@ type Written struct {
 	WrittenAt time.Time `json:"written_at"`
 }
 
-func listWritten(ctx context.Context) ([]Written, error) {
+// ListWritten are the records of every file an export wrote.
+func ListWritten(ctx context.Context) ([]Written, error) {
 	return listJSON(ctx, TypeWritten, func(b []byte) (Written, error) {
 		var w Written
 		return w, json.Unmarshal(b, &w)
@@ -33,7 +34,7 @@ func listWritten(ctx context.Context) ([]Written, error) {
 // WrittenAt is the record of the file Trady wrote at path, and whether
 // there is one.
 func WrittenAt(ctx context.Context, path string) (Written, bool, error) {
-	all, err := listWritten(ctx)
+	all, err := ListWritten(ctx)
 	if err != nil {
 		return Written{}, false, err
 	}

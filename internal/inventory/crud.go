@@ -103,7 +103,7 @@ func RemoveSource(ctx context.Context, idOrName string) error {
 			}
 		}
 	}
-	files, err := listWritten(ctx)
+	files, err := ListWritten(ctx)
 	if err != nil {
 		return err
 	}

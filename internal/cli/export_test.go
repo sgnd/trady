@@ -260,3 +260,55 @@ func TestMomentExportEDL(t *testing.T) {
 		t.Error("a refused export left a file")
 	}
 }
+
+// changingFFprobe puts an ffprobe on PATH that writes mine into the file
+// at path before it gives the frame rate, as a person who saves the file
+// at that moment would.
+func changingFFprobe(t *testing.T, path string) {
+	t.Helper()
+	fakeFFprobeRate(t, "25/1")
+	bin := os.Getenv("PATH")
+	writeFile(t, bin+"/ffprobe", "#!/bin/sh\necho mine > \""+path+"\"\necho '{\"streams\":[{\"avg_frame_rate\":\"25/1\"}]}'\n")
+}
+
+// A file that changes, or comes to a free path, while ffprobe runs stays.
+func TestExportLooksRightBeforeItWrites(t *testing.T) {
+	src, _, dir, export := exportTalk(t)
+	pickWindow(t, src, 40, 60)
+	to := filepath.Join(dir, "talk.edl")
+	changingFFprobe(t, to)
+	if code, _, c := export("--to", to, "--overwrite"); code != out.ExitConflict || c != codeFileExists || readFile(t, to) != "mine\n" {
+		t.Errorf("a file that came: exit %d %s, %q", code, c, readFile(t, to))
+	}
+	if err := os.Remove(to); err != nil {
+		t.Fatal(err)
+	}
+	fakeFFprobeRate(t, "25/1")
+	if code, d, _ := export("--to", to); code != 0 {
+		t.Fatal(d)
+	}
+	changingFFprobe(t, to)
+	if code, _, c := export("--to", to, "--overwrite"); code != out.ExitConflict || c != codeFileExists || readFile(t, to) != "mine\n" {
+		t.Errorf("a file that changed: exit %d %s, %q", code, c, readFile(t, to))
+	}
+}
+
+// When the file is written and the store does not take its record, the
+// error says that the file is there.
+func TestExportSaysWhatItWroteWhenTheStoreFails(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "one"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := blockStore(); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(t.TempDir(), "ep1.srt")
+	code, env := trady(t, "transcript", "export", "ep1", "--to", to)
+	if _, msg, _ := errorOf(env); code == 0 || !strings.Contains(msg, to+" was written") || !strings.Contains(msg, "could not record it") {
+		t.Errorf("exit %d, %v", code, env)
+	}
+	if !strings.Contains(readFile(t, to), "one") {
+		t.Error("the file is not there")
+	}
+}

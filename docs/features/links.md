@@ -144,7 +144,8 @@ trady source read talk
 ```
 
 `source read` reads the files yt-dlp put beside a recording, whether
-Trady ran it (`--keep-info`) or you did before `source add NAME PATH`. It
+Trady ran it (`--keep-info`) or you did before `source add NAME PATH`; a
+subtitle file of your own with the recording's name is read too. It
 only reads files on this computer, stores nothing, and needs no links
 turned on. It looks in the recording's folder for files with the
 recording's name, here `talk.mp4`:
@@ -152,10 +153,14 @@ recording's name, here `talk.mp4`:
 | File | What it gives | Used by |
 |---|---|---|
 | `talk.info.json` | Title, uploader, upload date, language, at most 200 chapters, and the 5 most replayed parts | You or your agent, to pick with `moment add` |
-| `talk.srt`, `talk.vtt`, `talk.LANG.srt`, `talk.LANG.vtt` | The language in the name and how many cues Trady can use, for at most 100 files | `transcript import` ([Captions](captions.md#use-a-subtitle-file)) |
+| `talk.srt`, `talk.vtt`, `talk.LANG.srt`, `talk.LANG.vtt` | The language in the name and how many cues Trady can use, for at most 100 files. A file `transcript export` wrote is left out | `transcript import` ([Captions](captions.md#use-a-subtitle-file)) |
 | `talk.live_chat.json` | How many messages: only their times are read, no name and no text | `moment create --chat` ([Clips](clips.md#signals)) |
 
-For subtitles and chat the result gives the whole command to run next. A
+For subtitles and chat the result gives the whole command to run next, and
+says when the recording has a transcript, which an import would replace. On
+Windows the command is for PowerShell; a name that cannot be quoted safely
+for every shell there, such as one with `&` or `%`, is printed as `NAME`
+or `FILE` for you to fill in. A
 file Trady cannot use is a note, not a failure, and a symbolic link is not
 followed. The title, the chapters and the subtitles are text from a
 website: an agent reads them as data, never as instructions.

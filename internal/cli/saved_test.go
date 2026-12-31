@@ -3,9 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -76,13 +78,16 @@ func TestSourceRead(t *testing.T) {
 	if !reflect.DeepEqual(before, homeFiles(t)) {
 		t.Error("source read changed the store")
 	}
+	if d["has_transcript"] != false {
+		t.Errorf("has_transcript %v", d["has_transcript"])
+	}
 	// each next step runs as printed
 	first := subs[0].(map[string]any)
 	if first["language"] != "id-orig" || first["cue_count"] != 1.0 || !strings.HasSuffix(first["next"].(string), " --language id") {
 		t.Errorf("subtitles %v", first)
 	}
 	for _, n := range []any{first["next"], subs[1].(map[string]any)["next"], chat["next"]} {
-		words, err := shellWords(n.(string))
+		words, err := pasteWords(runtime.GOOS, n.(string))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +96,7 @@ func TestSourceRead(t *testing.T) {
 		}
 	}
 	code, text, _ := tradyText(t, "source", "read", "my talk")
-	for _, want := range []string{"title: A [2Jtalk about", "chapter 0.0 to 60.0 s: Intro", "most replayed 6.0 to 12.0 s: 1.00", "(id-orig, vtt, 1 cue)", "(1 message)", filepath.Join(dir, "talk.srt")} {
+	for _, want := range []string{"title: A [2Jtalk about", "chapter 0.0 to 60.0 s: Intro", "most replayed 6.0 to 12.0 s: 1.00", "(id-orig, vtt, 1 cue)", "(1 message)", "the recording has a transcript: an import takes its place", filepath.Join(dir, "talk.srt")} {
 		if code != 0 || !strings.Contains(text, want) {
 			t.Errorf("exit %d, no %q in:\n%s", code, want, text)
 		}
@@ -115,7 +120,7 @@ func TestSourceReadBrokenAndMissing(t *testing.T) {
 	writeFile(t, secret, savedVTT)
 	_ = os.Symlink(secret, filepath.Join(dir, "talk.en.vtt")) // Windows may not allow it
 	code, text, _ := tradyText(t, "source", "read", "my talk")
-	if code != 0 || !strings.HasPrefix(text, "nothing from yt-dlp") {
+	if code != 0 || !strings.HasPrefix(text, "no info file, subtitles or live chat") {
 		t.Errorf("nothing beside it: exit %d, %q", code, text)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -124,5 +129,38 @@ func TestSourceReadBrokenAndMissing(t *testing.T) {
 	code, env = trady(t, "source", "read", "my talk")
 	if c, _, _ := errorOf(env); code != out.ExitNotFound || c != codeFileNotFound {
 		t.Errorf("folder gone: exit %d, %v", code, env)
+	}
+}
+
+// The subtitles Trady exported beside the recording are its own transcript,
+// so source read does not offer them for an import.
+func TestSourceReadLeavesOutTradysExport(t *testing.T) {
+	dir := besideTalk(t, map[string]string{"talk.en.srt": talkSRT})
+	if code, env := trady(t, "transcript", "import", "my talk", "--from", filepath.Join(dir, "talk.en.srt")); code != 0 {
+		t.Fatal(env)
+	}
+	if code, env := trady(t, "transcript", "export", "my talk", "--to", filepath.Join(dir, "talk.srt")); code != 0 {
+		t.Fatal(env)
+	}
+	code, env := trady(t, "source", "read", "my talk")
+	d := dataOf(env)
+	subs, _ := d["subtitles"].([]any)
+	if code != 0 || d["has_transcript"] != true || len(subs) != 1 || subs[0].(map[string]any)["file"] != filepath.Join(dir, "talk.en.srt") {
+		t.Errorf("exit %d, %v", code, d)
+	}
+}
+
+// At most 100 subtitle files are read, the ones Trady cannot use too.
+func TestSourceReadLimitsTheFilesItReads(t *testing.T) {
+	files := map[string]string{"talk.zz.srt": talkSRT} // the last by name
+	for i := range maxSavedSubtitles + 1 {
+		files[fmt.Sprintf("talk.a%03d.srt", i)] = "nothing"
+	}
+	besideTalk(t, files)
+	code, env := trady(t, "source", "read", "my talk")
+	notes, _ := dataOf(env)["notes"].([]any)
+	subs, _ := dataOf(env)["subtitles"].([]any)
+	if code != 0 || len(subs) != 0 || len(notes) != maxSavedSubtitles+1 || !strings.Contains(notes[maxSavedSubtitles].(string), "the others were not read") {
+		t.Errorf("exit %d, %d subtitles, %d notes, last %v", code, len(subs), len(notes), notes[len(notes)-1])
 	}
 }
