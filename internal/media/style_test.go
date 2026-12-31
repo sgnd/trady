@@ -393,9 +393,9 @@ func lineWidth(st Style, short int) int {
 	return int(math.Ceil(w))
 }
 
-// WrapStyle 2 never wraps a caption line, so the widest likely line of
-// each built-in style fits between the side margins of a vertical and an
-// original frame, with 5% to spare.
+// A caption line wraps only when its words are longer than usual: the
+// widest likely line of each built-in style fits between the side margins
+// of a vertical and an original frame, with 5% to spare.
 func TestBuiltInLinesFitTheFrame(t *testing.T) {
 	for _, st := range Styles {
 		for _, f := range []struct{ w, h int }{{1080, 1920}, {1920, 1080}, {1280, 720}} {

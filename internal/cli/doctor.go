@@ -52,14 +52,30 @@ func doctorSteps(engines []engineRow, models []modelRow) (steps []nextStep, warn
 			warnings = append(warnings, e.Name+" is missing: `trady engine list` says what needs it")
 		}
 	}
-	if slices.ContainsFunc(models, func(m modelRow) bool { return m.Found }) || len(models) == 0 {
+	if slices.ContainsFunc(models, func(m modelRow) bool { return m.Found && !m.idle }) || len(models) == 0 {
 		return steps, warnings
 	}
-	for _, cmd := range models[0].Next {
+	get := models[0]
+	if i := slices.IndexFunc(models, func(m modelRow) bool { return !m.idle && len(m.Next) > 0 }); i >= 0 {
+		get = models[i]
+	}
+	for _, cmd := range get.Next {
 		steps = append(steps, nextStep{"whisper model", cmd})
 	}
 	warnings = append(warnings, "no whisper model: no transcript and no captions; see docs/features/captions.md")
 	return steps, warnings
+}
+
+// doctorModels are the model rows doctor shows: the default, the one in
+// use and what is there. A larger model that is missing is no fault.
+func doctorModels(rows []modelRow) []modelRow {
+	var keep []modelRow
+	for i, r := range rows {
+		if i == 0 || r.Found || !r.idle {
+			keep = append(keep, r)
+		}
+	}
+	return keep
 }
 
 func (d doctorData) Text() string {
@@ -113,7 +129,7 @@ func cmdDoctor(c call) int {
 		return out.P.Fail(err)
 	}
 	d := doctorData{Home: dir, OK: true, Network: networkNote, Links: settingRow{Key: keyLinks, Value: "off"},
-		Engines: engineRows(ctx), Models: modelRows()}
+		Engines: engineRows(ctx), Models: doctorModels(modelRows())}
 	// steps, with the store's links setting once it is read: yt-dlp is a
 	// next step only while links are on
 	steps := func(on bool) {

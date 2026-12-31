@@ -127,7 +127,7 @@ func styleExport(c call) int {
 	d := styleExportData{Style: s.Name, File: abs}
 	if _, serr := os.Lstat(abs); serr == nil {
 		return c.fail(errc(codeFileExists, "%s is there already; nothing was written", out.SafeText(abs)).
-			WithHint("Trady never writes over a file here: give another file with --to"))
+			WithHint("give another file with --to"))
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()

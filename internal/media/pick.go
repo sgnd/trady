@@ -37,15 +37,15 @@ func ValidatePickAmong(start, end float64, picked []inventory.Moment) error {
 func ValidatePick(start, end, sourceSec float64) error {
 	switch {
 	case math.IsNaN(start) || math.IsNaN(end) || math.IsInf(start, 0) || math.IsInf(end, 0):
-		return fmt.Errorf("start and end must be numbers of seconds")
+		return fmt.Errorf("start and end are numbers of seconds")
 	case start < 0:
-		return fmt.Errorf("start must not be negative")
+		return fmt.Errorf("start is 0 or later, not %.1f", start)
 	case end <= start:
-		return fmt.Errorf("end must be after start")
+		return fmt.Errorf("end is after start, and %.1f is not after %.1f", end, start)
 	case end-start < MinPick:
-		return fmt.Errorf("a clip must be at least %.0f seconds long", MinPick)
+		return fmt.Errorf("a clip is at least %.0f seconds long", MinPick)
 	case end-start > MaxPick:
-		return fmt.Errorf("a clip must be at most %.0f seconds long", MaxPick)
+		return fmt.Errorf("a clip is at most %.0f seconds long", MaxPick)
 	case sourceSec > 0 && end > sourceSec+0.5:
 		return fmt.Errorf("end (%.1f) is past the end of the recording (%.1f seconds)", end, sourceSec)
 	}

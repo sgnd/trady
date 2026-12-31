@@ -26,7 +26,7 @@ func titleProblem(title string) string {
 		return fmt.Sprintf("is at most %d characters", maxPickTitle)
 	}
 	if strings.ContainsFunc(title, unicode.IsControl) {
-		return "must be plain text, without control characters or line breaks"
+		return "is plain text, without control characters or line breaks"
 	}
 	return ""
 }

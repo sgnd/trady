@@ -142,7 +142,8 @@ func runWorker(id string) int {
 	exit := 0
 	if res.err != nil {
 		exit = res.err.Exit
-		log.line("%s: %s", res.err.Code, res.err.Message)
+		// one line, so the message is never cut off from its code
+		log.line("Error: %s (code %s, exit %d)", res.err.Message, res.err.Code, res.err.Exit)
 	}
 	if kept != nil {
 		if d, ok := res.data.(clipCreateData); ok { // the log is all that can name them now

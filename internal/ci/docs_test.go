@@ -147,14 +147,86 @@ func TestQuickStartNamesTheStoreKey(t *testing.T) {
 // The captions guide shows how to use a larger model, step by step, and
 // how a transcript picks its model.
 func TestCaptionsDocShowsALargerModel(t *testing.T) {
-	_, section, ok := strings.Cut(repoFile(t, "docs/features/captions.md"), "### A larger model\n")
+	doc := repoFile(t, "docs/features/captions.md")
+	for _, size := range []string{"487601967 bytes", "1533763059 bytes"} {
+		if !strings.Contains(doc, size) {
+			t.Errorf("captions.md does not give the size %s", size)
+		}
+	}
+	_, section, ok := strings.Cut(doc, "### A larger model\n")
 	if !ok {
 		t.Fatal("docs/features/captions.md has no section A larger model")
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
-	for _, w := range []string{"resolve/main/ggml-small.bin", "export TRADY_WHISPER_MODEL=", "trady model list", "`custom`", "`model install` takes `base` alone"} {
+	for _, w := range []string{"resolve/main/ggml-small.bin", "trady model install small --from", "export TRADY_WHISPER_MODEL=", "trady model list", "`custom`"} {
 		if !strings.Contains(section, w) {
 			t.Errorf("the larger-model section lacks %q", w)
 		}
+	}
+}
+
+// Kiro's command line reads .agents/skills only from 3.7.1, so the README
+// says the version where it names that folder's readers.
+func TestReadmeNamesKirosVersion(t *testing.T) {
+	if body := strings.Join(strings.Fields(repoFile(t, "README.md")), " "); !strings.Contains(body, "Kiro's command line from 3.7.1") {
+		t.Error("README.md does not say from which version Kiro's command line reads .agents/skills")
+	}
+}
+
+// The go install line in the README and the install guide builds the
+// program of this module: its path is go.mod's module and the folder of
+// package main, and both say that no release checksum is checked.
+func TestGoInstallLineMatchesGoMod(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^module (\S+)$`).FindStringSubmatch(repoFile(t, "go.mod"))
+	if m == nil {
+		t.Fatal("go.mod has no module line")
+	}
+	if !strings.Contains(repoFile(t, "cmd/trady/main.go"), "package main") {
+		t.Fatal("cmd/trady is not the program")
+	}
+	want := m[1] + "/cmd/trady@latest"
+	line := regexp.MustCompile(`(?m)^go install (\S+)$`)
+	for _, file := range []string{"README.md", "docs/features/install.md"} {
+		body := repoFile(t, file)
+		found := line.FindAllStringSubmatch(body, -1)
+		if len(found) == 0 {
+			t.Errorf("%s has no go install line", file)
+		}
+		for _, f := range found {
+			if f[1] != want {
+				t.Errorf("%s installs %s, want %s", file, f[1], want)
+			}
+		}
+		if !strings.Contains(strings.Join(strings.Fields(body), " "), "does not check a release's `checksums.txt`") {
+			t.Errorf("%s does not say what go install leaves out", file)
+		}
+	}
+}
+
+// The skill's header follows the Agent Skills format
+// (agentskills.io/specification), so a directory that reads the file from
+// the repository can list it: the name is its folder's, and the
+// description is one plain line of at most 1024 characters.
+func TestSkillHeaderFollowsTheFormat(t *testing.T) {
+	parts := strings.SplitN(repoFile(t, "skills/trady/SKILL.md"), "---\n", 3)
+	if len(parts) != 3 || parts[0] != "" {
+		t.Fatal("SKILL.md does not start with a header")
+	}
+	fields := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(parts[1]), "\n") {
+		k, v, ok := strings.Cut(line, ": ")
+		if !ok || strings.Contains(v, ": ") || strings.Contains(v, " #") {
+			t.Errorf("the header line %q is not a plain key: value", line)
+		}
+		fields[k] = v
+	}
+	if fields["name"] != "trady" {
+		t.Errorf("name %q, want the folder's, trady", fields["name"])
+	}
+	if d := fields["description"]; d == "" || len([]rune(d)) > 1024 {
+		t.Errorf("a description of %d characters", len([]rune(d)))
+	}
+	if fields["license"] != "AGPL-3.0-only" {
+		t.Errorf("license %q", fields["license"])
 	}
 }

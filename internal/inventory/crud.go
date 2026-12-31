@@ -78,6 +78,33 @@ func GetSource(ctx context.Context, idOrName string) (Source, error) {
 	return Source{}, sealdb.ErrNotFound
 }
 
+// SetSourceSize corrects the picture size of recording id, in one step
+// under the store's lock, and leaves the rest of its record as it is.
+func SetSourceSize(ctx context.Context, id string, width, height int) error {
+	return withDB(ctx, false, func(db *sealdb.DB) error {
+		return db.Update(ctx, func(tx *sealdb.Tx) error {
+			rec, err := tx.Get(id)
+			if err != nil {
+				return err
+			}
+			if rec.Deleted || rec.Type != TypeSource {
+				return sealdb.ErrNotFound
+			}
+			s, err := decodeSource(rec.Data)
+			if err != nil {
+				return err
+			}
+			s.Width, s.Height = width, height
+			b, err := json.Marshal(s)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Put(TypeSource, id, b)
+			return err
+		})
+	})
+}
+
 // RemoveSource takes a recording out of trady's list with every record that
 // hangs on it: its transcript, moments, clips, runs and the records of the
 // files an export wrote. Files on disk stay.

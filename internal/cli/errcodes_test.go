@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -49,12 +50,28 @@ func TestOutCodesMatchTheCatalogue(t *testing.T) {
 		code := p.Fail(err)
 		var row errorCode
 		for _, r := range errorCodes {
-			if strings.HasPrefix(b.String(), r.Code+":") {
+			if strings.Contains(b.String(), "(code "+r.Code+", exit ") {
 				row = r
 			}
 		}
-		if row.Code == "" || row.Exit != code || !strings.Contains(b.String(), "hint: "+row.Hint) {
+		if row.Code == "" || row.Exit != code || !strings.Contains(b.String(), "Hint: "+row.Hint) {
 			t.Errorf("%v printed %q with exit %d; the catalogue says %+v", err, b.String(), code, row)
+		}
+	}
+}
+
+// The catalogue's words follow komando's message style: a fragment with no
+// full stop, no blame, and a hint that is the next step only.
+func TestCatalogueWords(t *testing.T) {
+	blame := regexp.MustCompile(`(?i)\b(invalid|must|failed to|unable to|please|illegal|forbidden|e\.g\.|i\.e\.|etc\.)`)
+	for _, r := range errorCodes {
+		for _, s := range []string{r.Meaning, r.Hint} {
+			if strings.HasSuffix(s, ".") || blame.MatchString(s) {
+				t.Errorf("%s: %q", r.Code, s)
+			}
+		}
+		if strings.Contains(r.Hint, "nothing was") {
+			t.Errorf("%s: the hint tells a state: %q", r.Code, r.Hint)
 		}
 	}
 }

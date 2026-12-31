@@ -340,19 +340,99 @@ func TestLibassNoteNamesHeadings(t *testing.T) {
 	}
 }
 
-// The help of `trady model` and the answer to `model install small` say
-// how to use a larger model and how a transcript picks its model: Trady
-// promised larger models and named the variable in one doc only.
+// Trady knows small and medium by the size and SHA-256 their publisher
+// gives, written out here from its page, not from the table under test.
+func TestLargerModelsAreKnown(t *testing.T) {
+	withRecording(t, 600)
+	for name, want := range map[string]struct {
+		size float64
+		sum  string
+	}{
+		"small":  {487601967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"},
+		"medium": {1533763059, "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"},
+	} {
+		code, env := trady(t, "model", "install", name)
+		d := dataOf(env)
+		if code != 0 || d["size"] != want.size || d["sha256"] != want.sum || d["file"] != "ggml-"+name+".bin" ||
+			!strings.HasSuffix(d["source"].(string), "/resolve/main/ggml-"+name+".bin") || !strings.Contains(d["note"].(string), "TRADY_WHISPER_MODEL") {
+			t.Errorf("model install %s: exit %d, %v", name, code, env)
+		}
+	}
+}
+
+// A larger model is a choice: missing, it is in `model list` alone, and
+// `model test` and doctor ask for none. Copied in, it is found and tested,
+// and a transcript uses it once TRADY_WHISPER_MODEL names it; until then
+// doctor still says that base is missing.
+func TestALargerModelIsAChoice(t *testing.T) {
+	withRecording(t, 600)
+	body := fakeModel(t)
+	small := models[0]
+	small.Name, small.File = "small", "ggml-small.bin"
+	models = append(models, small) // fakeModel puts the table back
+	t.Setenv("TRADY_WHISPER_MODEL", "")
+	names := func(list any) string {
+		var b strings.Builder
+		rows, _ := list.([]any)
+		for _, r := range rows {
+			m := r.(map[string]any)
+			b.WriteString(m["name"].(string) + " ")
+		}
+		return b.String()
+	}
+	dir := filepath.Join(os.Getenv("TRADY_HOME"), "models")
+	base, target := filepath.Join(dir, "ggml-base.bin"), filepath.Join(dir, "ggml-small.bin")
+
+	if _, env := trady(t, "model", "list"); names(dataOf(env)["models"]) != "base small " {
+		t.Errorf("model list: %v", env)
+	}
+	if _, env := trady(t, "doctor"); names(dataOf(env)["models"]) != "base " {
+		t.Errorf("doctor names a model nobody asked for: %v", env)
+	}
+	from := filepath.Join(t.TempDir(), "download.bin")
+	writeFile(t, from, string(body))
+	code, env := trady(t, "model", "install", "small", "--from", from)
+	if note, _ := dataOf(env)["note"].(string); code != 0 || !strings.Contains(note, "TRADY_WHISPER_MODEL to "+shellQuote(target)) {
+		t.Fatalf("model install small: exit %d, %v", code, env)
+	}
+	_, env = trady(t, "doctor")
+	if next, _ := dataOf(env)["next"].([]any); names(dataOf(env)["models"]) != "base small " || !strings.Contains(stringsOf(next), "trady model install base --from") {
+		t.Errorf("doctor with small there, not used, and no base: %v", env)
+	}
+	writeFile(t, base, string(body))
+	if code, env := trady(t, "model", "test"); code != 0 || names(dataOf(env)["models"]) != "base small " {
+		t.Errorf("model test: exit %d, %v", code, env)
+	}
+
+	t.Setenv("TRADY_WHISPER_MODEL", target)
+	_, env = trady(t, "model", "list")
+	rows, _ := dataOf(env)["models"].([]any)
+	if names(rows) != "base small " || !strings.Contains(rows[0].(map[string]any)["note"].(string), "in its place") ||
+		!strings.Contains(rows[1].(map[string]any)["note"].(string), "a transcript uses it") {
+		t.Errorf("model list with small in use: %v", env)
+	}
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	_, env = trady(t, "doctor")
+	if next, _ := dataOf(env)["next"].([]any); !strings.Contains(stringsOf(next), "trady model install small --from") {
+		t.Errorf("doctor with the model in use gone: %v", env)
+	}
+}
+
+// The help of `trady model` and the answer to a model Trady does not know
+// say how to use a larger model and how a transcript picks its model:
+// Trady promised larger models and named the variable in one doc only.
 func TestModelHelpShowsALargerModel(t *testing.T) {
 	_, help, _ := tradyText(t, "model", "--help")
 	flat := strings.Join(strings.Fields(help), " ")
-	for _, w := range []string{"uses the file TRADY_WHISPER_MODEL names when it is set, else base", "ggml-small.bin", "`trady model list` then shows it as custom"} {
+	for _, w := range []string{"uses the file TRADY_WHISPER_MODEL names when it is set, else base", "`trady model install small`", "medium", "set TRADY_WHISPER_MODEL to the path it was copied to"} {
 		if !strings.Contains(flat, w) {
 			t.Errorf("model --help lacks %q:\n%s", w, help)
 		}
 	}
-	code, env := trady(t, "model", "install", "small")
-	if _, msg, hint := errorOf(env); code != out.ExitUsage || !strings.Contains(msg, `no model "small"`) || !strings.Contains(hint, "set TRADY_WHISPER_MODEL to its full path") {
+	code, env := trady(t, "model", "install", "tiny")
+	if _, msg, hint := errorOf(env); code != out.ExitUsage || !strings.Contains(msg, `no model "tiny"`) || !strings.Contains(hint, "set TRADY_WHISPER_MODEL to the path") {
 		t.Errorf("exit %d, %v", code, env["error"])
 	}
 }

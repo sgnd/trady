@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -627,6 +628,96 @@ func TestClipCreateWithNoClipWroteNoFiles(t *testing.T) {
 	code, env := trady(t, "clip", "create", "ep1")
 	if files, ok := resultOf(env)["files"].([]any); code != out.ExitError || !ok || len(files) != 0 {
 		t.Errorf("exit %d, files %v, want an empty list", code, resultOf(env)["files"])
+	}
+	// the log says why on one line, in the words of the error text
+	if log, _ := dataOf(env)["log"].(string); !strings.Contains(log, "\nError: 0 of 1 clips rendered (code RENDER_FAILED, exit 1)\n") || strings.Contains(log, "RENDER_FAILED: ") {
+		t.Errorf("log %q", log)
+	}
+}
+
+// A recording too short for a moment has no clip to cut: the run says so
+// and fails, where it once ended as done with 0 of 0 clips.
+func TestClipCreateOfATooShortRecordingFails(t *testing.T) {
+	ctx, src := withRecording(t, 4)
+	fakeFFmpegWithLibass(t)
+	code, env := trady(t, "clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"))
+	c, msg, _ := errorOf(env)
+	if code != out.ExitError || c != codeRenderFailed || !strings.Contains(msg, "shorter than 5 seconds") {
+		t.Errorf("exit %d, %s %q, want exit %d %s", code, c, msg, out.ExitError, codeRenderFailed)
+	}
+	if clips, _ := inventory.ListClips(ctx, src.ID); len(clips) != 0 {
+		t.Errorf("%d clip records, want none", len(clips))
+	}
+}
+
+// A dry run of a recording too short for a moment fails as the run does.
+func TestClipCreateDryRunOfATooShortRecordingFails(t *testing.T) {
+	_, src := withRecording(t, 4)
+	fakeFFmpegWithLibass(t)
+	to := filepath.Join(t.TempDir(), "out")
+	code, env := trady(t, "clip", "create", "ep1", "--to", to, "--dry-run")
+	runCode, runEnv := trady(t, "clip", "create", "ep1", "--to", to)
+	c, msg, hint := errorOf(env)
+	rc, rmsg, rhint := errorOf(runEnv)
+	if code != out.ExitError || code != runCode || c != codeRenderFailed || c != rc || msg != rmsg || hint != rhint {
+		t.Errorf("dry run: exit %d, %s %q %q; the run: exit %d, %s %q %q", code, c, msg, hint, runCode, rc, rmsg, rhint)
+	}
+	// a picked moment is cut whatever the length says
+	pickWindow(t, src, 0, 5)
+	if code, env := trady(t, "clip", "create", "ep1", "--to", to, "--dry-run"); code != 0 {
+		t.Errorf("with a pick: exit %d, %v", code, env)
+	}
+}
+
+// A recording an older Trady added has the stored size of a turned
+// picture. The dry run and the run read the size again, lay the captions
+// out for it, and the run corrects the record. A file ffprobe cannot read
+// now keeps the size it had.
+func TestClipCreateReadsTheSizeAgain(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	file := filepath.Join(t.TempDir(), "phone.mp4")
+	writeFile(t, file, "x")
+	src, err := inventory.AddSource(ctx, "phone", file, inventory.Source{DurationSec: 60, Width: 1920, Height: 1080, Codec: "hevc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segs := []inventory.Segment{{StartSec: 1, EndSec: 3, Text: "Hello.", Words: []inventory.Word{{Text: "Hello.", StartSec: 1, EndSec: 3}}}}
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "", segs); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 0, 10)
+	args := filepath.Join(t.TempDir(), "args")
+	t.Setenv("FAKE_ARGS", args)
+	to := filepath.Join(t.TempDir(), "out")
+	size := func(d map[string]any) string { return fmt.Sprintf("%vx%v", d["width"], d["height"]) }
+
+	// the stand-in ffprobe prints no JSON: the size stays
+	if _, env := trady(t, "clip", "create", "phone", "--to", to, "--dry-run"); size(dataOf(env)) != "1920x1080" {
+		t.Errorf("dry run, nothing read: %s", size(dataOf(env)))
+	}
+	probe := filepath.Join(t.TempDir(), "ffprobe")
+	if err := os.WriteFile(probe, []byte("#!/bin/sh\necho '"+`{"format":{"duration":"60"},"streams":[{"codec_type":"video","codec_name":"hevc","width":1920,"height":1080,"side_data_list":[{"side_data_type":"Display Matrix","rotation":-90}]}]}`+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", filepath.Dir(probe)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, env := trady(t, "clip", "create", "phone", "--to", to, "--dry-run"); size(dataOf(env)) != "1080x1920" {
+		t.Errorf("dry run: %s, want 1080x1920", size(dataOf(env)))
+	}
+	if s, _ := inventory.GetSource(ctx, "phone"); s.Width != 1920 {
+		t.Errorf("the dry run changed the record: %+v", s)
+	}
+	code, env := trady(t, "clip", "create", "phone", "--to", to)
+	if code != 0 || size(resultOf(env)) != "1080x1920" {
+		t.Errorf("run: exit %d, %s, want 1080x1920", code, size(resultOf(env)))
+	}
+	if ass, err := os.ReadFile(args + ".ass"); err != nil || !strings.Contains(string(ass), "PlayResX: 1080\nPlayResY: 1920\n") {
+		t.Errorf("the captions are laid out for another size: %v\n%.120s", err, ass)
+	}
+	want := src
+	want.Width, want.Height = 1080, 1920
+	if s, _ := inventory.GetSource(ctx, "phone"); s != want {
+		t.Errorf("the record %+v, want %+v", s, want)
 	}
 }
 

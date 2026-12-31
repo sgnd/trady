@@ -7,7 +7,8 @@ import (
 	"github.com/sgnd/trady/internal/out"
 )
 
-// Version is set at build time via -ldflags -X.
+// Version is set at build time via -ldflags -X; versionOf fills it in for
+// a `go install`.
 var Version = "dev"
 
 // Execute runs trady with os.Args[1:] and returns the process exit code.

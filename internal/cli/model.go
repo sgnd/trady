@@ -28,14 +28,34 @@ type model struct {
 	Source  string `json:"source"`
 }
 
-const modelURL = modelHome + "/resolve/main/" + media.DefaultModel
+const (
+	modelFiles = modelHome + "/resolve/main/"
+	modelURL   = modelFiles + media.DefaultModel
+)
 
-// models are the models trady knows. Each value was read from the file
-// itself; a model joins only with a size and a checksum checked that way.
+// models are the models trady knows, the default first. The size and the
+// SHA-256 of each are the ones its publisher gives: the lines "size" and
+// "oid sha256" of modelHome/raw/main/FILE, on the page the whisper.cpp
+// project names in its models/README.md. A model joins only with both.
 var models = []model{
 	{Name: "base", File: media.DefaultModel, Size: 147951465,
 		SHA256:  "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
 		Licence: "MIT", Source: modelURL},
+	{Name: "small", File: "ggml-small.bin", Size: 487601967,
+		SHA256:  "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+		Licence: "MIT", Source: modelFiles + "ggml-small.bin"},
+	{Name: "medium", File: "ggml-medium.bin", Size: 1533763059,
+		SHA256:  "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+		Licence: "MIT", Source: modelFiles + "ggml-medium.bin"},
+}
+
+// useModel says how a transcript comes to use model m at path, "" for the
+// default model, which it uses when TRADY_WHISPER_MODEL is not set.
+func useModel(m model, path string) string {
+	if m.File == media.DefaultModel {
+		return ""
+	}
+	return "a transcript uses this model once you set TRADY_WHISPER_MODEL to " + fileQuote(path) + fileNote(path)
 }
 
 func findModel(name string) (model, bool) {
@@ -84,6 +104,7 @@ type modelRow struct {
 	Path  string   `json:"path"`
 	Note  string   `json:"note,omitempty"`
 	Next  []string `json:"next,omitempty"`
+	idle  bool     // no transcript uses it: another model is in use
 }
 
 func modelRows() []modelRow {
@@ -93,8 +114,12 @@ func modelRows() []modelRow {
 		dir = filepath.Join("~", ".trady", "models")
 	}
 	custom := os.Getenv("TRADY_WHISPER_MODEL")
+	known := false // TRADY_WHISPER_MODEL names a model of the table
 	for _, m := range models {
 		r := modelRow{Name: m.Name, Path: filepath.Join(dir, m.File)}
+		inUse := custom != "" && filepath.Clean(custom) == r.Path
+		known = known || inUse
+		r.idle = !inUse && (custom != "" || m.File != media.DefaultModel)
 		fi, err := os.Stat(r.Path)
 		switch {
 		case err != nil:
@@ -105,12 +130,19 @@ func modelRows() []modelRow {
 		default:
 			r.Found = true
 		}
-		if custom != "" {
-			r.Note = strings.TrimPrefix(r.Note+"; Trady uses TRADY_WHISPER_MODEL in its place", "; ")
+		use := ""
+		switch {
+		case inUse:
+			use = "TRADY_WHISPER_MODEL names it, so a transcript uses it"
+		case m.File != media.DefaultModel:
+			use = "larger than base, more accurate and slower; " + useModel(m, r.Path)
+		case custom != "":
+			use = "Trady uses TRADY_WHISPER_MODEL in its place"
 		}
+		r.Note = joinNotes([]string{r.Note, use})
 		rows = append(rows, r)
 	}
-	if custom != "" {
+	if custom != "" && !known {
 		r := modelRow{Name: "custom", Path: custom, Note: "named by TRADY_WHISPER_MODEL; Trady has no checksum for it"}
 		if fi, err := os.Stat(custom); err == nil && !fi.IsDir() {
 			r.Found = true
@@ -175,13 +207,22 @@ func (d modelTestData) Text() string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// modelTest checks that each model named (every model trady knows when
-// none is) is there and has its SHA-256. A missing one is MODEL_MISSING
+// modelTest checks that each model named is there and has its SHA-256.
+// With none named it checks base and every larger model that is there. A missing one is MODEL_MISSING
 // (exit 3), a wrong one MODEL_CHECKSUM_MISMATCH (exit 1).
 func modelTest(c call) int {
-	list := models
-	if len(c.pos) > 0 {
-		list = nil
+	dir, err := modelsDir()
+	if err != nil {
+		return c.fail(err)
+	}
+	var list []model
+	if len(c.pos) == 0 {
+		for _, m := range models {
+			if _, err := os.Stat(filepath.Join(dir, m.File)); err == nil || m.File == media.DefaultModel {
+				list = append(list, m)
+			}
+		}
+	} else {
 		for _, name := range c.pos {
 			m, ok := findModel(name)
 			if !ok {
@@ -189,10 +230,6 @@ func modelTest(c call) int {
 			}
 			list = append(list, m)
 		}
-	}
-	dir, err := modelsDir()
-	if err != nil {
-		return c.fail(err)
 	}
 	d := modelTestData{Models: []modelTestRow{}}
 	var missing, wrong []string
@@ -252,11 +289,16 @@ type modelInfo struct {
 	model
 	Path     string   `json:"path"`
 	Commands []string `json:"commands"`
+	Note     string   `json:"note,omitempty"` // how a transcript comes to use it; none for base
 }
 
 func (d modelInfo) Text() string {
-	return fmt.Sprintf("whisper model %s (%s)\nsource: %s\nsize: %d bytes\nsha256: %s\nlicence: %s\nto get it, run:\n  %s\nit is checked and copied to %s, at most %d bytes\ntrady downloads nothing itself",
+	text := fmt.Sprintf("whisper model %s (%s)\nsource: %s\nsize: %d bytes\nsha256: %s\nlicence: %s\nto get it, run:\n  %s\nit is checked and copied to %s, at most %d bytes\ntrady downloads nothing itself",
 		d.Name, d.File, d.Source, d.Size, d.SHA256, d.Licence, strings.Join(d.Commands, "\n  "), out.SafeText(d.Path), d.Size)
+	if d.Note != "" {
+		text += "\nnote: " + d.Note
+	}
+	return text
 }
 
 // modelCopied is what `model install NAME --from FILE` did.
@@ -310,14 +352,18 @@ func modelInstall(c call) int {
 		if c.on("--overwrite") {
 			return c.fail(c.usage("--overwrite goes with --from FILE"))
 		}
-		out.P.Print(modelInfo{model: m, Path: target, Commands: downloadCommands(m, runtime.GOOS)})
+		out.P.Print(modelInfo{model: m, Path: target, Commands: downloadCommands(m, runtime.GOOS), Note: useModel(m, target)})
 		return 0
 	}
 	d, e := copyModel(m, from, target, c.on("--overwrite"), dry)
 	if e != nil {
 		return c.fail(e)
 	}
-	if os.Getenv("TRADY_WHISPER_MODEL") != "" {
+	d.Note = useModel(m, target)
+	switch custom := os.Getenv("TRADY_WHISPER_MODEL"); {
+	case custom != "" && filepath.Clean(custom) == target:
+		d.Note = "TRADY_WHISPER_MODEL names it, so a transcript uses it"
+	case custom != "" && d.Note == "":
 		d.Note = "TRADY_WHISPER_MODEL is set, so Trady uses that file in place of this one"
 	}
 	out.P.Print(d)
