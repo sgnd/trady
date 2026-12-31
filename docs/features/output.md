@@ -3,9 +3,9 @@
 Every command prints either:
 
 - text in a terminal (tables and lines for people), or
-- one JSON envelope when its output is not a terminal (a pipe, a file, a
-  script), or with `-o json` / `TRADY_OUTPUT=json`. In JSON everything is in
-  that envelope, errors too, on stdout ([Errors](#errors)).
+- JSON when its output is not a terminal (a pipe, a file, a script), or with
+  `-o json` / `TRADY_OUTPUT=json`: one envelope for everything, errors too,
+  on stdout ([Errors](#errors)).
 
 ```json
 {
