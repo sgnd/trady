@@ -92,8 +92,10 @@ func (l *runLog) stopped(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return true
 	}
-	r, err := inventory.GetRun(ctx, l.id)
-	return err == nil && r.StopAsked
+	// the signal can come during the read: it must not break the read, and
+	// it counts too
+	r, err := inventory.GetRun(context.WithoutCancel(ctx), l.id)
+	return ctx.Err() != nil || err == nil && r.StopAsked
 }
 
 // keep writes what the work has done up to now into the run's record. The

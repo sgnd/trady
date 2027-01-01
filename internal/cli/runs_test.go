@@ -631,3 +631,46 @@ func TestStopIsRecordedBeforeTheSignal(t *testing.T) {
 		t.Error("the signal was sent before the record said the person asked")
 	}
 }
+
+// cancelledAfter is a context that is cancelled once its Err was read, as
+// one whose signal comes right after that look.
+type cancelledAfter struct {
+	context.Context
+	looked bool
+}
+
+func (c *cancelledAfter) Done() <-chan struct{} {
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+func (c *cancelledAfter) Err() error {
+	if !c.looked {
+		c.looked = true
+		return nil
+	}
+	return context.Canceled
+}
+
+// A signal that comes while the worker reads the record counts as a stop,
+// whether the record says so or not; without either the run goes on.
+func TestStoppedWhenTheSignalComesDuringTheRead(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for _, asked := range []bool{false, true} {
+		id, err := run.NewID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running", StopAsked: asked, StartedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+		log := &runLog{w: io.Discard, id: id}
+		if !log.stopped(&cancelledAfter{Context: ctx}) {
+			t.Errorf("asked %v: the signal during the read does not count", asked)
+		}
+		if got := log.stopped(ctx); got != asked {
+			t.Errorf("asked %v, no signal: stopped %v", asked, got)
+		}
+	}
+}
