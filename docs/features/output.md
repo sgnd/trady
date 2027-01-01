@@ -65,7 +65,8 @@ their moment has no 2 to 3 seconds of speech with word times, and
 `sidecar` (`on` or `off`). With `--cut-pauses on` it also gives
 `pauses_cut` (how many pauses were cut short, over all clips),
 `pauses_sec` (how many seconds that took out of the moments) and
-`pauses_note` when some clips keep their pauses, and why; the `--dry-run`
+`pauses_note` when some clips keep their pauses, and why, or when a
+moment has more than 150, and how many stay; the `--dry-run`
 gives the same numbers when the moments and the transcript are there, and
 leaves them out when the run makes either first. Its result also has `out_dir`, the folder, and
 `files`, the full absolute path of every file the run wrote: each clip, and

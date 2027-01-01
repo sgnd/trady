@@ -53,8 +53,8 @@ func TestPauses(t *testing.T) {
 		{"a segment without word times in it", mixed, []Span{{12, 15}}, nil},
 		{"no transcript", nil, []Span{{12, 15}}, nil},
 	} {
-		got := Pauses(c.segs, 5, 20, c.silent)
-		if !slices.EqualFunc(got, c.want, func(a, b Span) bool { return near(a.Start, b.Start) && near(a.End, b.End) }) {
+		got, left := Pauses(c.segs, 5, 20, c.silent)
+		if left != 0 || !slices.EqualFunc(got, c.want, func(a, b Span) bool { return near(a.Start, b.Start) && near(a.End, b.End) }) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -164,6 +164,23 @@ func TestManyPausesStayShallow(t *testing.T) {
 	}
 }
 
+// The smallest cut is 0.39 s: a sound that kept it fails, and one that is
+// 0.24 s too long, more than loudness and a teaser add, does not.
+func TestCheckPausesRoom(t *testing.T) {
+	fakeFFmpeg(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for long, fails := range map[string]bool{"14.61": false, "14.85": false, "15.00": true} {
+		if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\necho '{\"streams\":[{\"codec_type\":\"audio\",\"duration\":\""+long+"\"}]}'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		checked, err := checkPauses(t.Context(), "clip.mp4", []Span{{5, 20}}, []Span{{12.1505, 12.5405}})
+		if !checked || (err != nil) != fails {
+			t.Errorf("%s s of 14.61: checked %v, %v; want an error %v", long, checked, err, fails)
+		}
+	}
+}
+
 // Of very many pauses the longest are cut, in order, and the two filters of
 // a clip with a teaser stay well under the 32,767 characters of a command
 // line on Windows.
@@ -177,18 +194,18 @@ func TestPausesAreAtMostMaxPauses(t *testing.T) {
 		}
 		silent = append(silent, s)
 	}
-	cuts := Pauses(segs, 0, 400, silent)
+	cuts, left := Pauses(segs, 0, 400, silent)
 	long := 0
 	for _, c := range cuts {
 		if c.End-c.Start > 0.9 {
 			long++
 		}
 	}
-	if len(cuts) != maxPauses || long != 50 || !slices.IsSortedFunc(cuts, func(a, b Span) int { return int(math.Copysign(1, a.Start-b.Start)) }) {
-		t.Errorf("%d cuts, %d of the 50 long ones; want %d in order", len(cuts), long, maxPauses)
+	if len(cuts) != MaxPauses || left != 50 || long != 50 || !slices.IsSortedFunc(cuts, func(a, b Span) int { return int(math.Copysign(1, a.Start-b.Start)) }) {
+		t.Errorf("%d cuts, %d left, %d of the 50 long ones; want %d in order and 50 left", len(cuts), left, long, MaxPauses)
 	}
 	video, audio := pauseFilters(Span{0, 400}, cuts, 30000.0/1001, 1)
-	if n := len(video) + len(audio); n > 28_000 || strings.Count(audio, "atrim=") != maxPauses+1 {
+	if n := len(video) + len(audio); n > 28_000 || strings.Count(audio, "atrim=") != MaxPauses+1 {
 		t.Errorf("%d characters, %d stretches", n, strings.Count(audio, "atrim="))
 	}
 }
@@ -274,7 +291,7 @@ func TestCutPausesReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cuts := Pauses(segs, 0, 12, silent)
+	cuts, _ := Pauses(segs, 0, 12, silent)
 	if len(cuts) != 2 {
 		t.Fatalf("pauses %v in the silences %v, want 2", cuts, silent)
 	}

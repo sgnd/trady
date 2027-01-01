@@ -774,7 +774,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			noTeaser++
 			notes = append(notes, "no teaser: the moment has no 2 to 3 seconds of speech with word times")
 		}
-		notes = append(notes, plan.pauseNote)
+		notes = append(notes, plan.pauseNote, leftNote(plan.left))
 		var caps media.Captions
 		if mode != captionsOff {
 			caps = media.Captions{

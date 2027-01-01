@@ -34,10 +34,15 @@ const (
 	pauseRate = 48000
 )
 
-// maxPauses is the most pauses cut out of one moment, the longest ones: the
+// MaxPauses is the most pauses cut out of one moment, the longest ones: the
 // filter grows with each, and a command line on Windows holds 32,767
 // characters.
-const maxPauses = 150
+const MaxPauses = 150
+
+// soundRoom is how much longer, in seconds, than half of its cuts a clip may
+// be and still have lost them: the encoder and loudnorm add to the end. The
+// smallest cut is 0.39 s, so half of it and this stay under it.
+const soundRoom = 0.05
 
 // The frame rates a picture gets when pauses are cut (pictureRate).
 const (
@@ -51,14 +56,13 @@ const (
 // silence that holds a whole word is soft speech, and one that touches a
 // segment without word times may be, so both stay. So does a silence at an
 // edge of the moment, which was put there on purpose. A moment without a
-// word that has a time has no pauses. Of more than maxPauses the longest
-// are cut.
-func Pauses(segs []inventory.Segment, start, end float64, silent []Span) []Span {
+// word that has a time has no pauses. Of more than MaxPauses the longest
+// are cut, and left is how many stay.
+func Pauses(segs []inventory.Segment, start, end float64, silent []Span) (cuts []Span, left int) {
 	if !HasTimedWords(segs, start, end) {
-		return nil
+		return nil, 0
 	}
 	near := within(segs, start, end)
-	var cuts []Span
 	for _, s := range silent {
 		if s.Start <= start || s.End >= end || s.End-s.Start < PauseMin || speechIn(near, s) {
 			continue
@@ -69,12 +73,12 @@ func Pauses(segs []inventory.Segment, start, end float64, silent []Span) []Span 
 		n := math.Floor((s.End-pauseSide-from)/pauseStep + 1e-6)
 		cuts = append(cuts, Span{from, from + n*pauseStep})
 	}
-	if len(cuts) > maxPauses {
+	if left = max(len(cuts)-MaxPauses, 0); left > 0 {
 		slices.SortStableFunc(cuts, func(a, b Span) int { return cmp.Compare(b.End-b.Start, a.End-a.Start) })
-		cuts = cuts[:maxPauses]
+		cuts = cuts[:MaxPauses]
 		slices.SortFunc(cuts, func(a, b Span) int { return cmp.Compare(a.Start, b.Start) })
 	}
-	return cuts
+	return cuts, left
 }
 
 // HasTimedWords says whether a word with its own time is in [start,end).
@@ -269,7 +273,7 @@ func checkPauses(ctx context.Context, path string, parts, cuts []Span) (checked 
 			continue
 		}
 		checked = true
-		room := gone / 2
+		room := gone/2 + soundRoom
 		if n, err := strconv.ParseFloat(s.Frames, 64); err == nil && n > 0 && s.Type == "video" {
 			room += float64(1+len(parts)) * long / n // the last frame of a part ends after it
 		}

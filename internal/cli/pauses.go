@@ -19,6 +19,7 @@ type cutPlan struct {
 	// pauseNote is why the pauses stay, when they were to be cut; ""
 	// when they were looked for, also when there are none
 	pauseNote string
+	left      int // the pauses that stay because the moment has more than media.MaxPauses
 }
 
 // planCut plans the clip of moment m from the transcript segs in the
@@ -29,7 +30,7 @@ func planCut(ctx context.Context, src inventory.Source, segs []inventory.Segment
 	moment := media.Span{Start: m.StartSec, End: m.EndSec}
 	p := cutPlan{segs: segs}
 	if pauses {
-		p.cuts, p.pauseNote = findPauses(ctx, src, segs, moment)
+		p.cuts, p.left, p.pauseNote = findPauses(ctx, src, segs, moment)
 	}
 	if len(p.cuts) > 0 {
 		p.segs = media.PlayedSegments(segs, moment.Start, moment.End, p.cuts)
@@ -48,20 +49,21 @@ func planCut(ctx context.Context, src inventory.Source, segs []inventory.Segment
 	return p
 }
 
-// findPauses are the pauses to cut out of a moment of src, or why they
-// stay. A moment without word times keeps them: without the times, soft
+// findPauses are the pauses to cut out of a moment of src and how many
+// more it has, or why they all stay. A moment without word times keeps them: without the times, soft
 // speech cannot be told from silence.
-func findPauses(ctx context.Context, src inventory.Source, segs []inventory.Segment, moment media.Span) ([]media.Span, string) {
+func findPauses(ctx context.Context, src inventory.Source, segs []inventory.Segment, moment media.Span) ([]media.Span, int, string) {
 	if !media.HasTimedWords(segs, moment.Start, moment.End) {
-		return nil, "pauses kept: the moment has no speech with word times"
+		return nil, 0, "pauses kept: the moment has no speech with word times"
 	}
 	sctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	silent, err := media.Silences(sctx, src.Path, moment.Start, moment.End)
 	if err != nil {
-		return nil, "pauses kept: ffmpeg could not read the sound"
+		return nil, 0, "pauses kept: ffmpeg could not read the sound"
 	}
-	return media.Pauses(segs, moment.Start, moment.End, silent), ""
+	cuts, left := media.Pauses(segs, moment.Start, moment.End, silent)
+	return cuts, left, ""
 }
 
 // pausesShown is what `clip create` says about pauses, in its result and in
@@ -70,8 +72,9 @@ type pausesShown struct {
 	CutPauses  string   `json:"cut_pauses"`            // on: the pauses between words are cut short
 	PausesCut  *int     `json:"pauses_cut,omitempty"`  // how many, over all clips; none with off, and in a dry run that cannot know yet
 	PausesSec  *float64 `json:"pauses_sec,omitempty"`  // how many seconds shorter that makes the moments
-	PausesNote string   `json:"pauses_note,omitempty"` // how many clips keep their pauses, and why
+	PausesNote string   `json:"pauses_note,omitempty"` // how many clips keep their pauses, and why; how many pauses stay past media.MaxPauses
 	kept       int      // the clips of PausesNote
+	left       int      // the pauses that stay past media.MaxPauses
 }
 
 // newPausesShown is --cut-pauses on, with nothing cut yet.
@@ -90,13 +93,26 @@ func (s *pausesShown) add(p cutPlan) {
 	if p.pauseNote != "" {
 		s.kept++
 	}
+	s.left += p.left
+}
+
+// leftNote says how many pauses stay because a moment has too many.
+func leftNote(left int) string {
+	if left == 0 {
+		return ""
+	}
+	stay := "stay"
+	if left == 1 {
+		stay = "stays"
+	}
+	return fmt.Sprintf("%s %s: at most %d are cut in one clip, the longest", plural(left, "pause"), stay, media.MaxPauses)
 }
 
 func (s pausesShown) note(clips int) string {
 	if s.kept == 0 {
-		return ""
+		return leftNote(s.left)
 	}
-	return fmt.Sprintf("%d of %d clips keep their pauses: their moments have no speech with word times, or ffmpeg could not read the sound", s.kept, clips)
+	return joinNotes([]string{fmt.Sprintf("%d of %d clips keep their pauses: their moments have no speech with word times, or ffmpeg could not read the sound", s.kept, clips), leftNote(s.left)})
 }
 
 // plan counts what a run would cut out of moments. When the run makes the

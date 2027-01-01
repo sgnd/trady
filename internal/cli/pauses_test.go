@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -151,5 +152,60 @@ func TestClipWorkWithoutCutPausesFlag(t *testing.T) {
 	res := clipWork(t.Context(), src, flags, &runLog{w: io.Discard})
 	if d, ok := res.data.(clipCreateData); res.err != nil || !ok || d.CutPauses != modeOff || d.PausesCut != nil {
 		t.Fatalf("result %+v", res)
+	}
+}
+
+// A moment with more pauses than one clip has cut: the dry run, the result
+// and the clip say how many stay.
+func TestClipCreateSaysHowManyPausesStay(t *testing.T) {
+	ctx, src := reAdd(t, inventory.Source{DurationSec: 600, Width: 1920, Height: 1080, Codec: "h264"})
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 0, 180)
+	const pauses = media.MaxPauses + 2
+	var words []inventory.Word
+	var silences strings.Builder
+	for i := range pauses + 1 { // a word of 0.3 s, then 0.8 s of silence
+		at := float64(i) * 1.1
+		words = append(words, inventory.Word{Text: "la", StartSec: at, EndSec: at + 0.3})
+		if i < pauses {
+			fmt.Fprintf(&silences, "[silencedetect @ 0x1] silence_start: %.1f\n[silencedetect @ 0x1] silence_end: %.1f\n", at+0.3, at+1.1)
+		}
+	}
+	segs := []inventory.Segment{{StartSec: 0, EndSec: words[pauses].EndSec, Text: "la", Words: words}}
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "en", segs); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_SILENCES", silences.String())
+	const want = "2 pauses stay: at most 150 are cut in one clip, the longest"
+	args := []string{"clip", "create", "ep1", "--to", filepath.Join(t.TempDir(), "out"), "--cut-pauses", "on"}
+	_, plan := trady(t, append(args, "--dry-run")...)
+	if d := dataOf(plan); d["pauses_cut"] != 150.0 || d["pauses_note"] != want {
+		t.Errorf("dry run: cut %v, note %v", d["pauses_cut"], d["pauses_note"])
+	}
+	code, env := trady(t, args...)
+	r := resultOf(env)
+	if note, _ := r["pauses_note"].(string); code != 0 || r["pauses_cut"] != 150.0 || !strings.HasPrefix(note, want+"; see `trady clip list ep1`") {
+		t.Fatalf("exit %d: cut %v, note %v", code, r["pauses_cut"], r["pauses_note"])
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	if len(clips) != 1 || !strings.Contains(clips[0].Note, want) {
+		t.Errorf("clips %+v", clips)
+	}
+}
+
+func TestPausesNote(t *testing.T) {
+	const kept = "1 of 3 clips keep their pauses: their moments have no speech with word times, or ffmpeg could not read the sound"
+	for _, c := range []struct {
+		s    pausesShown
+		want string
+	}{
+		{pausesShown{}, ""},
+		{pausesShown{left: 1}, "1 pause stays: at most 150 are cut in one clip, the longest"},
+		{pausesShown{kept: 1}, kept},
+		{pausesShown{kept: 1, left: 4}, kept + "; 4 pauses stay: at most 150 are cut in one clip, the longest"},
+	} {
+		if got := c.s.note(3); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.s, got, c.want)
+		}
 	}
 }
