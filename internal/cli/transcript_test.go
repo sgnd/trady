@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/media"
 	"github.com/sgnd/trady/internal/out"
 )
 
@@ -199,5 +201,66 @@ func TestTranscriptWorkRefusesAStoredUnknownLanguage(t *testing.T) {
 	}
 	if _, err := inventory.GetTranscript(ctx, src.ID); !isNotFound(err) {
 		t.Errorf("a transcript was saved: %v", err)
+	}
+}
+
+// --voice-detection on passes whisper-cli its own option with the model of
+// TRADY_VAD_MODEL; the dry run says so. Without it whisper-cli gets the
+// arguments it got before.
+func TestTranscriptCreateVoiceDetection(t *testing.T) {
+	withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	t.Setenv("FAKE_WHISPER_HELP", "--vad-model FNAME")
+	model := filepath.Join(t.TempDir(), "vad model.bin")
+	writeFile(t, model, "x")
+	t.Setenv(media.VoiceModelEnv, model)
+	args, res := whisperArgsOf(t, "--voice-detection", "on")
+	if n := len(args); n < 3 || !slices.Equal(args[n-3:], []string{"--vad", "--vad-model", model}) || res["voice_detection"] != "on" {
+		t.Errorf("on: whisper-cli got %q, result %v", args, res)
+	}
+	for _, off := range [][]string{nil, {"--voice-detection", "off"}} {
+		if args, res := whisperArgsOf(t, off...); slices.Contains(args, "--vad") || res["voice_detection"] != "off" {
+			t.Errorf("%v: whisper-cli got %q, result %v", off, args, res)
+		}
+	}
+	_, env := trady(t, "transcript", "create", "ep1", "--voice-detection", "on", "--dry-run")
+	if flags, _ := dataOf(env)["flags"].(map[string]any); flags["--voice-detection"] != "on" {
+		t.Errorf("dry run: %v", env)
+	}
+	if _, text, _ := tradyText(t, "transcript", "create", "ep1", "--voice-detection", "on", "--dry-run"); !strings.Contains(text, "leaving out what voice detection hears as no speech") {
+		t.Errorf("dry run text %q", text)
+	}
+}
+
+// A wrong value, a model that is not there and a whisper-cli without the
+// option each stop before a run starts, with their own code.
+func TestTranscriptCreateVoiceDetectionNeeds(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	model := filepath.Join(t.TempDir(), "vad.bin")
+	check := func(name, value string, exit int, want, mentions string) {
+		t.Helper()
+		code, env := trady(t, "transcript", "create", "ep1", "--voice-detection", value)
+		if c, msg, _ := errorOf(env); code != exit || c != want || !strings.Contains(msg, mentions) {
+			t.Errorf("%s: exit %d %s %q; want %d %s that says %q", name, code, c, msg, exit, want, mentions)
+		}
+	}
+	check("a wrong value", "yes", out.ExitUsage, codeUsage, "--voice-detection is on or off")
+	t.Setenv(media.VoiceModelEnv, "")
+	check("no model named", "on", out.ExitNotFound, codeModelMissing, media.VoiceModelEnv)
+	t.Setenv(media.VoiceModelEnv, model)
+	check("the named model is not there", "on", out.ExitNotFound, codeModelMissing, media.VoiceModelEnv)
+	writeFile(t, model, "x")
+	check("an old whisper-cli", "on", out.ExitError, codeEngineFailed, "no voice detection")
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("%d runs were started", len(runs))
+	}
+	// the worker checks again: the model can go before its turn comes
+	t.Setenv(media.VoiceModelEnv, "")
+	res := transcriptWork(ctx, src, map[string]string{"--voice-detection": "on"}, &runLog{w: io.Discard})
+	if res.status != "failed" || res.err == nil || res.err.Code != codeModelMissing {
+		t.Errorf("the worker: %+v", res)
 	}
 }

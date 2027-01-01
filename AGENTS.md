@@ -51,7 +51,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady source show`: show a recording with its transcript, moments and clips
 - `trady source read`: read what yt-dlp saved beside a recording (title, chapters, most replayed parts, subtitles, live chat), with the command that uses each file; changes nothing
 - `trady source remove`: take a recording and its records out of Trady's list (files on disk stay; for a link, the folder Trady made for it goes)
-- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally (`--language CODE`, `--voice-detection on|off` to leave out the parts without speech); a long run
 - `trady transcript import`: use an .srt or .vtt file as the transcript (`--from FILE`, `--language CODE`), in place of the one it has; it has no word times
 - `trady transcript read`: print the transcript
 - `trady transcript export`: write the subtitles of the whole recording to one .srt file (`--to FILE`, `--overwrite`)

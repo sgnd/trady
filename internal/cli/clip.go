@@ -985,7 +985,7 @@ func captionsFor(ctx context.Context, src inventory.Source, log *runLog) (segs [
 	log.step(ctx, "making the transcript with whisper.cpp")
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
-	tr, err := media.Transcribe(tctx, src.Path, "")
+	tr, err := media.Transcribe(tctx, src.Path, "", "")
 	if err != nil {
 		return nil, "", "transcription failed: " + err.Error(), false
 	}

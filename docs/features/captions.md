@@ -103,6 +103,30 @@ trady transcript create ep1
 model works by its path too: the list shows it as `custom`, and Trady does
 not check its checksum. Unset the variable to go back to `base`.
 
+### Voice detection
+
+Over a long silence or music, whisper.cpp can write words nobody said.
+`--voice-detection on` makes it look for voices first and transcribe only
+those parts. The words keep their times in the recording. It is off by
+default, so transcripts made without it stay as before:
+
+```bash
+export TRADY_VAD_MODEL="$HOME/models/ggml-silero-v5.1.2.bin"
+trady transcript create ep1 --voice-detection on
+```
+
+It is whisper-cli's own option (`--vad`), with whisper-cli's own limits. It
+needs a small second model, a Silero VAD model in whisper.cpp's form
+(MIT), which you get as you get the whisper model: the whisper.cpp project
+publishes them at
+[ggml-org/whisper-vad](https://huggingface.co/ggml-org/whisper-vad). Trady
+looks only at the path in `TRADY_VAD_MODEL`, has no checksum for the file
+and downloads nothing. Without the file the command stops with
+`MODEL_MISSING` (exit 3), and with a whisper-cli too old for the option
+with `ENGINE_FAILED` (exit 1); no run starts. Soft speech can be taken for
+silence, so read the transcript once. A transcript that `clip create`
+makes itself is made without it: run `transcript create` first.
+
 ## How the captions look
 
 Captions are word by word, in a style. The built-in style `highlight`

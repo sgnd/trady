@@ -202,7 +202,7 @@ func TestScoreTextWithoutAList(t *testing.T) {
 // any program, so a bad value never reaches whisper-cli.
 func TestTranscribeRefusesAnUnknownLanguage(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := Transcribe(t.Context(), "talk.mp4", "xx")
+	_, err := Transcribe(t.Context(), "talk.mp4", "xx", "")
 	if err == nil || !strings.Contains(err.Error(), `no language "xx"`) {
 		t.Fatalf("err %v, want one that names the language", err)
 	}

@@ -71,8 +71,10 @@ type Transcription struct {
 // Transcribe turns the audio of src into timed text with whisper.cpp, in
 // the language lang (a code ValidLanguage accepts; "" or auto lets
 // whisper.cpp find it). Nothing leaves the machine: ffmpeg and whisper.cpp
-// both run locally.
-func Transcribe(ctx context.Context, src, lang string) (Transcription, error) {
+// both run locally. With voice, the path of a voice detection model,
+// whisper.cpp first leaves out the parts without speech; the times stay
+// those of the recording.
+func Transcribe(ctx context.Context, src, lang, voice string) (Transcription, error) {
 	if lang != "" && !ValidLanguage(lang) {
 		return Transcription{}, fmt.Errorf("whisper.cpp knows no language %q", lang)
 	}
@@ -100,7 +102,7 @@ func Transcribe(ctx context.Context, src, lang string) (Transcription, error) {
 		return Transcription{}, err
 	}
 	base := filepath.Join(dir, "out")
-	if err := run(ctx, "", whisper, whisperArgs(model, wav, lang, base)...); err != nil {
+	if err := run(ctx, "", whisper, append(whisperArgs(model, wav, lang, base), voiceArgs(voice)...)...); err != nil {
 		return Transcription{}, err
 	}
 	b, err := os.ReadFile(base + ".json")

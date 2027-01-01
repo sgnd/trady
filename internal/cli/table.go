@@ -41,6 +41,7 @@ var (
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from where the moment starts (after a teaser, when the clip has one): 1 to 60 seconds, or all for the whole moment; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
 	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; when not given, whisper.cpp finds it (auto), and an imported file's is not known"}
+	flagVoice       = flag{"--voice-detection", "MODE", "on (whisper-cli leaves out the parts it hears no voice in, so silence gets no false captions; needs a voice detection model, whose path is in TRADY_VAD_MODEL) or off; off when not given"}
 	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat), scene (changes of the picture) and topic (clips that start and end where the talk moves to another topic, by the words of the transcript); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
@@ -192,10 +193,10 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},
 
-		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--language CODE] [--wait DURATION] [--dry-run]"),
+		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--language CODE] [--voice-detection MODE] [--wait DURATION] [--dry-run]"),
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagLanguage}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
-			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
+			Flags: append([]flag{flagLanguage, flagVoice}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
+			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --voice-detection on", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
 		{Path: "transcript import", Usage: []string{"trady transcript import NAME --from FILE [--language CODE] [--dry-run]"},
 			Short: "Use an .srt or .vtt file as the transcript of a recording", Tier: tierChange, Agent: agentMayRun,
 			Flags:    []flag{flagFrom, flagLanguage, flagDryRun},
