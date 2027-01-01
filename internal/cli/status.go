@@ -40,7 +40,7 @@ func (d statusData) Text() string {
 	fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-22s %s\n", "RUN", "KIND", "RECORDING", "STATUS", "STARTED", "MESSAGE")
 	for _, r := range d.Runs {
 		fmt.Fprintf(&b, "%-52s  %-17s %-16s %-8s %-22s %s\n", r.ID, r.Kind, out.SafeText(r.Source), r.Status,
-			clock(r.StartedAt), out.SafeText(r.Message))
+			clock(r.StartedAt), pathLine(r.Message))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -70,7 +70,7 @@ func cmdStatus(c call) int {
 	}
 	slices.SortStableFunc(runs, func(a, b inventory.Run) int { return a.StartedAt.Compare(b.StartedAt) })
 	if n > 0 && len(runs) > n {
-		out.P.Truncated(n)
+		out.P.Truncated(n, "newest")
 		runs = runs[len(runs)-n:]
 	}
 	rows := []runRow{}

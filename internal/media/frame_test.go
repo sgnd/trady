@@ -155,7 +155,7 @@ func TestCutFrameFilterBeforeCaptions(t *testing.T) {
 // own folder beside the target.
 func TestCutOriginalFrameKeepsTheOldArguments(t *testing.T) {
 	const srt = "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
-	head := []string{"-y", "-ss", "1.000", "-protocol_whitelist", "file", "-i", "in.mp4", "-t", "3.000"}
+	head := []string{"-y", "-v", "error", "-ss", "1.000", "-protocol_whitelist", "file", "-i", "in.mp4", "-t", "3.000"}
 	tail := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart"}
 	cases := []struct {
 		name string
@@ -353,7 +353,7 @@ func TestCutHeading(t *testing.T) {
 // and no burned captions: they go to the .srt beside it.
 func TestCutTeaserArguments(t *testing.T) {
 	const srt = "1\n00:00:00,000 --> 00:00:01,000\nline\n\n"
-	inputs := []string{"-y", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", "in.mp4",
+	inputs := []string{"-y", "-v", "error", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", "in.mp4",
 		"-ss", "5.000", "-t", "35.000", "-protocol_whitelist", "file", "-i", "in.mp4"}
 	tail := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart"}
 	cases := []struct {
@@ -527,9 +527,9 @@ func TestCutLoudnessArguments(t *testing.T) {
 			args := argLines(t, rec+".args")
 			var inputs []string
 			if len(c.parts) == 1 {
-				inputs = []string{"-y", "-ss", "5.000", "-protocol_whitelist", "file", "-i", "in.mp4", "-t", "35.000"}
+				inputs = []string{"-y", "-v", "error", "-ss", "5.000", "-protocol_whitelist", "file", "-i", "in.mp4", "-t", "35.000"}
 			} else {
-				inputs = []string{"-y", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", "in.mp4",
+				inputs = []string{"-y", "-v", "error", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", "in.mp4",
 					"-ss", "5.000", "-t", "35.000", "-protocol_whitelist", "file", "-i", "in.mp4"}
 			}
 			want := slices.Concat(inputs, c.want, tail)

@@ -65,7 +65,7 @@ func agentMCPStart(c call) int {
 	}
 	if err := serveMCP(c.ctx, mcpStdin, out.P.Out, tools); err != nil {
 		// stdout belongs to the protocol, so the error goes to stderr only
-		fmt.Fprintf(out.P.Err, "trady agent mcp start: %v\n", err)
+		fmt.Fprintf(out.P.Err, "trady agent mcp start: %v\n", pathLine(err.Error()))
 		return out.ExitError
 	}
 	return 0

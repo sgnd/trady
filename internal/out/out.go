@@ -96,8 +96,9 @@ type Printer struct {
 	Version string
 	start   time.Time
 	cmd     string
-	limit   int  // the --limit a list stopped at; 0 when it showed all
-	dryRun  bool // the command only said what it would change
+	limit   int    // the --limit a list stopped at; 0 when it showed all
+	shown   string // which items that list shows: first or newest
+	dryRun  bool   // the command only said what it would change
 }
 
 var P = &Printer{Out: os.Stdout, Err: os.Stderr, Format: "auto", start: time.Now()}
@@ -119,11 +120,12 @@ func (p *Printer) DryRun() {
 	p.dryRun = true
 }
 
-// Truncated says the list printed next stopped at --limit n.
-func (p *Printer) Truncated(n int) {
+// Truncated says the list printed next stopped at --limit n, and which n
+// items it shows: the first or the newest.
+func (p *Printer) Truncated(n int, which string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.limit = n
+	p.limit, p.shown = n, which
 }
 
 // JSON says whether the result goes out as JSON. Text output may stream
@@ -165,7 +167,7 @@ func (p *Printer) Print(data any) {
 		return
 	}
 	if p.limit > 0 {
-		fmt.Fprintf(p.Err, "Note: showing the first %d; --limit 0 shows all\n", p.limit)
+		fmt.Fprintf(p.Err, "Note: showing the %s %d; --limit 0 shows all\n", p.shown, p.limit)
 	}
 	switch t := data.(type) {
 	case Texter:
@@ -205,7 +207,8 @@ func (p *Printer) FailData(err error, data any) int {
 	defer p.mu.Unlock()
 	e, ok := err.(*Error)
 	if !ok {
-		e = Errf(ExitError, "ERROR", ErrorHint, "%v", err)
+		// a path in it may have a line break; the message stays on one line
+		e = Errf(ExitError, "ERROR", ErrorHint, "%s", strings.ReplaceAll(SafeText(err.Error()), "\n", `\n`))
 	}
 	if e.Exit == 0 {
 		e.Exit = ExitError

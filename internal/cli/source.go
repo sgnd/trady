@@ -34,7 +34,7 @@ func sourceAdd(c call) int {
 	if len(c.pos) == 2 && !isFile(c.pos[0]) {
 		if looksLikePath(c.pos[0]) {
 			abs, _ := filepath.Abs(c.pos[0])
-			return c.fail(errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).
+			return c.fail(errc(codeFileNotFound, "no file at %s", pathLine(abs)).
 				WithHint("give NAME PATH, or the paths of files that are there"))
 		}
 		add = []entry{{c.pos[0], c.pos[1]}}
@@ -45,6 +45,9 @@ func sourceAdd(c call) int {
 	}
 	taken := map[string]bool{}
 	for i, e := range add {
+		if e.path == "" { // Abs would make it the current folder
+			return c.fail(c.usage("source add: the path is empty; give the path of a recording"))
+		}
 		abs, err := filepath.Abs(e.path)
 		if err != nil {
 			return c.fail(err)
@@ -52,9 +55,9 @@ func sourceAdd(c call) int {
 		st, err := os.Stat(abs)
 		switch {
 		case err != nil:
-			return c.fail(errc(codeFileNotFound, "no file at %s", out.SafeText(abs)))
+			return c.fail(errc(codeFileNotFound, "no file at %s", pathLine(abs)))
 		case st.IsDir():
-			return c.fail(errc(codeFileNotFound, "%s is a folder; give the recordings in it", out.SafeText(abs)).
+			return c.fail(errc(codeFileNotFound, "%s is a folder; give the recordings in it", pathLine(abs)).
 				WithHint("give the files, for example `trady source add ./talks/*.mp4`"))
 		}
 		if e.name == "" {
@@ -98,15 +101,15 @@ func sourceAdd(c call) int {
 		probe, err := media.Probe(pctx, e.path)
 		cancel()
 		if errors.Is(err, media.ErrNotMedia) {
-			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", out.SafeText(e.path), err))
+			return c.fail(errc(codeFileUnsupported, "%s is not a recording Trady can cut (%v); nothing was added", pathLine(e.path), pathLine(err.Error())))
 		}
 		if errors.Is(err, media.ErrUnreadable) {
-			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", out.SafeText(e.path),
+			return c.fail(errc(codeFileNotFound, "Trady cannot open %s (%s); nothing was added", pathLine(e.path),
 				out.SafeText(strings.TrimPrefix(err.Error(), media.ErrUnreadable.Error()+": "))).
 				WithHint("check that you may read the file, then add it again"))
 		}
 		if errors.Is(err, media.ErrProbeFailed) {
-			return c.fail(errc(codeEngineFailed, "ffprobe stopped while it read %s (%s); nothing was added", out.SafeText(e.path), out.SafeText(err.Error())).
+			return c.fail(errc(codeEngineFailed, "ffprobe stopped while it read %s (%s); nothing was added", pathLine(e.path), pathLine(err.Error())).
 				WithHint("`ffprobe FILE` shows why; `trady engine test ffmpeg` checks ffprobe"))
 		}
 		if err != nil {
@@ -164,12 +167,12 @@ func (d sourceAddData) Text() string {
 	}
 	if d.dryRun {
 		for _, s := range d.Sources {
-			fmt.Fprintf(&b, "would add %s: %s\n", out.SafeText(s.Name), out.SafeText(s.Path))
+			fmt.Fprintf(&b, "would add %s: %s\n", out.SafeText(s.Name), pathLine(s.Path))
 		}
 		return strings.TrimSuffix(b.String(), "\n")
 	}
 	for _, s := range d.Sources {
-		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), out.SafeText(s.Path))
+		fmt.Fprintf(&b, "added %s (%s) %s\n", out.SafeText(s.Name), seconds(s), pathLine(s.Path))
 	}
 	if len(d.Sources) == 1 {
 		fmt.Fprintf(&b, "next: trady clip create %s", shellQuote(d.Sources[0].Name))
@@ -196,7 +199,11 @@ func (d sourceListData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-20s %10s  %s\n", "NAME", "SECONDS", "PATH")
 	for _, s := range d.Sources {
-		fmt.Fprintf(&b, "%-20s %10.1f  %s\n", out.SafeText(s.Name), s.DurationSec, out.SafeText(s.Path))
+		length := "-" // not known: added without ffprobe
+		if s.DurationSec > 0 {
+			length = fmt.Sprintf("%.1f", s.DurationSec)
+		}
+		fmt.Fprintf(&b, "%-20s %10s  %s\n", out.SafeText(s.Name), length, pathLine(s.Path))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -251,7 +258,7 @@ func (d sourceShowData) Text() string {
 	if s.DurationSec <= 0 {
 		length = "unknown"
 	}
-	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), out.SafeText(s.Path), length)
+	fmt.Fprintf(&b, "name: %s\npath: %s\nlength: %s\n", out.SafeText(s.Name), pathLine(s.Path), length)
 	if s.Link != "" {
 		fmt.Fprintf(&b, "link: %s\n", out.SafeText(s.Link))
 	}
@@ -259,7 +266,7 @@ func (d sourceShowData) Text() string {
 		fmt.Fprintf(&b, "video: %dx%d %s\n", s.Width, s.Height, out.SafeText(s.Codec))
 	}
 	if s.ProbeNote != "" {
-		fmt.Fprintf(&b, "note: %s\n", out.SafeText(s.ProbeNote))
+		fmt.Fprintf(&b, "note: %s\n", pathLine(s.ProbeNote))
 	}
 	t := "none: trady transcript create " + shellQuote(s.Name)
 	if d.HasTranscript {
@@ -337,10 +344,10 @@ func sourceRemove(c call) int {
 			switch {
 			case err == nil:
 				d.Folder = dir
-				d.note += ", but the folder Trady made for the link, " + out.SafeText(dir) + ", would be removed with the video in it"
+				d.note += ", but the folder Trady made for the link, " + pathLine(dir) + ", would be removed with the video in it"
 			case errors.Is(err, link.ErrGone):
 			default:
-				d.note += "; the folder of the link would stay: " + out.SafeText(err.Error())
+				d.note += "; the folder of the link would stay: " + pathLine(err.Error())
 			}
 		}
 		out.P.Print(d)
@@ -356,12 +363,12 @@ func sourceRemove(c call) int {
 		switch {
 		case err == nil:
 			d.Folder = dir
-			d.note = "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list, and the folder Trady made for the link, " + out.SafeText(dir) + "; clips you cut stay"
+			d.note = "removed " + out.SafeText(s.Name) + " and its transcript, moments and clips from Trady's list, and the folder Trady made for the link, " + pathLine(dir) + "; clips you cut stay"
 		case errors.Is(err, link.ErrGone):
 		case dir != "":
-			d.note += ", but the folder of the link, " + out.SafeText(dir) + ", could not be removed: " + out.SafeText(err.Error())
+			d.note += ", but the folder of the link, " + pathLine(dir) + ", could not be removed: " + pathLine(err.Error())
 		default:
-			d.note += "; the folder of the link was left on disk: " + out.SafeText(err.Error())
+			d.note += "; the folder of the link was left on disk: " + pathLine(err.Error())
 		}
 	}
 	out.P.Print(d)

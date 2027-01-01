@@ -47,7 +47,7 @@ func TestClipCreateDefaultArguments(t *testing.T) {
 		t.Fatalf("exit %d: %v", code, env)
 	}
 	args := argsOf(t, rec)
-	want := []string{"-y", "-ss", "5.000", "-protocol_whitelist", "file", "-i", src.Path, "-t", "35.000", "-vf", "ass=captions.ass",
+	want := []string{"-y", "-v", "error", "-ss", "5.000", "-protocol_whitelist", "file", "-i", src.Path, "-t", "35.000", "-vf", "ass=captions.ass",
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart"}
 	if !slices.Equal(args[:len(args)-1], want) {
 		t.Errorf("ffmpeg arguments:\n%s\nwant:\n%s", strings.Join(args, "\n"), strings.Join(want, "\n"))
@@ -211,7 +211,7 @@ func TestClipCreateTeaserRun(t *testing.T) {
 		t.Errorf("every clip has a teaser, yet a teaser note: %v", note)
 	}
 	args := argsOf(t, rec)
-	want := []string{"-y", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", src.Path,
+	want := []string{"-y", "-v", "error", "-ss", "9.800", "-t", "2.200", "-protocol_whitelist", "file", "-i", src.Path,
 		"-ss", "5.000", "-t", "35.000", "-protocol_whitelist", "file", "-i", src.Path,
 		"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a];[c]ass=captions.ass,ass=heading.ass[v]", "-map", "[v]", "-map", "[a]",
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart"}

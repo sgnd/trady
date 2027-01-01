@@ -53,20 +53,21 @@ type schemaData struct {
 
 func (d schemaData) Text() string {
 	var b strings.Builder
+	width := screenWidth()
 	for _, c := range d.Commands {
 		for _, u := range c.Usage {
-			fmt.Fprintf(&b, "%-7s %s\n", c.Tier, u)
+			b.WriteString(wrap(u, fmt.Sprintf("%-7s ", c.Tier), strings.Repeat(" ", 12), width) + "\n")
 		}
 	}
 	b.WriteString("\nGlobal flags:\n")
-	writeFlags(&b, d.GlobalFlags)
+	writeFlags(&b, d.GlobalFlags, width)
 	b.WriteString("\nExit codes:\n")
 	for _, e := range out.ExitCodes {
-		fmt.Fprintf(&b, "  %d  %s\n", e.Exit, e.Meaning)
+		b.WriteString(wrap(e.Meaning, fmt.Sprintf("  %d  ", e.Exit), strings.Repeat(" ", 5), width) + "\n")
 	}
 	b.WriteString("\nError codes:\n")
 	for _, e := range d.Errors {
-		fmt.Fprintf(&b, "  %-24s %d  %s\n", e.Code, e.Exit, e.Meaning)
+		b.WriteString(wrap(e.Meaning, fmt.Sprintf("  %-24s %d  ", e.Code, e.Exit), strings.Repeat(" ", 30), width) + "\n")
 	}
 	fmt.Fprintf(&b, "\nStore version %d, output contract %d.", d.StoreVersion, d.Contract)
 	return b.String()

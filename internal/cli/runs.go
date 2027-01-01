@@ -123,7 +123,7 @@ func startRun(c call, src inventory.Source, flags map[string]string, wait time.D
 		return c.fail(err)
 	}
 	if err := run.Make(id); err != nil {
-		return c.fail(errc(codeRunStartFailed, "could not make the folder of the run: %v", err))
+		return c.fail(errc(codeRunStartFailed, "could not make the folder of the run: %v", pathLine(err.Error())))
 	}
 	r := inventory.Run{ID: id, Kind: c.cmd.Path, SourceID: src.ID, Flags: flags, Status: "starting", StartedAt: time.Now().UTC()}
 	if run.HeavyBusy() {
@@ -144,9 +144,9 @@ func startRun(c call, src inventory.Source, flags map[string]string, wait time.D
 		}
 		err = serr
 	}
-	e := errc(codeRunStartFailed, "the worker of the run did not start: %v", err)
+	e := errc(codeRunStartFailed, "the worker of the run did not start: %v", pathLine(err.Error()))
 	if err := endRun(c.ctx, id, "failed", nil, e); err != nil {
-		e.Message += fmt.Sprintf("; Trady could not write that in the run's record: %v", err)
+		e.Message += fmt.Sprintf("; Trady could not write that in the run's record: %v", pathLine(err.Error()))
 	}
 	return c.fail(e)
 }
@@ -243,7 +243,8 @@ func ended(c call, r inventory.Run, src inventory.Source, state, log string) int
 		if last != "" {
 			e.Message += "; its last line: " + last
 		}
-		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + "` again; `trady doctor` checks this computer" + nameNote(src.Name)
+		folder, folderNote := toFlag(givenTo(src, r.Flags["--to"]))
+		e.Hint = "run `trady " + r.Kind + " " + shellQuote(src.Name) + folder + "` again; `trady doctor` checks this computer" + nameNote(src.Name) + folderNote
 		_ = endRun(c.ctx, r.ID, "lost", nil, e) // without the record the run still shows as lost
 		return out.P.FailData(e, d)
 	}
@@ -424,7 +425,7 @@ func stopNotKept(id, attach string, err error) *out.Error {
 	if errors.As(storeErr(err), &e) {
 		code, first = e.Code, e.Hint
 	}
-	return errc(code, "run %s was stopped, but Trady could not write that in its record: %v", id, err).
+	return errc(code, "run %s was stopped, but Trady could not write that in its record: %v", id, pathLine(err.Error())).
 		WithHint(first + "; the run does not go on, and `" + attach + "` reads how far it got")
 }
 

@@ -99,7 +99,7 @@ func TestChatTextReachesNoOutputRecordOrFile(t *testing.T) {
 	noMarker(t, "the --dry-run text", []byte(text))
 
 	code, text = textOf(t, "moment", "create", "ep1", "--chat", chat)
-	if code != 0 || !strings.Contains(text, "chat: 1 lines of the file were skipped") {
+	if code != 0 || !strings.Contains(text, "chat: 1 line of the file skipped") {
 		t.Fatalf("text: exit %d, %s", code, text)
 	}
 	noMarker(t, "the text result", []byte(text))

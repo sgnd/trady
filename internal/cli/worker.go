@@ -110,13 +110,13 @@ func runWorker(id string) int {
 	}
 	release, err := run.Hold(id)
 	if err != nil {
-		log.line("trady: run %s: %v", id, err)
+		log.line("trady: run %s: %v", id, pathLine(err.Error()))
 		return out.ExitError
 	}
 	defer release()
 	log.line("run %s started", id)
 	if err := run.TieChildren(); err != nil {
-		log.line("note: ffmpeg may outlive a stop of this run: %v", err)
+		log.line("note: ffmpeg may outlive a stop of this run: %v", pathLine(err.Error()))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -130,7 +130,7 @@ func runWorker(id string) int {
 		return nil
 	})
 	if err != nil {
-		log.line("trady: run %s: %v", id, storeErr(err))
+		log.line("trady: run %s: %v", id, pathLine(storeErr(err).Error()))
 		return out.ExitError
 	}
 	res := work(ctx, r, log)
@@ -152,7 +152,7 @@ func runWorker(id string) int {
 			}
 		}
 		// the last line: the command that finds the run lost shows it
-		log.line("trady: run %s ended (%s), but Trady could not keep the result: %v", id, res.status, storeErr(kept))
+		log.line("trady: run %s ended (%s), but Trady could not keep the result: %v", id, res.status, pathLine(storeErr(kept).Error()))
 		return out.ExitError
 	}
 	log.line("run %s ended: %s", id, res.status)
@@ -190,7 +190,7 @@ func work(ctx context.Context, r inventory.Run, log *runLog) workResult {
 func failed(err error) workResult {
 	var e *out.Error
 	if !errors.As(err, &e) {
-		e = errc(codeError, "%v", err)
+		e = errc(codeError, "%v", pathLine(err.Error()))
 	}
 	return workResult{status: "failed", err: e}
 }

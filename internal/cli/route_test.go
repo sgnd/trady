@@ -559,3 +559,70 @@ func TestGroupHelpWithNoCommands(t *testing.T) {
 		t.Errorf("help of a group with no commands: %+v", h)
 	}
 }
+
+// A list cut at --limit says in text which items it shows: status keeps the
+// newest runs, every other list the first items.
+func TestLimitNoteSaysWhichItems(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for i := range 3 {
+		if err := inventory.AddRun(ctx, inventory.Run{ID: "r" + strconv.Itoa(i), Kind: "clip create", SourceID: src.ID, Status: "done", StartedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addMoments(t, src, 3, false)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "--limit", "2"}, "Note: showing the newest 2; --limit 0 shows all\n"},
+		{[]string{"moment", "list", "ep1", "--limit", "2"}, "Note: showing the first 2; --limit 0 shows all\n"},
+	} {
+		if _, _, stderr := tradyText(t, c.args...); stderr != c.want {
+			t.Errorf("%v: %q, want %q", c.args, stderr, c.want)
+		}
+	}
+}
+
+// The help of every command, and `trady schema` as text, fit 80 columns. An
+// example stays on one line, so it can be copied whole.
+func TestCommandHelpFitsTheScreen(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	pages := [][]string{{"schema"}}
+	for _, c := range commands {
+		pages = append(pages, append(strings.Fields(c.Path), "--help"))
+	}
+	for _, args := range pages {
+		_, stdout, _ := tradyText(t, args...)
+		for _, line := range strings.Split(stdout, "\n") {
+			if len(line) > 80 && !strings.HasPrefix(line, "  trady ") {
+				t.Errorf("%v: a line of %d characters: %q", args, len(line), line)
+			}
+		}
+	}
+	_, stdout, _ := tradyText(t, "source", "add", "--help")
+	flat := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{flagKeepInfo.Meaning, "Tier: change. An AI agent may run; a LINK needs links on"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("source add --help lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+// The overview, the README and the output guide say the same three things
+// of -o: its three formats, JSON when the output is not a terminal, and
+// that an error is then JSON on stdout too.
+func TestDocsSayWhenOutputIsJSON(t *testing.T) {
+	_, help, _ := tradyText(t, "--help")
+	pages := map[string]string{"trady --help": help}
+	for _, f := range []string{"README.md", "docs/features/output.md"} {
+		pages[f] = readFile(t, filepath.Join("..", "..", filepath.FromSlash(f)))
+	}
+	for name, body := range pages {
+		flat := strings.ReplaceAll(strings.Join(strings.Fields(body), " "), "`", "")
+		for _, want := range []string{"-o json|text|auto", "JSON when its output is not a terminal", "errors too, on stdout"} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("%s does not say %q", name, want)
+			}
+		}
+	}
+}

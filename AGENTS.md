@@ -17,7 +17,7 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
    --title TEXT`, then `clip create NAME`; `moment remove NAME --picked` undoes it.
 5. On `NEEDS_PERSON` or other exit 6 stops, stop and ask the human. Removing more than 3
    moments at once stops with `CONFIRM_REQUIRED`: add `--yes` only after the human agrees.
-6. Prefer `-o json` when branching. Read `error.code` and `error.hint`.
+6. Prefer `-o json` when branching. Read `error.code` and `error.hint`. Without `-o` the output is JSON when it is not a terminal, errors too, on stdout.
 7. A missing ffmpeg, whisper-cli or model (`ENGINE_MISSING`, `MODEL_MISSING`, exit 3) is the human's to install: show them
    the command `trady doctor` prints. You may run `engine install` (it prints that command) and `model install`
    (`--from FILE` checks a file the human downloaded and copies it in).

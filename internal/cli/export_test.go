@@ -105,7 +105,7 @@ func TestExportReplacesOnlyTradysFile(t *testing.T) {
 		}
 	}
 	writeFile(t, to, "mine")
-	refused("a person's file", "Trady did not make it", "--overwrite")
+	refused("a person's file", "Trady has no record of making it", "--overwrite")
 	if err := os.Remove(to); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestExportReplacesOnlyTradysFile(t *testing.T) {
 	} else if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "two"}}); err != nil {
 		t.Fatal(err)
 	}
-	refused("the recording was removed", "Trady did not make it", "--overwrite")
+	refused("the recording was removed", "Trady has no record of making it", "--overwrite")
 }
 
 func TestExportNeverWritesThroughALink(t *testing.T) {
@@ -311,4 +311,86 @@ func TestExportSaysWhatItWroteWhenTheStoreFails(t *testing.T) {
 	if !strings.Contains(readFile(t, to), "one") {
 		t.Error("the file is not there")
 	}
+}
+
+// An export into a folder that is not there, or that may not be written,
+// fails, and its dry run fails the same way.
+func TestExportDryRunChecksTheFolder(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "m", "en", []inventory.Segment{{StartSec: 0, EndSec: 2, Text: "one"}}); err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 10, 40)
+	check := func(dir string) {
+		t.Helper()
+		for _, args := range [][]string{
+			{"transcript", "export", "ep1", "--to", filepath.Join(dir, "ep1.srt")},
+			{"moment", "export", "ep1", "--to", filepath.Join(dir, "ep1.csv")},
+			{"style", "export", "boxed", "--to", filepath.Join(dir, "boxed.json")},
+		} {
+			code, env := trady(t, append(args, "--dry-run")...)
+			runCode, runEnv := trady(t, args...)
+			c, msg, _ := errorOf(env)
+			rc, rmsg, _ := errorOf(runEnv)
+			if code != out.ExitError || code != runCode || c != codeWriteFailed || c != rc || msg != rmsg || !strings.Contains(msg, dir) {
+				t.Errorf("%v: dry run exit %d, %s %q; the run exit %d, %s %q", args, code, c, msg, runCode, rc, rmsg)
+			}
+		}
+	}
+	check(filepath.Join(t.TempDir(), "missing"))
+	check(lockedFolder(t))
+}
+
+// What the system says of a file it may not open or make has the path in
+// it: a line break there shows as \n too.
+func TestSystemErrorsKeepThePathOnOneLine(t *testing.T) {
+	locked := lockedFolder(t) // skips where a folder or file cannot be locked
+	withRecording(t, 600)
+	body := fakeModel(t)
+	dir := filepath.Join(t.TempDir(), "a\nb")
+	for _, f := range []string{"chat.txt", "brand.json", "model.bin"} {
+		writeFile(t, filepath.Join(dir, f), string(body))
+		if err := os.Chmod(filepath.Join(dir, f), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(code int, env map[string]any, want string) {
+		t.Helper()
+		if c, msg, _ := errorOf(env); code == 0 || c != want || strings.Contains(msg, "\n") || !strings.Contains(msg, `a\nb`) {
+			t.Errorf("exit %d, %s %q, want %s with the path on one line", code, c, msg, want)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"moment", "create", "ep1", "--chat", filepath.Join(dir, "chat.txt")}, codeFileNotFound},
+		{[]string{"style", "show", filepath.Join(dir, "brand.json")}, codeFileNotFound},
+		{[]string{"model", "install", "base", "--from", filepath.Join(dir, "model.bin"), "--dry-run"}, codeFileNotFound},
+		{[]string{"model", "install", "base", "--from", filepath.Join(dir, "model.bin")}, codeWriteFailed},
+	} {
+		code, env := trady(t, c.args...)
+		check(code, env, c.want)
+	}
+
+	fakeHome(t)
+	linked, full := filepath.Join(dir, "linked"), filepath.Join(dir, "full")
+	for _, d := range []string{linked, full} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(locked, filepath.Join(linked, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(linked)
+	code, env := runInstall(t, false, "--project")
+	check(code, env, codeWriteFailed)
+	t.Chdir(full)
+	if err := os.Chmod(full, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(full, 0o700) })
+	code, env = runInstall(t, false, "--project")
+	check(code, env, codeWriteFailed)
 }

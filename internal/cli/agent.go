@@ -61,9 +61,9 @@ func (r skillResult) Text() string {
 		if r.dryRun && action != "unchanged" {
 			action = "would " + map[string]string{"created": "create", "updated": "update"}[action]
 		}
-		b.WriteString(action + "  " + out.SafeText(f.Path) + "\n")
+		b.WriteString(action + "  " + pathLine(f.Path) + "\n")
 		if f.Backup != "" {
-			b.WriteString("  old version kept as " + out.SafeText(f.Backup) + "\n")
+			b.WriteString("  old version kept as " + pathLine(f.Backup) + "\n")
 		}
 		changed = changed || f.Action != "unchanged"
 	}
@@ -92,7 +92,7 @@ func agentSkillInstall(c call) int {
 		base, err = os.Getwd()
 	}
 	if err != nil {
-		return out.P.Fail(errc(codeNoFolder, "cannot find the folder to install into: %v", err))
+		return out.P.Fail(errc(codeNoFolder, "cannot find the folder to install into: %v", pathLine(err.Error())))
 	}
 	// --project from the home folder is the home-wide install. When the home
 	// folder cannot be found, or is not there, that cannot be ruled out.
@@ -111,7 +111,7 @@ func agentSkillInstall(c call) int {
 	}
 	if project {
 		if err := noLinksUnder(base, paths); err != nil {
-			return out.P.Fail(errc(codeWriteFailed, "%v", err).WithHint("remove the link, or install for your home folder without --project"))
+			return out.P.Fail(errc(codeWriteFailed, "%v", pathLine(err.Error())).WithHint("remove the link, or install for your home folder without --project"))
 		}
 	}
 	if dry {
@@ -121,7 +121,7 @@ func agentSkillInstall(c call) int {
 	for _, p := range paths {
 		f, err := installSkill(p, dry)
 		if err != nil {
-			return out.P.Fail(errc(codeWriteFailed, "%v", err))
+			return out.P.Fail(errc(codeWriteFailed, "%v", pathLine(err.Error())))
 		}
 		res.Files = append(res.Files, f)
 	}
