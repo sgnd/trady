@@ -144,7 +144,9 @@ func modelRows() []modelRow {
 	}
 	if custom != "" && !known {
 		r := modelRow{Name: "custom", Path: custom, Note: "named by TRADY_WHISPER_MODEL; Trady has no checksum for it"}
-		if fi, err := os.Stat(custom); err == nil && !fi.IsDir() {
+		if media.RelativePath(media.ModelEnv) {
+			r.Note = "TRADY_WHISPER_MODEL is not an absolute path, so no transcript uses it: set it to the whole path of the file"
+		} else if fi, err := os.Stat(custom); err == nil && !fi.IsDir() {
 			r.Found = true
 		} else {
 			r.Note = "TRADY_WHISPER_MODEL names a file that is not there"

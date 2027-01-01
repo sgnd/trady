@@ -508,6 +508,8 @@ func noWhisperNote() string {
 		return "install whisper-cli and a model for captions (see `trady doctor`)"
 	case noCLI:
 		return "install whisper-cli for captions: `trady engine install whisper-cli` shows how"
+	case noModel && media.RelativePath(media.ModelEnv):
+		return media.ModelEnv + " is not an absolute path: set it to the whole path of the model file for captions"
 	case noModel:
 		return "install a whisper model for captions: `trady model install base` shows how"
 	}

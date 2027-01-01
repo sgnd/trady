@@ -466,6 +466,10 @@ func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
 	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady model install base`") || strings.Contains(why, "whisper-cli") {
 		t.Errorf("only the model missing: %q, %v", why, err)
 	}
+	t.Setenv("TRADY_WHISPER_MODEL", "models/base.bin")
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "TRADY_WHISPER_MODEL is not an absolute path") {
+		t.Errorf("a relative path: %q, %v", why, err)
+	}
 	model := filepath.Join(t.TempDir(), "model.bin")
 	writeFile(t, model, "x")
 	t.Setenv("TRADY_WHISPER_MODEL", model)

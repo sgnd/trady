@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -23,6 +25,9 @@ func transcriptEngines(name string) error {
 		return errc(codeEngineMissing, "transcribing %s needs whisper-cli, which is not installed", name).
 			WithHint("`trady engine install whisper-cli` shows how to install it")
 	}
+	if err := relativeModel(media.ModelEnv); err != nil {
+		return err
+	}
 	if media.ModelPath() == "" {
 		return errc(codeModelMissing, "transcribing %s needs a whisper model, which is not on this computer", name).
 			WithHint("`trady model install base` shows how to get it")
@@ -30,10 +35,23 @@ func transcriptEngines(name string) error {
 	return nil
 }
 
+// relativeModel is the error for a model named by a relative path in the
+// variable env, or nil.
+func relativeModel(env string) error {
+	if !media.RelativePath(env) {
+		return nil
+	}
+	return errc(codeModelMissing, "%s is %s, which is not an absolute path; a run works in another folder and would not find the file", env, pathLine(os.Getenv(env))).
+		WithHint("set " + env + " to the whole path of the model file, from the root of the disk, then run it again")
+}
+
 // voiceModel is the voice detection model a run with --voice-detection on
 // uses, or the error for what is missing: the model, or a whisper-cli that
 // has the option.
 func voiceModel(ctx context.Context, name string) (string, error) {
+	if err := relativeModel(media.VoiceModelEnv); err != nil {
+		return "", err
+	}
 	model := media.VoiceModelPath()
 	if model == "" {
 		return "", errc(codeModelMissing, "voice detection for %s needs a voice detection model, and %s names no file that is there", name, media.VoiceModelEnv).
@@ -129,6 +147,11 @@ func transcriptWork(ctx context.Context, src inventory.Source, flags map[string]
 	tctx, cancel := media.WithTimeout(ctx)
 	defer cancel()
 	tr, err := media.Transcribe(tctx, src.Path, lang, model)
+	var we *media.WhisperError
+	if voice == modeOn && errors.As(err, &we) {
+		return failed(errc(codeError, "%v", err).
+			WithHint("check that " + media.VoiceModelEnv + " names a Silero VAD model in whisper.cpp's form (docs/features/captions.md#voice-detection): whisper-cli fails on any other file; without --voice-detection it is not used"))
+	}
 	if err != nil {
 		return failed(err)
 	}

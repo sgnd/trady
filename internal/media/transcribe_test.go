@@ -218,3 +218,29 @@ func TestTranscribeVoiceReal(t *testing.T) {
 		t.Errorf("silence: %+v, %v; want no text", tr.Segments, err)
 	}
 }
+
+// With voice detection whisper.cpp stretches the last word before a part it
+// left out to the next speech: the word ends where the silence starts, and
+// a full stop of its own with it. Times of a transcription without it stay.
+func TestVoiceWordsEndAtTheSilence(t *testing.T) {
+	b := []byte(`{"transcription":[
+		{"offsets":{"from":18000,"to":18600},"text":" the"},
+		{"offsets":{"from":18600,"to":31330},"text":" end"},
+		{"offsets":{"from":19500,"to":31330},"text":"."},
+		{"offsets":{"from":31330,"to":32000},"text":" Next"},
+		{"offsets":{"from":32000,"to":33000},"text":" one."}]}`)
+	ends := func(silent []Span) []float64 {
+		segs, err := parseWhisper(b, silent)
+		if err != nil || len(segs) != 2 || segs[0].Text != "the end." || segs[1].StartSec != 31.33 {
+			t.Fatalf("%+v, %v", segs, err)
+		}
+		return []float64{segs[0].Words[0].EndSec, segs[0].EndSec, segs[0].Words[1].EndSec, segs[1].EndSec}
+	}
+	// the short silence at 18.7 s is a stop inside the word
+	if got := ends([]Span{{18.7, 18.9}, {19.1, 31.2}}); !nearAll(got, []float64{18.6, 19.25, 19.25, 33}) {
+		t.Errorf("with the silences: %v", got)
+	}
+	if got := ends(nil); !nearAll(got, []float64{18.6, 31.33, 31.33, 33}) {
+		t.Errorf("without: %v", got)
+	}
+}

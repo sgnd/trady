@@ -14,10 +14,10 @@ import (
 const VoiceModelEnv = "TRADY_VAD_MODEL"
 
 // VoiceModelPath is the file VoiceModelEnv names, or "" when it names none
-// or the file is not there.
+// the file is not there, or the path is relative.
 func VoiceModelPath() string {
 	p := os.Getenv(VoiceModelEnv)
-	if st, err := os.Stat(p); p == "" || err != nil || !st.Mode().IsRegular() {
+	if st, err := os.Stat(p); p == "" || RelativePath(VoiceModelEnv) || err != nil || !st.Mode().IsRegular() {
 		return ""
 	}
 	return p

@@ -264,3 +264,54 @@ func TestTranscriptCreateVoiceDetectionNeeds(t *testing.T) {
 		t.Errorf("the worker: %+v", res)
 	}
 }
+
+// A model named by a relative path is refused before a run starts, since
+// the run works in another folder; the file being there changes nothing.
+func TestTranscriptCreateRefusesARelativeModel(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	t.Setenv("FAKE_WHISPER_HELP", "--vad-model FNAME")
+	t.Chdir(t.TempDir())
+	writeFile(t, filepath.Join("models", "m.bin"), "x")
+	check := func(env string, args ...string) {
+		t.Helper()
+		t.Setenv(env, filepath.Join("models", "m.bin"))
+		code, res := trady(t, append([]string{"transcript", "create", "ep1"}, args...)...)
+		if c, msg, hint := errorOf(res); code != out.ExitNotFound || c != codeModelMissing || !strings.Contains(msg, env+" is ") ||
+			!strings.Contains(msg, "not an absolute path") || !strings.Contains(hint, env) {
+			t.Errorf("%s: exit %d %s %q %q", env, code, c, msg, hint)
+		}
+	}
+	check(media.VoiceModelEnv, "--voice-detection", "on")
+	check(media.ModelEnv)
+	if runs, _ := inventory.ListRuns(ctx); len(runs) != 0 {
+		t.Errorf("%d runs were started", len(runs))
+	}
+	for _, r := range modelRows() {
+		if r.Name == "custom" && (r.Found || !strings.Contains(r.Note, "not an absolute path")) {
+			t.Errorf("model list: %+v", r)
+		}
+	}
+}
+
+// whisper-cli fails on a file that is no voice detection model: the hint
+// names the variable, and only when voice detection was on.
+func TestTranscriptCreateWrongVoiceModel(t *testing.T) {
+	withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	fakeWhisper(t)
+	t.Setenv("FAKE_WHISPER_HELP", "--vad-model FNAME")
+	t.Setenv("FAKE_WHISPER_FAIL", "failed to compute VAD")
+	model := filepath.Join(t.TempDir(), "vad.bin")
+	writeFile(t, model, "x")
+	t.Setenv(media.VoiceModelEnv, model)
+	code, env := trady(t, "transcript", "create", "ep1", "--voice-detection", "on")
+	if c, msg, hint := errorOf(env); code != out.ExitError || c != codeError || !strings.Contains(msg, "failed to compute VAD") || !strings.Contains(hint, media.VoiceModelEnv) {
+		t.Errorf("on: exit %d %s %q %q", code, c, msg, hint)
+	}
+	code, env = trady(t, "transcript", "create", "ep1")
+	if _, _, hint := errorOf(env); code != out.ExitError || strings.Contains(hint, media.VoiceModelEnv) {
+		t.Errorf("off: exit %d, hint %q", code, hint)
+	}
+}

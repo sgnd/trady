@@ -101,17 +101,22 @@ trady transcript create ep1
 
 `trady model list` says which model a transcript uses. Any other whisper.cpp
 model works by its path too: the list shows it as `custom`, and Trady does
-not check its checksum. Unset the variable to go back to `base`.
+not check its checksum. The path is absolute: a run works in another
+folder, so a relative one stops with `MODEL_MISSING` (exit 3). Unset the
+variable to go back to `base`.
 
 ### Voice detection
 
 Over a long silence or music, whisper.cpp can write words nobody said.
 `--voice-detection on` makes it look for voices first and transcribe only
-those parts. The words keep their times in the recording. It is off by
-default, so transcripts made without it stay as before:
+those parts. The words keep their times in the recording; whisper.cpp
+stretches the last word before a part it left out, so Trady ends such a
+word where the silence after it starts. Over music, which is no silence,
+it can stand until the next speech. It is off by default, so transcripts
+made without it stay as before:
 
 ```bash
-export TRADY_VAD_MODEL="$HOME/models/ggml-silero-v5.1.2.bin"
+export TRADY_VAD_MODEL="$HOME/models/ggml-silero-v6.2.0.bin"
 trady transcript create ep1 --voice-detection on
 ```
 
@@ -121,7 +126,8 @@ needs a small second model, a Silero VAD model in whisper.cpp's form
 publishes them at
 [ggml-org/whisper-vad](https://huggingface.co/ggml-org/whisper-vad). Trady
 looks only at the path in `TRADY_VAD_MODEL`, has no checksum for the file
-and downloads nothing. Without the file the command stops with
+and downloads nothing. CI tests with v6.2.0. Without the file, or with a
+path that is not absolute, the command stops with
 `MODEL_MISSING` (exit 3), and with a whisper-cli too old for the option
 with `ENGINE_FAILED` (exit 1); no run starts. Soft speech can be taken for
 silence, so read the transcript once. A transcript that `clip create`

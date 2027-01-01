@@ -19,6 +19,23 @@ import (
 // DefaultModel is the whisper.cpp model file trady looks for under TRADY_HOME/models.
 const DefaultModel = "ggml-base.bin"
 
+// ModelEnv names the whisper model's file in place of DefaultModel.
+const ModelEnv = "TRADY_WHISPER_MODEL"
+
+// RelativePath says whether the variable env names a file by a path that is
+// not absolute. A run works in Trady's home folder, not in the folder the
+// command was given in, so such a path would name another file there.
+func RelativePath(env string) bool {
+	p := os.Getenv(env)
+	return p != "" && !filepath.IsAbs(p)
+}
+
+// WhisperError is a failure of whisper-cli itself.
+type WhisperError struct{ err error }
+
+func (e *WhisperError) Error() string { return e.err.Error() }
+func (e *WhisperError) Unwrap() error { return e.err }
+
 // WhisperPath finds the whisper.cpp command line tool on PATH.
 func WhisperPath() string {
 	for _, name := range []string{"whisper-cli", "whisper-cpp"} {
@@ -32,7 +49,7 @@ func WhisperPath() string {
 // ModelTarget is the file trady looks for the model in, even when it is not
 // there yet: TRADY_WHISPER_MODEL, or TRADY_HOME/models/ggml-base.bin.
 func ModelTarget() string {
-	if p := os.Getenv("TRADY_WHISPER_MODEL"); p != "" {
+	if p := os.Getenv(ModelEnv); p != "" {
 		return p
 	}
 	d, err := home.Dir()
@@ -43,9 +60,12 @@ func ModelTarget() string {
 }
 
 // ModelPath is TRADY_WHISPER_MODEL, or TRADY_HOME/models/ggml-base.bin.
-// It returns "" when the file is not there.
+// It returns "" when the file is not there, and for a relative path.
 func ModelPath() string {
-	p := os.Getenv("TRADY_WHISPER_MODEL")
+	p := os.Getenv(ModelEnv)
+	if RelativePath(ModelEnv) {
+		return ""
+	}
 	if p == "" {
 		d, err := home.Dir()
 		if err != nil {
@@ -103,13 +123,19 @@ func Transcribe(ctx context.Context, src, lang, voice string) (Transcription, er
 	}
 	base := filepath.Join(dir, "out")
 	if err := run(ctx, "", whisper, append(whisperArgs(model, wav, lang, base), voiceArgs(voice)...)...); err != nil {
-		return Transcription{}, err
+		return Transcription{}, &WhisperError{err}
 	}
 	b, err := os.ReadFile(base + ".json")
 	if err != nil {
 		return Transcription{}, fmt.Errorf("whisper output: %w", err)
 	}
-	segs, err := ParseWhisperJSON(b)
+	var silent []Span
+	if voice != "" {
+		if silent, err = Silences(ctx, wav, 0, maxSignalSeconds); err != nil {
+			return Transcription{}, err
+		}
+	}
+	segs, err := parseWhisper(b, silent)
 	if err != nil {
 		return Transcription{}, err
 	}
@@ -124,7 +150,13 @@ func Transcribe(ctx context.Context, src, lang, voice string) (Transcription, er
 // With -ml 1 -sow every entry is one word: the words are grouped into
 // sentences, and each segment keeps its word times. Without word entries
 // each entry is one segment and has no word times.
-func ParseWhisperJSON(b []byte) ([]inventory.Segment, error) {
+func ParseWhisperJSON(b []byte) ([]inventory.Segment, error) { return parseWhisper(b, nil) }
+
+// parseWhisper is ParseWhisperJSON for a transcription with voice
+// detection: whisper.cpp then stretches the last word before a part it left
+// out to where the next speech starts, so a word that runs into one of
+// silent, the silences of the sound, ends there (endAtSilence).
+func parseWhisper(b []byte, silent []Span) ([]inventory.Segment, error) {
 	var raw struct {
 		Transcription []struct {
 			Offsets struct {
@@ -156,6 +188,9 @@ func ParseWhisperJSON(b []byte) ([]inventory.Segment, error) {
 			Text:     text,
 		})
 	}
+	if oneWord {
+		endAtSilence(entries, silent)
+	}
 	if oneWord && len(entries) > 0 {
 		return groupWords(entries), nil
 	}
@@ -166,6 +201,25 @@ func ParseWhisperJSON(b []byte) ([]inventory.Segment, error) {
 		}
 	}
 	return segs, nil
+}
+
+// endAtSilence ends each word that runs into a silence of PauseMin seconds
+// or more pauseSide after that silence starts, and punctuation of its own
+// with the word before it. Both are in order.
+func endAtSilence(words []inventory.Segment, silent []Span) {
+	k := 0
+	for i := range words {
+		w := &words[i]
+		for k < len(silent) && (silent[k].Start <= w.StartSec || silent[k].End-silent[k].Start < PauseMin) {
+			k++
+		}
+		if k < len(silent) {
+			w.EndSec = min(w.EndSec, silent[k].Start+pauseSide)
+		}
+		if len(silent) > 0 && i > 0 && isPunctuation(w.Text) {
+			w.EndSec = min(w.EndSec, words[i-1].EndSec)
+		}
+	}
 }
 
 // whisper.cpp marks silence and sound with tags such as [_BEG_], [BLANK_AUDIO]
