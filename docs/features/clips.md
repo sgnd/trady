@@ -447,7 +447,11 @@ where the next one starts. The word times say which silence is a pause. One
 that holds a whole word is soft speech and stays. Laughter, applause or
 music between words is no silence, so it stays too. A silence at the start
 or the end of the moment stays, since a pick is cut at exactly the times
-you give.
+you give. Of more than 150 pauses in one moment, the longest 150 are cut.
+
+A clip with a pause cut out has a steady frame rate, the recording's own
+and at least 25 frames a second, so a slide that changes inside a pause is
+not lost.
 
 Everything in the clip runs on the clock without the pauses: the picture
 and the sound are cut at the same places in one ffmpeg run, the captions

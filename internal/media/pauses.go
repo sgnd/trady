@@ -1,11 +1,13 @@
 package media
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"math"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,13 +26,23 @@ const (
 )
 
 // pauseStep is what the length of every cut is a multiple of, in seconds,
-// and pauseRate the sound's samples a second while pauses are cut: the
-// sound is cut in blocks of pauseStep, so each cut takes exactly its
-// length out, and picture, sound and captions stay together over any
-// number of cuts.
+// and pauseRate the sound's samples a second while pauses are cut: a cut is
+// then a whole number of samples, so picture, sound and captions stay
+// together over any number of cuts.
 const (
 	pauseStep = 0.01
 	pauseRate = 48000
+)
+
+// maxPauses is the most pauses cut out of one moment, the longest ones: the
+// filter grows with each, and a command line on Windows holds 32,767
+// characters.
+const maxPauses = 150
+
+// The frame rates a picture gets when pauses are cut (pictureRate).
+const (
+	minPictureRate = 25.0
+	maxPictureRate = 120.0
 )
 
 // Pauses are the stretches to cut out of the moment [start,end) of a
@@ -39,7 +51,8 @@ const (
 // silence that holds a whole word is soft speech, and one that touches a
 // segment without word times may be, so both stay. So does a silence at an
 // edge of the moment, which was put there on purpose. A moment without a
-// word that has a time has no pauses.
+// word that has a time has no pauses. Of more than maxPauses the longest
+// are cut.
 func Pauses(segs []inventory.Segment, start, end float64, silent []Span) []Span {
 	if !HasTimedWords(segs, start, end) {
 		return nil
@@ -50,11 +63,16 @@ func Pauses(segs []inventory.Segment, start, end float64, silent []Span) []Span 
 		if s.Start <= start || s.End >= end || s.End-s.Start < PauseMin || speechIn(near, s) {
 			continue
 		}
-		// half a millisecond off the whole ones, so no block of sound starts
-		// exactly where a cut does, and rounding cannot move it across
+		// half a millisecond off the whole ones, so a frame at a whole one is
+		// never exactly where a cut starts, and rounding cannot move it across
 		from := ms(s.Start+pauseSide) + 0.0005
 		n := math.Floor((s.End-pauseSide-from)/pauseStep + 1e-6)
 		cuts = append(cuts, Span{from, from + n*pauseStep})
+	}
+	if len(cuts) > maxPauses {
+		slices.SortStableFunc(cuts, func(a, b Span) int { return cmp.Compare(b.End-b.Start, a.End-a.Start) })
+		cuts = cuts[:maxPauses]
+		slices.SortFunc(cuts, func(a, b Span) int { return cmp.Compare(a.Start, b.Start) })
 	}
 	return cuts
 }
@@ -156,29 +174,62 @@ func PlayedSegments(segs []inventory.Segment, start, end float64, cuts []Span) [
 }
 
 // pauseFilters are the ffmpeg filters that take cuts out of the part p of
-// the recording, read from its start, for the picture and for the sound;
-// both are "" when no cut is in p. The picture's frames after a cut move
-// up by its length. The sound is made of blocks of pauseStep from second 0
-// on, without a gap, and loses the blocks in a cut. They are counted (n),
-// not read by their time: with ffmpeg 8.0.1 no block was cut by its time.
-func pauseFilters(p Span, cuts []Span) (video, audio string) {
-	var frames, blocks, moved []string
+// the recording, read from its start, for the picture at rate frames a
+// second and for the sound; the sound has none when no cut is in p. id
+// keeps the labels of the parts of one graph apart.
+//
+// The picture first gets a steady rate: in a recording of slides a frame
+// stands for seconds, and a slide that came inside a cut would be lost with
+// its one frame; trim ends the last slide with the part, however long the
+// file says it stands. Its frames after a cut then move up by its length. The
+// sound runs from second 0 without a gap, and its kept stretches, counted
+// in samples, are joined. It is not cut with aselect, which lets everything
+// through in ffmpeg 8.0 and 8.0.1.
+func pauseFilters(p Span, cuts []Span, rate float64, id int) (video, audio string) {
+	if len(cuts) == 0 {
+		return "", ""
+	}
+	video = fmt.Sprintf("fps=%.7g,trim=end=%.3f", rate, p.End-p.Start)
+	var gone, moved, kept []string
+	after := "" // where the stretch after the last cut starts
 	for _, c := range cuts {
 		if c.Start <= p.Start || c.End >= p.End {
 			continue
 		}
 		from, to := c.Start-ms(p.Start), c.End-ms(p.Start)
-		frames = append(frames, fmt.Sprintf("gte(t,%.4f)*lt(t,%.4f)", from, to))
-		blocks = append(blocks, fmt.Sprintf("gte(n,%.2f)*lt(n,%.2f)", from/pauseStep, to/pauseStep))
+		gone = append(gone, fmt.Sprintf("gte(t,%.4f)*lt(t,%.4f)", from, to))
 		moved = append(moved, fmt.Sprintf("gte(T,%.4f)*%.2f", to, to-from))
+		kept = append(kept, fmt.Sprintf("atrim=%send_sample=%d", after, samples(from)))
+		after = fmt.Sprintf("start_sample=%d:", samples(to))
 	}
-	if len(frames) == 0 {
-		return "", ""
+	if len(gone) == 0 {
+		return video, ""
 	}
-	not := func(terms []string) string { return "'not(" + balancedSum(terms) + ")'" }
-	video = "select=" + not(frames) + ",setpts='PTS-" + balancedSum(moved) + "/TB'"
-	audio = fmt.Sprintf("aresample=%d:async=1:first_pts=0,asetnsamples=%d,aselect=%s,asetpts=N/SR/TB", pauseRate, int(math.Round(pauseRate*pauseStep)), not(blocks))
+	kept = append(kept, "atrim="+strings.TrimSuffix(after, ":"))
+	video += ",select='not(" + balancedSum(gone) + ")',setpts='PTS-" + balancedSum(moved) + "/TB'"
+	var split, trims, join strings.Builder
+	for k, trim := range kept {
+		fmt.Fprintf(&split, "[s%da%d]", id, k)
+		fmt.Fprintf(&trims, "[s%da%d]%s,asetpts=PTS-STARTPTS[k%da%d];", id, k, trim, id, k)
+		fmt.Fprintf(&join, "[k%da%d]", id, k)
+	}
+	audio = fmt.Sprintf("aresample=%d:async=1:first_pts=0,asplit=%d%s;%s%sconcat=n=%d:v=0:a=1",
+		pauseRate, len(kept), split.String(), trims.String(), join.String(), len(kept))
 	return video, audio
+}
+
+// samples is the second sec of the sound as a count of samples.
+func samples(sec float64) int64 { return int64(math.Round(sec * pauseRate)) }
+
+// pictureRate is the steady frame rate the picture of src gets when pauses
+// are cut: its own, and at least minPictureRate, also when ffprobe gives
+// none.
+func pictureRate(ctx context.Context, src string) float64 {
+	rate, err := averageRate(ctx, src)
+	if err != nil {
+		return minPictureRate
+	}
+	return min(max(commonRate(rate), minPictureRate), maxPictureRate)
 }
 
 // checkPauses says whether the clip at path, cut from parts, lost its cuts:

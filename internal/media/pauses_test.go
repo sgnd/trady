@@ -100,8 +100,10 @@ func TestCaptionsWithoutPauses(t *testing.T) {
 }
 
 const (
-	pauseVideo = "select='not(gte(t,7.1505)*lt(t,9.8405))',setpts='PTS-gte(T,9.8405)*2.69/TB'"
-	pauseAudio = "aresample=48000:async=1:first_pts=0,asetnsamples=480,aselect='not(gte(n,715.05)*lt(n,984.05))',asetpts=N/SR/TB"
+	pauseVideo = "fps=25,trim=end=15.000,select='not(gte(t,7.1505)*lt(t,9.8405))',setpts='PTS-gte(T,9.8405)*2.69/TB'"
+	// %d is the part; the samples are 7.1505 and 9.8405 s at 48000 a second
+	pauseAudio = "aresample=48000:async=1:first_pts=0,asplit=2[s%[1]da0][s%[1]da1];[s%[1]da0]atrim=end_sample=343224,asetpts=PTS-STARTPTS[k%[1]da0];" +
+		"[s%[1]da1]atrim=start_sample=472344,asetpts=PTS-STARTPTS[k%[1]da1];[k%[1]da0][k%[1]da1]concat=n=2:v=0:a=1"
 )
 
 // The pauses go before the frame, the captions and the loudness, in one
@@ -124,16 +126,16 @@ func TestCutPausesArguments(t *testing.T) {
 		return ""
 	}
 	args := cut(CutJob{Parts: []Span{{5, 20}}, Frame: FrameCrop, Loudness: true})
-	if !slices.Equal(args[3:7], []string{"-ss", "5.000", "-t", "15.000"}) || after(args, "-vf") != pauseVideo+","+FrameCrop.Filter() || after(args, "-af") != pauseAudio+","+Loudnorm {
+	if !slices.Equal(args[3:7], []string{"-ss", "5.000", "-t", "15.000"}) || after(args, "-vf") != pauseVideo+","+FrameCrop.Filter() || after(args, "-af") != fmt.Sprintf(pauseAudio, 0)+","+Loudnorm {
 		t.Errorf("one span:\n%s", strings.Join(args, "\n"))
 	}
 	args = cut(CutJob{Parts: []Span{{5, 20}}, NoPicture: true})
-	if after(args, "-vf") != "" || after(args, "-af") != pauseAudio {
+	if after(args, "-vf") != "" || after(args, "-af") != fmt.Sprintf(pauseAudio, 0) {
 		t.Errorf("no picture:\n%s", strings.Join(args, "\n"))
 	}
 	// the teaser from 16 s on has no pause; the moment has
 	args = cut(CutJob{Parts: []Span{{16, 18}, {5, 20}}})
-	want := "[1:v]" + pauseVideo + "[pv1];[1:a]" + pauseAudio + "[pa1];[0:v][0:a][pv1][pa1]concat=n=2:v=1:a=1[v][a]"
+	want := "[0:v]fps=25,trim=end=2.000[pv0];[1:v]" + pauseVideo + "[pv1];[1:a]" + fmt.Sprintf(pauseAudio, 1) + "[pa1];[pv0][0:a][pv1][pa1]concat=n=2:v=1:a=1[v][a]"
 	if got := after(args, "-filter_complex"); got != want {
 		t.Errorf("joined:\n%s\nwant\n%s", got, want)
 	}
@@ -146,7 +148,7 @@ func TestManyPausesStayShallow(t *testing.T) {
 	for i := range 200 {
 		cuts = append(cuts, Span{float64(i) + 0.2005, float64(i) + 0.6005})
 	}
-	video, _ := pauseFilters(Span{0, 300}, cuts)
+	video, _ := pauseFilters(Span{0, 300}, cuts, 25, 0)
 	depth, deepest := 0, 0
 	for _, r := range video {
 		switch r {
@@ -159,6 +161,51 @@ func TestManyPausesStayShallow(t *testing.T) {
 	}
 	if deepest > 12 || depth != 0 || strings.Count(video, "lt(t,") != 200 {
 		t.Errorf("%d deep, %d open, %d pauses", deepest, depth, strings.Count(video, "lt(t,"))
+	}
+}
+
+// Of very many pauses the longest are cut, in order, and the two filters of
+// a clip with a teaser stay well under the 32,767 characters of a command
+// line on Windows.
+func TestPausesAreAtMostMaxPauses(t *testing.T) {
+	segs := []inventory.Segment{{StartSec: 0, EndSec: 400, Words: []inventory.Word{{Text: "a", StartSec: 0, EndSec: 400}}}}
+	var silent []Span
+	for i := range 200 {
+		s := Span{float64(i)*1.8 + 1, float64(i)*1.8 + 1.8}
+		if i%4 == 0 {
+			s.End += 0.5
+		}
+		silent = append(silent, s)
+	}
+	cuts := Pauses(segs, 0, 400, silent)
+	long := 0
+	for _, c := range cuts {
+		if c.End-c.Start > 0.9 {
+			long++
+		}
+	}
+	if len(cuts) != maxPauses || long != 50 || !slices.IsSortedFunc(cuts, func(a, b Span) int { return int(math.Copysign(1, a.Start-b.Start)) }) {
+		t.Errorf("%d cuts, %d of the 50 long ones; want %d in order", len(cuts), long, maxPauses)
+	}
+	video, audio := pauseFilters(Span{0, 400}, cuts, 30000.0/1001, 1)
+	if n := len(video) + len(audio); n > 28_000 || strings.Count(audio, "atrim=") != maxPauses+1 {
+		t.Errorf("%d characters, %d stretches", n, strings.Count(audio, "atrim="))
+	}
+}
+
+// The steady rate is the recording's own, and never under 25: ffprobe
+// counts less than one frame a second over slides.
+func TestPictureRate(t *testing.T) {
+	fakeFFmpeg(t)
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for rate, want := range map[string]float64{"30000/1001": 30000.0 / 1001, "60/1": 60, "120/1": 120, "3/20": 25, "15/1": 25, "1000/1": 120, "0/0": 25} {
+		if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\necho '{\"streams\":[{\"avg_frame_rate\":\""+rate+"\"}]}'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := pictureRate(t.Context(), "in.mp4"); !near(got, want) {
+			t.Errorf("%s: %v, want %v", rate, got, want)
+		}
 	}
 }
 
@@ -259,5 +306,40 @@ func TestCutPausesReal(t *testing.T) {
 		if math.Abs(white-on) > 0.08 || math.Abs(dark-off) > 0.08 {
 			t.Errorf("%s: white from %v to %v; want %s", name, white, dark, fmt.Sprintf("%.2f to %.2f", on, off))
 		}
+	}
+}
+
+// A recording of slides has one frame for each: black, white from 7 s on,
+// black again from 15 s on, and one more at its end. The white one comes inside the pause from 6 to
+// 9 s, and stands in the clip from the cut on.
+func TestCutPausesKeepsASlideReal(t *testing.T) {
+	ffmpeg, _ := LookPath()
+	if ffmpeg == "" {
+		if os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
+			t.Fatal("ffmpeg is required here")
+		}
+		t.Skip("ffmpeg not installed")
+	}
+	ctx, dir := context.Background(), t.TempDir()
+	src, clip := filepath.Join(dir, "slides.mp4"), filepath.Join(dir, "clip.mp4")
+	gen := exec.Command(ffmpeg, "-y", "-f", "lavfi", "-i", "color=black:size=320x240:rate=25:duration=20,drawbox=color=white:t=fill:enable='between(t,6.99,14.99)',select='eq(n,0)+eq(n,175)+eq(n,375)+eq(n,499)'",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=20,volume='1-between(t,6,9)':eval=frame",
+		"-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac", src)
+	if b, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("make sample: %v\n%s", err, b)
+	}
+	cuts := []Span{{6.1505, 8.8505}}
+	if res, err := Cut(ctx, CutJob{Src: src, Parts: []Span{{0, 20}}, Cuts: cuts, Out: clip}); err != nil || res.PausesUnchecked {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	b, err := exec.Command(ffmpeg, "-hide_banner", "-nostats", "-i", clip, "-vf", "blackdetect=d=0.1", "-an", "-f", "null", "-").CombinedOutput()
+	black := regexp.MustCompile(`black_start:([0-9.]+) black_end:([0-9.]+)`).FindAllStringSubmatch(string(b), -1)
+	if err != nil || len(black) != 2 {
+		t.Fatalf("black %v, %v", black, err)
+	}
+	white, _ := strconv.ParseFloat(black[0][2], 64)
+	dark, _ := strconv.ParseFloat(black[1][1], 64)
+	if math.Abs(white-6.15) > 0.08 || math.Abs(dark-12.3) > 0.08 {
+		t.Errorf("the white slide stands from %v to %v; want 6.15 to 12.30", white, dark)
 	}
 }
