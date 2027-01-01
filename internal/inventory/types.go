@@ -128,7 +128,10 @@ type Run struct {
 	PID        int        `json:"pid,omitempty"` // the worker's process ID, written by the worker
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	ExitCode   *int       `json:"exit_code,omitempty"`
+	// StopAsked says --stop was given. It is written before the signal, so a
+	// worker that sees its program end first knows why.
+	StopAsked bool `json:"stop_asked,omitempty"`
+	ExitCode  *int `json:"exit_code,omitempty"`
 	// Result is the command's data when the run ended well; Error its error
 	// envelope (code, message, hint) when it did not.
 	Result json.RawMessage `json:"result,omitempty"`

@@ -745,7 +745,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		return res
 	}
 	for i, m := range moments {
-		if ctx.Err() != nil {
+		if log.stopped(ctx) {
 			break
 		}
 		log.step(ctx, "cutting clip %d of %d (moment %s, %.1f to %.1f s)", i+1, len(moments), shortID(m.ID), m.StartSec, m.EndSec)
@@ -816,7 +816,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 		if err != nil {
 			cl.Status = "failed"
 			cl.Note = err.Error()
-			if ctx.Err() != nil { // what ffmpeg printed until then explains nothing
+			if log.stopped(ctx) { // what ffmpeg printed until then explains nothing
 				cl.Note = "the run was stopped before this clip was done"
 			}
 			log.line("clip %d failed: %s", i+1, out.SafeText(cl.Note))
@@ -861,7 +861,7 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			return failedAfter(err)
 		}
 	}
-	if ctx.Err() == nil {
+	if !log.stopped(ctx) {
 		if _, err := dropClips(db, last, func(inventory.Clip) bool { return true }); err != nil {
 			return failedAfter(err)
 		}
