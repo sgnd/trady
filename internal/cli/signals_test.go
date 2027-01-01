@@ -343,6 +343,7 @@ func TestMomentCreateOnTopics(t *testing.T) {
 // note, not a failure.
 func TestMomentCreateNotesNoTopic(t *testing.T) {
 	_, _ = withFlatTranscript(t)
+	t.Setenv("PATH", t.TempDir())
 	code, env := trady(t, "moment", "create", "ep1", "--signals", "topic")
 	want := []string{"topic not used: the words of the transcript show no change of topic", "no signal could be read, so the words score instead"}
 	if d := dataOf(env); code != 0 || !slices.Equal(strs(d["signal_notes"]), want) || d["selection"] != "scored from the transcript" {
