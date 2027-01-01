@@ -142,21 +142,21 @@ func storeErr(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, store.ErrLocked):
-		return errc(codeStoreLocked, "%v", err)
+		return errc(codeStoreLocked, "%v", pathLine(err.Error()))
 	case errors.Is(err, store.ErrKeyExists):
-		return errc(codeStoreKeyExists, "%v", err)
+		return errc(codeStoreKeyExists, "%v", pathLine(err.Error()))
 	case errors.Is(err, store.ErrPassphraseForm):
-		return errc(codeStorePassphraseInvalid, "%v", err)
+		return errc(codeStorePassphraseInvalid, "%v", pathLine(err.Error()))
 	case errors.Is(err, store.ErrKey), errors.Is(err, sealdb.ErrWrongKey):
-		return errc(codeStoreKeyFailed, "%v", err)
+		return errc(codeStoreKeyFailed, "%v", pathLine(err.Error()))
 	case errors.Is(err, store.ErrNewerStore), errors.Is(err, sealdb.ErrNewerFormat):
-		return errc(codeStoreNewer, "%v", err)
+		return errc(codeStoreNewer, "%v", pathLine(err.Error()))
 	case errors.Is(err, sealdb.ErrTampered):
-		return errc(codeStoreDamaged, "%v", err)
+		return errc(codeStoreDamaged, "%v", pathLine(err.Error()))
 	case errors.Is(err, inventory.ErrUpgrade):
-		return errc(codeStoreMigrationFailed, "%v", err)
+		return errc(codeStoreMigrationFailed, "%v", pathLine(err.Error()))
 	case errors.Is(err, store.ErrBusy):
-		return errc(codeStoreBusy, "%v", err)
+		return errc(codeStoreBusy, "%v", pathLine(err.Error()))
 	}
 	return err
 }

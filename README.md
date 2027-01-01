@@ -20,7 +20,7 @@ CLI, your own bot) can both use:
   encrypted (AES-256-GCM) in `~/.trady`. A YouTube or TikTok link is
   fetched by the yt-dlp you installed, only after you turned links on
   ([Links](docs/features/links.md)).
-- Readable text for you, JSON for an agent.
+- Readable text for you in a terminal, JSON for an agent or a script.
 - One file to install: a static Go binary, built like
   [Komando](https://github.com/sgnd/komando).
 
@@ -195,9 +195,12 @@ The config for each client is in [MCP server](docs/features/mcp.md).
 ## Commands
 
 A command is `trady TYPE VERB NAME [ITEM] [flags]`, where NAME is the
-recording's name. Every command takes `-o json|text` and `--help`, and
+recording's name. Every command takes `-o json|text|auto` and `--help`, and
 every command that changes something takes `--dry-run`; `trady schema`
-prints all of them as data, with their exit and error codes. A command
+prints all of them as data, with their exit and error codes. Without `-o`
+(`auto`) a command prints text in a terminal and JSON when its output is not
+a terminal (a pipe, a file, a script), errors too, on stdout; `-o text` keeps
+the text ([Output](docs/features/output.md)). A command
 that starts a run also takes `--wait DURATION`, `--attach ID`, `--offset
 N`, `--stop` and `--remove`.
 

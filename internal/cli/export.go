@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,30 @@ func exportTo(c call, endings ...string) (abs, ending string, err error) {
 	return abs, ending, err
 }
 
+// noRecord starts the hint about a file Trady finds no record of: another
+// program made it, or Trady did and the record went since.
+const noRecord = "Trady has no record of making it, so it never replaces it: "
+
+// exportFolder checks that a file can be written in dir, so a dry run
+// fails where the write would; an export makes no folder.
+func exportFolder(dir string) *out.Error {
+	st, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return errc(codeWriteFailed, "there is no folder %s; nothing was written", pathLine(dir)).
+			WithHint("make the folder first, or give another file with --to")
+	case err == nil && !st.IsDir():
+		return errc(codeWriteFailed, "%s is not a folder; nothing was written", pathLine(dir)).
+			WithHint("give another file with --to")
+	case err == nil:
+		err = mayWrite(dir)
+	}
+	if err != nil {
+		return errc(codeWriteFailed, "Trady may not write in the folder %s (%s); nothing was written", pathLine(dir), pathLine(err.Error()))
+	}
+	return nil
+}
+
 // mayExport checks that an export may write path: nothing is there, or
 // with --overwrite a file that is still as Trady wrote it; only then is
 // replace true.
@@ -42,7 +67,7 @@ func mayExport(c call, path string) (replace bool, err error) {
 	case err != nil:
 		return false, storeErr(err)
 	case !made:
-		return false, stop.WithHint("Trady did not make it, so it never replaces it: give another file with --to")
+		return false, stop.WithHint(noRecord + "give another file with --to")
 	case !unchanged(w):
 		return false, stop.WithHint("it changed since Trady wrote it, so Trady does not replace it: give another file with --to")
 	case !c.on("--overwrite"):
@@ -71,8 +96,14 @@ func unchanged(w inventory.Written) bool {
 // write, and a file that comes to path after a look that found none stays.
 func export(c call, src inventory.Source, path, body string) error {
 	replace, err := mayExport(c, path)
-	if err != nil || c.on("--dry-run") {
+	if err != nil {
 		return err
+	}
+	if e := exportFolder(filepath.Dir(path)); e != nil {
+		return e
+	}
+	if c.on("--dry-run") {
+		return nil
 	}
 	if err := media.WriteFile(path, []byte(body), replace); err != nil {
 		return errc(codeWriteFailed, "%s", pathLine(err.Error()))

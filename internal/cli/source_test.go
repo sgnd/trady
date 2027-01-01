@@ -256,3 +256,34 @@ func TestSourceAddRefusesANamedPipe(t *testing.T) {
 		t.Errorf("exit %d, %v", code, env["error"])
 	}
 }
+
+// An empty path names no file, so it is a usage error, not the current
+// folder.
+func TestSourceAddRefusesAnEmptyPath(t *testing.T) {
+	ctx, _ := withRecording(t, 600)
+	for _, args := range [][]string{{"ep2", ""}, {""}} {
+		code, env := trady(t, append([]string{"source", "add"}, args...)...)
+		if c, msg, _ := errorOf(env); code != out.ExitUsage || c != codeUsage || !strings.Contains(msg, "path is empty") {
+			t.Errorf("%q: exit %d, %v", args, code, env["error"])
+		}
+	}
+	if all, _ := inventory.ListSources(ctx); len(all) != 1 {
+		t.Errorf("%d recordings, want the 1 there before", len(all))
+	}
+}
+
+// A length Trady does not know shows as -, not as 0.0, and a line break in
+// a path does not split the row.
+func TestSourceListShowsAnUnknownLengthAsADash(t *testing.T) {
+	got := sourceListData{Count: 2, Sources: []inventory.Source{{Name: "ep1", Path: "/media/a\nb.mp4"}, {Name: "ep2", DurationSec: 12.5, Path: "/media/ep2.mp4"}}}.Text()
+	lines := strings.Split(got, "\n")
+	if len(lines) != 3 {
+		t.Fatalf("%d lines, want 3:\n%s", len(lines), got)
+	}
+	if f := strings.Fields(lines[1]); len(f) != 3 || f[1] != "-" || f[2] != `/media/a\nb.mp4` {
+		t.Errorf("an unknown length: %q", lines[1])
+	}
+	if f := strings.Fields(lines[2]); len(f) != 3 || f[1] != "12.5" {
+		t.Errorf("a known length: %q", lines[2])
+	}
+}

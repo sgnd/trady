@@ -60,7 +60,7 @@ func (c call) limit() (int, *out.Error) {
 // it did.
 func limited[T any](list []T, n int) []T {
 	if n > 0 && len(list) > n {
-		out.P.Truncated(n)
+		out.P.Truncated(n, "first")
 		return list[:n]
 	}
 	return list
@@ -182,32 +182,43 @@ type commandHelp struct{ schemaEntry }
 
 func (h commandHelp) Text() string {
 	var b strings.Builder
-	b.WriteString(h.Short + "\n\nUsage: " + strings.Join(h.Usage, "\n       ") + "\n")
+	width := screenWidth()
+	b.WriteString(h.Short + "\n\n")
+	for i, u := range h.Usage {
+		lead := "       "
+		if i == 0 {
+			lead = "Usage: "
+		}
+		b.WriteString(wrap(u, lead, strings.Repeat(" ", 11), width) + "\n")
+	}
 	if len(h.Flags) > 0 {
 		b.WriteString("\nFlags:\n")
-		writeFlags(&b, h.Flags)
+		writeFlags(&b, h.Flags, width)
 	}
 	b.WriteString("\nExamples:\n")
 	for _, e := range h.Examples {
 		b.WriteString("  " + e + "\n")
 	}
-	fmt.Fprintf(&b, "\nTier: %s. An AI agent %s.", h.Tier, h.Agent)
+	tier := fmt.Sprintf("Tier: %s. An AI agent %s.", h.Tier, h.Agent)
 	if len(h.Engines) > 0 {
-		b.WriteString(" Needs " + strings.Join(h.Engines, " and ") + ".")
+		tier += " Needs " + strings.Join(h.Engines, " and ") + "."
 	}
+	b.WriteString("\n" + wrap(tier, "", "", width))
 	if h.Experimental != "" {
-		b.WriteString("\nNote: " + h.Experimental + ".")
+		b.WriteString("\n" + wrap("Note: "+h.Experimental+".", "", "", width))
 	}
 	return b.String()
 }
 
-func writeFlags(b *strings.Builder, flags []flag) {
+// writeFlags writes each flag with its meaning beside it, in lines of at
+// most width characters.
+func writeFlags(b *strings.Builder, flags []flag, width int) {
 	for _, f := range flags {
 		name := f.Name
 		if f.Value != "" {
 			name += " " + f.Value
 		}
-		fmt.Fprintf(b, "  %-16s %s\n", name, f.Meaning)
+		b.WriteString(wrap(f.Meaning, fmt.Sprintf("  %-16s ", name), strings.Repeat(" ", 19), width) + "\n")
 	}
 }
 
@@ -348,7 +359,7 @@ func groupHelp(group string) helpList {
 func rootHelp() helpList {
 	h := helpList{
 		About: "Trady: short captioned clips from long recordings, made on this computer",
-		footer: `Every command takes -o json|text and --help; without -o it prints JSON when its output is not a terminal. ` + "`trady schema`" + ` prints them all as data.
+		footer: `Every command takes -o json|text|auto (auto when not given) and --help; without -o it prints JSON when its output is not a terminal, errors too, on stdout. ` + "`trady schema`" + ` prints them all as data.
 State lives under ~/.trady (TRADY_HOME), sealed with AES-256-GCM. Trady has no network code; with links on
 (` + "`trady config set links on`" + `, a person at a terminal), the yt-dlp you installed fetches the links you give.
 AI agents: set TRADY_AGENT=1, use -o json, and read error.hint. ` + "`trady agent skill install --project`" + ` teaches your agent.

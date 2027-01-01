@@ -80,25 +80,25 @@ func doctorModels(rows []modelRow) []modelRow {
 
 func (d doctorData) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "home: %s\n", out.SafeText(d.Home))
-	fmt.Fprintf(&b, "store: %s\n", out.SafeText(d.Store))
+	fmt.Fprintf(&b, "home: %s\n", pathLine(d.Home))
+	fmt.Fprintf(&b, "store: %s\n", pathLine(d.Store))
 	if d.KeyMode != "" {
 		fmt.Fprintf(&b, "key_mode: %s\n", d.KeyMode)
 	}
 	for _, e := range d.Engines {
-		fmt.Fprintf(&b, "%s: %s\n", e.Name, emptyDash(out.SafeText(e.Path)))
+		fmt.Fprintf(&b, "%s: %s\n", e.Name, emptyDash(pathLine(e.Path)))
 	}
 	for _, m := range d.Models {
 		state := "(not found)"
 		if m.Found {
-			state = out.SafeText(m.Path)
+			state = pathLine(m.Path)
 		}
 		fmt.Fprintf(&b, "whisper model %s: %s\n", m.Name, state)
 	}
 	fmt.Fprintf(&b, "links: %s\n", linksText(d.Links))
 	fmt.Fprintf(&b, "network: %s\n", d.Network)
 	for _, w := range d.Warnings {
-		fmt.Fprintf(&b, "warning: %s\n", out.SafeText(w))
+		fmt.Fprintf(&b, "warning: %s\n", pathLine(w))
 	}
 	for _, n := range d.Next {
 		fmt.Fprintf(&b, "next: %s   (%s)\n", n.Command, n.Tool)
@@ -198,7 +198,7 @@ func homeWarning(dir string) string {
 	if runtime.GOOS == "windows" {
 		fix = "in the folder's Properties, Security, leave access for your own account only, or use a TRADY_HOME inside your user folder"
 	}
-	return "other users of this computer may open the home folder " + out.SafeText(dir) + ", and with it the store and its key: " + fix
+	return "other users of this computer may open the home folder " + pathLine(dir) + ", and with it the store and its key: " + fix
 }
 
 // storeFacts reads what doctor says about the store: how many secrets the

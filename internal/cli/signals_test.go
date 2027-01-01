@@ -230,7 +230,7 @@ func TestMomentCreateFindsAChatSpike(t *testing.T) {
 	if got := strs(d["signals"]); !slices.Equal(got, []string{"chat"}) {
 		t.Errorf("signals %v, want chat", got)
 	}
-	if got := strs(d["signal_notes"]); !slices.Equal(got, []string{"chat: 1 lines of the file were skipped: broken, or a time before the recording or past 48 hours"}) {
+	if got := strs(d["signal_notes"]); !slices.Equal(got, []string{"chat: 1 line of the file skipped: broken, or a time before the recording or past 48 hours"}) {
 		t.Errorf("notes %q", got)
 	}
 	raw, _ := json.Marshal(d["moments"])
@@ -246,10 +246,11 @@ func TestMomentCreateFindsAChatSpike(t *testing.T) {
 	}
 }
 
-// The text result shows each note on its own line.
+// The text result shows each note on its own line, above the moments.
 func TestMomentCreateTextShowsNotes(t *testing.T) {
-	d := momentCreateData{Source: "ep1", Selection: "scored from the transcript", signalsShown: signalsShown{SignalNotes: []string{"scene not used: x"}}}
-	if got := d.Text(); !strings.Contains(got, "scored from the transcript\nscene not used: x\n") {
+	d := momentCreateData{Source: "ep1", Count: 1, Moments: []inventory.Moment{{ID: "abcdefgh1", Title: "Why", Score: 50}}, Selection: "scored from the transcript",
+		signalsShown: signalsShown{SignalNotes: []string{"scene not used: x"}}}
+	if got := d.Text(); !strings.Contains(got, "scored from the transcript\nscene not used: x\nID ") {
 		t.Errorf("text %q", got)
 	}
 	d.dryRun = true

@@ -165,9 +165,9 @@ func (d modelListData) Text() string {
 		if r.Found {
 			state = "found"
 		}
-		fmt.Fprintf(&b, "%-8s %-8s %s\n", r.Name, state, out.SafeText(r.Path))
+		fmt.Fprintf(&b, "%-8s %-8s %s\n", r.Name, state, pathLine(r.Path))
 		if r.Note != "" {
-			fmt.Fprintf(&b, "  note: %s\n", out.SafeText(r.Note))
+			fmt.Fprintf(&b, "  note: %s\n", pathLine(r.Note))
 		}
 		for _, n := range r.Next {
 			fmt.Fprintf(&b, "  next: %s\n", n)
@@ -202,7 +202,7 @@ func (d modelTestData) Text() string {
 		if !r.Works {
 			state = r.Note
 		}
-		fmt.Fprintf(&b, "%-8s %s: %s\n", r.Name, state, out.SafeText(r.Path))
+		fmt.Fprintf(&b, "%-8s %s: %s\n", r.Name, state, pathLine(r.Path))
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -294,7 +294,7 @@ type modelInfo struct {
 
 func (d modelInfo) Text() string {
 	text := fmt.Sprintf("whisper model %s (%s)\nsource: %s\nsize: %d bytes\nsha256: %s\nlicence: %s\nto get it, run:\n  %s\nit is checked and copied to %s, at most %d bytes\ntrady downloads nothing itself",
-		d.Name, d.File, d.Source, d.Size, d.SHA256, d.Licence, strings.Join(d.Commands, "\n  "), out.SafeText(d.Path), d.Size)
+		d.Name, d.File, d.Source, d.Size, d.SHA256, d.Licence, strings.Join(d.Commands, "\n  "), pathLine(d.Path), d.Size)
 	if d.Note != "" {
 		text += "\nnote: " + d.Note
 	}
@@ -318,7 +318,7 @@ func (d modelCopied) Text() string {
 	if d.dryRun && d.Action != "unchanged" {
 		s = "would " + map[string]string{"copied": "copy", "replaced": "replace"}[d.Action]
 	}
-	text := fmt.Sprintf("%s model %s: %s\nchecksum matches: %s\nwrites at most %d bytes, in the models folder %s", s, d.Name, out.SafeText(d.Path), d.SHA256, d.Bytes, out.SafeText(filepath.Dir(d.Path)))
+	text := fmt.Sprintf("%s model %s: %s\nchecksum matches: %s\nwrites at most %d bytes, in the models folder %s", s, d.Name, pathLine(d.Path), d.SHA256, d.Bytes, pathLine(filepath.Dir(d.Path)))
 	if d.Note != "" {
 		text += "\nnote: " + d.Note
 	}
@@ -341,7 +341,7 @@ func modelInstall(c call) int {
 	dry := c.on("--dry-run")
 	dir, err := modelsDir()
 	if err != nil {
-		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", err))
+		return c.fail(errc(codeNoFolder, "cannot find Trady's home folder: %v", pathLine(err.Error())))
 	}
 	target := filepath.Join(dir, m.File)
 	if dry {
@@ -378,17 +378,17 @@ func modelInstall(c call) int {
 func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, *out.Error) {
 	abs, err := filepath.Abs(from)
 	if err != nil {
-		return modelCopied{}, errc(codeFileNotFound, "%v", err)
+		return modelCopied{}, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 	}
 	// m.Size and m.SHA256 come from trady's own model list, never from the
 	// file or anything beside it, so only a listed model is copied in
 	d := modelCopied{Name: m.Name, From: abs, Path: target, SHA256: m.SHA256, Bytes: m.Size, Action: "copied", dryRun: dry}
 	mismatch := func(what string) *out.Error {
 		if overMCP {
-			return errc(codeModelChecksumMismatch, "%s cannot be used as model %s: it is missing, is not a regular file, or is not that model; nothing was copied", out.SafeText(abs), m.Name).
+			return errc(codeModelChecksumMismatch, "%s cannot be used as model %s: it is missing, is not a regular file, or is not that model; nothing was copied", pathLine(abs), m.Name).
 				WithHint("check the path, or download the model again: `trady model install " + m.Name + "` shows the command")
 		}
-		return errc(codeModelChecksumMismatch, "%s is not model %s: %s; nothing was copied", out.SafeText(abs), m.Name, what).
+		return errc(codeModelChecksumMismatch, "%s is not model %s: %s; nothing was copied", pathLine(abs), m.Name, what).
 			WithHint("download it again: `trady model install " + m.Name + "` shows the command")
 	}
 	fi, err := os.Stat(abs) // a link to the file is followed
@@ -403,10 +403,10 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 			return d, mismatch("")
 		}
 	case err == nil && fi.IsDir():
-		return d, errc(codeFileNotFound, "%s is a folder, not the model file", out.SafeText(abs)).
+		return d, errc(codeFileNotFound, "%s is a folder, not the model file", pathLine(abs)).
 			WithHint("give the path of the model file you downloaded")
 	case err != nil || !fi.Mode().IsRegular():
-		return d, errc(codeFileNotFound, "no file at %s", out.SafeText(abs)).
+		return d, errc(codeFileNotFound, "no file at %s", pathLine(abs)).
 			WithHint("give the path of the model file you downloaded")
 	}
 	if fi.Size() != m.Size {
@@ -417,7 +417,7 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 		return d, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		if !overwrite {
-			return d, errc(codeFileExists, "%s is there already and is not model %s", out.SafeText(target), m.Name).
+			return d, errc(codeFileExists, "%s is there already and is not model %s", pathLine(target), m.Name).
 				WithHint("replace it with `trady model install " + m.Name + " --from " + fileQuote(from) + " --overwrite`" + fileNote(from))
 		}
 		d.Action = "replaced"
@@ -425,7 +425,7 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 	if dry {
 		sum, err := fileSHA256(abs, m.Size)
 		if err != nil {
-			return d, errc(codeFileNotFound, "%v", err)
+			return d, errc(codeFileNotFound, "%v", pathLine(err.Error()))
 		}
 		if sum != m.SHA256 {
 			return d, mismatch("its checksum is " + sum)
@@ -433,11 +433,11 @@ func copyModel(m model, from, target string, overwrite, dry bool) (modelCopied, 
 		return d, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return d, errc(codeWriteFailed, "%v", err)
+		return d, errc(codeWriteFailed, "%v", pathLine(err.Error()))
 	}
 	sum, err := copyChecked(abs, target, m.Size, m.SHA256)
 	if err != nil {
-		return d, errc(codeWriteFailed, "%v", err)
+		return d, errc(codeWriteFailed, "%v", pathLine(err.Error()))
 	}
 	if sum != m.SHA256 {
 		return d, mismatch("its checksum is " + sum)

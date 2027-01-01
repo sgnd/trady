@@ -545,3 +545,20 @@ func TestMomentCreateTextCounts(t *testing.T) {
 		t.Errorf("dry run, three replaced: %s", got)
 	}
 }
+
+// A recording too short for a moment gets no moment, and moment create
+// says why; it once printed `trady moment create ` without a name.
+func TestMomentCreateOfATooShortRecordingSaysSo(t *testing.T) {
+	withRecording(t, 3)
+	for _, more := range [][]string{nil, {"--dry-run"}} {
+		args := append([]string{"moment", "create", "ep1"}, more...)
+		code, stdout, _ := tradyText(t, args...)
+		if code != 0 || !strings.Contains(stdout, "shorter than 5 seconds") || strings.Contains(stdout, "trady moment create") {
+			t.Errorf("%v: exit %d:\n%s", args, code, stdout)
+		}
+		_, env := trady(t, args...)
+		if d := dataOf(env); d["count"] != 0.0 || !strings.Contains(d["selection"].(string), "shorter than 5 seconds") {
+			t.Errorf("%v: %v", args, d)
+		}
+	}
+}

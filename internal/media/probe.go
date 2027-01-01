@@ -293,10 +293,13 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	// the frame first, so the captions and the heading are drawn on the
 	// clip's picture
 	chain := strings.Join(filters, ",")
-	var args []string
+	// only errors: what ffmpeg says of its progress and its encoders after a
+	// failure would push the cause out of the part run keeps
+	args := []string{"-y", "-v", "error"}
 	if len(job.Parts) == 1 {
 		p := job.Parts[0]
-		args = append([]string{"-y", "-ss", fmt.Sprintf("%.3f", p.Start)}, input(job.Src)...)
+		args = append(args, "-ss", fmt.Sprintf("%.3f", p.Start))
+		args = append(args, input(job.Src)...)
 		played := Played(p, job.Cuts)
 		args = append(args, "-t", fmt.Sprintf("%.3f", played.End-played.Start))
 		video, audio := pauseFilters(p, job.Cuts)
@@ -313,7 +316,6 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 			args = append(args, "-af", audio)
 		}
 	} else {
-		args = []string{"-y"}
 		for _, p := range job.Parts {
 			args = append(args, "-ss", fmt.Sprintf("%.3f", p.Start), "-t", fmt.Sprintf("%.3f", p.End-p.Start))
 			args = append(args, input(job.Src)...)
