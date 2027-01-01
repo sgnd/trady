@@ -181,6 +181,9 @@ type CutResult struct {
 	Burned  bool
 	SRT     string
 	Heading bool
+	// PausesUnchecked says ffprobe gave no length, so whether ffmpeg took
+	// job.Cuts out is not known.
+	PausesUnchecked bool
 }
 
 // SRTPath is the path of the .srt beside the clip at clipPath.
@@ -299,9 +302,14 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	if len(job.Parts) == 1 {
 		p := job.Parts[0]
 		args = append(args, "-ss", fmt.Sprintf("%.3f", p.Start))
-		args = append(args, input(job.Src)...)
-		played := Played(p, job.Cuts)
-		args = append(args, "-t", fmt.Sprintf("%.3f", played.End-played.Start))
+		length := []string{"-t", fmt.Sprintf("%.3f", p.End-p.Start)}
+		if len(job.Cuts) > 0 {
+			// the length of what is read, so a pause that stays makes the
+			// clip longer and checkPauses sees it
+			args = append(append(args, length...), input(job.Src)...)
+		} else {
+			args = append(append(args, input(job.Src)...), length...)
+		}
 		video, audio := pauseFilters(p, job.Cuts)
 		if job.NoPicture {
 			video = ""
@@ -332,6 +340,13 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	)
 	if err := run(ctx, dir, ffmpeg, args...); err != nil {
 		return res, err
+	}
+	if len(job.Cuts) > 0 {
+		checked, err := checkPauses(ctx, tmpOut, job.Parts, job.Cuts)
+		if err != nil {
+			return res, err
+		}
+		res.PausesUnchecked = !checked
 	}
 	if err := place(tmpOut, absOut, job.Replace); err != nil {
 		return res, err

@@ -824,6 +824,9 @@ func clipWork(ctx context.Context, src inventory.Source, flags map[string]string
 			cl.Status = "rendered"
 			rendered++
 			pauses.add(plan)
+			if res.PausesUnchecked {
+				notes = append(notes, "ffprobe gave no length of the clip, so Trady could not check that its pauses are out")
+			}
 			log.line("clip %d: %s", i+1, pathLine(path))
 			if res.Burned && cl.SRT != "" { // an .srt an earlier run left
 				if err := os.Remove(cl.SRT); err == nil || os.IsNotExist(err) {

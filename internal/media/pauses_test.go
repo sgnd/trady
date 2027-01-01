@@ -101,7 +101,7 @@ func TestCaptionsWithoutPauses(t *testing.T) {
 
 const (
 	pauseVideo = "select='not(gte(t,7.1505)*lt(t,9.8405))',setpts='PTS-gte(T,9.8405)*2.69/TB'"
-	pauseAudio = "aresample=48000:async=1:first_pts=0,asetnsamples=480,aselect='not(gte(t,7.1505)*lt(t,9.8405))',asetpts=N/SR/TB"
+	pauseAudio = "aresample=48000:async=1:first_pts=0,asetnsamples=480,aselect='not(gte(n,715.05)*lt(n,984.05))',asetpts=N/SR/TB"
 )
 
 // The pauses go before the frame, the captions and the loudness, in one
@@ -124,7 +124,7 @@ func TestCutPausesArguments(t *testing.T) {
 		return ""
 	}
 	args := cut(CutJob{Parts: []Span{{5, 20}}, Frame: FrameCrop, Loudness: true})
-	if after(args, "-t") != "12.310" || after(args, "-vf") != pauseVideo+","+FrameCrop.Filter() || after(args, "-af") != pauseAudio+","+Loudnorm {
+	if !slices.Equal(args[3:7], []string{"-ss", "5.000", "-t", "15.000"}) || after(args, "-vf") != pauseVideo+","+FrameCrop.Filter() || after(args, "-af") != pauseAudio+","+Loudnorm {
 		t.Errorf("one span:\n%s", strings.Join(args, "\n"))
 	}
 	args = cut(CutJob{Parts: []Span{{5, 20}}, NoPicture: true})
@@ -159,6 +159,44 @@ func TestManyPausesStayShallow(t *testing.T) {
 	}
 	if deepest > 12 || depth != 0 || strings.Count(video, "lt(t,") != 200 {
 		t.Errorf("%d deep, %d open, %d pauses", deepest, depth, strings.Count(video, "lt(t,"))
+	}
+}
+
+// A clip whose sound or picture kept the pauses fails and is not put in
+// place; one ffprobe gives no length of is kept, and says it was not
+// checked.
+func TestCutChecksThatThePausesAreOut(t *testing.T) {
+	for _, c := range []struct {
+		name, streams string
+		unchecked     bool
+		fails         string
+	}{
+		{"both are out", `{"codec_type":"video","duration":"12.36","nb_frames":"309"},{"codec_type":"audio","duration":"12.33"}`, false, ""},
+		{"the sound kept them", `{"codec_type":"video","duration":"12.36","nb_frames":"309"},{"codec_type":"audio","duration":"15.0"}`, false, "its sound is 15.0 s long, not 12.3 s"},
+		{"the picture kept them", `{"codec_type":"video","duration":"15.0","nb_frames":"375"},{"codec_type":"audio","duration":"12.33"}`, false, "its picture is 15.0 s long, not 12.3 s"},
+		{"one frame a second", `{"codec_type":"video","duration":"13.0","nb_frames":"13"}`, false, ""},
+		{"no length", ``, true, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fakeFFmpeg(t)
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "ffprobe"), []byte("#!/bin/sh\necho '{\"streams\":["+c.streams+"]}'\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out := filepath.Join(t.TempDir(), "clip.mp4")
+			res, err := Cut(context.Background(), CutJob{Src: "in.mp4", Parts: []Span{{5, 20}}, Cuts: []Span{{12.1505, 14.8405}}, Out: out})
+			_, there := os.Stat(out)
+			if c.fails != "" {
+				if err == nil || !strings.Contains(err.Error(), c.fails) || there == nil {
+					t.Errorf("error %v, clip in place: %v; want %q and none", err, there == nil, c.fails)
+				}
+				return
+			}
+			if err != nil || there != nil || res.PausesUnchecked != c.unchecked {
+				t.Errorf("%v, %+v; want unchecked %v", err, res, c.unchecked)
+			}
+		})
 	}
 }
 
@@ -198,8 +236,8 @@ func TestCutPausesReal(t *testing.T) {
 		shift float64 // where the moment starts in the clip
 	}{"one span": {[]Span{{0, 12}}, 0}, "after a teaser": {[]Span{{8.5, 10.5}, {0, 12}}, 2}} {
 		clip := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".mp4")
-		if _, err := Cut(ctx, CutJob{Src: src, Parts: c.parts, Cuts: cuts, Out: clip}); err != nil {
-			t.Fatal(err)
+		if res, err := Cut(ctx, CutJob{Src: src, Parts: c.parts, Cuts: cuts, Out: clip}); err != nil || res.PausesUnchecked {
+			t.Fatalf("%s: %+v, %v", name, res, err)
 		}
 		played := Played(Span{0, 12}, cuts)
 		got, err := Probe(ctx, clip)

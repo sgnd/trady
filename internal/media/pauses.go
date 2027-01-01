@@ -1,11 +1,16 @@
 package media
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/sgnd/trady/internal/inventory"
+	"github.com/sgnd/trady/internal/store"
 )
 
 // A pause is a silence of the audio of PauseMin seconds or more between the
@@ -154,24 +159,75 @@ func PlayedSegments(segs []inventory.Segment, start, end float64, cuts []Span) [
 // the recording, read from its start, for the picture and for the sound;
 // both are "" when no cut is in p. The picture's frames after a cut move
 // up by its length. The sound is made of blocks of pauseStep from second 0
-// on, without a gap, and loses the blocks in a cut.
+// on, without a gap, and loses the blocks in a cut. They are counted (n),
+// not read by their time: with ffmpeg 8.0.1 no block was cut by its time.
 func pauseFilters(p Span, cuts []Span) (video, audio string) {
-	var in, moved []string
+	var frames, blocks, moved []string
 	for _, c := range cuts {
 		if c.Start <= p.Start || c.End >= p.End {
 			continue
 		}
 		from, to := c.Start-ms(p.Start), c.End-ms(p.Start)
-		in = append(in, fmt.Sprintf("gte(t,%.4f)*lt(t,%.4f)", from, to))
+		frames = append(frames, fmt.Sprintf("gte(t,%.4f)*lt(t,%.4f)", from, to))
+		blocks = append(blocks, fmt.Sprintf("gte(n,%.2f)*lt(n,%.2f)", from/pauseStep, to/pauseStep))
 		moved = append(moved, fmt.Sprintf("gte(T,%.4f)*%.2f", to, to-from))
 	}
-	if len(in) == 0 {
+	if len(frames) == 0 {
 		return "", ""
 	}
-	cut := "'not(" + balancedSum(in) + ")'"
-	video = "select=" + cut + ",setpts='PTS-" + balancedSum(moved) + "/TB'"
-	audio = fmt.Sprintf("aresample=%d:async=1:first_pts=0,asetnsamples=%d,aselect=%s,asetpts=N/SR/TB", pauseRate, int(math.Round(pauseRate*pauseStep)), cut)
+	not := func(terms []string) string { return "'not(" + balancedSum(terms) + ")'" }
+	video = "select=" + not(frames) + ",setpts='PTS-" + balancedSum(moved) + "/TB'"
+	audio = fmt.Sprintf("aresample=%d:async=1:first_pts=0,asetnsamples=%d,aselect=%s,asetpts=N/SR/TB", pauseRate, int(math.Round(pauseRate*pauseStep)), not(blocks))
 	return video, audio
+}
+
+// checkPauses says whether the clip at path, cut from parts, lost its cuts:
+// a sound or a picture that is longer than what is left means ffmpeg kept
+// them, and would play out of step with the captions. checked is false
+// when ffprobe gives no length to compare.
+func checkPauses(ctx context.Context, path string, parts, cuts []Span) (checked bool, err error) {
+	want, gone := 0.0, 0.0
+	for _, p := range parts {
+		played := Played(p, cuts)
+		want += played.End - played.Start
+		gone += p.End - p.Start - (played.End - played.Start)
+	}
+	if gone < pauseStep {
+		return true, nil // the cuts are in none of the parts
+	}
+	_, ffprobe := LookPath()
+	if ffprobe == "" {
+		return false, nil
+	}
+	cmd := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-protocol_whitelist", "file", "-print_format", "json", "-show_entries", "stream=codec_type,duration,nb_frames", path) // #nosec G204 -- ffprobe from PATH, a file Trady made
+	cmd.Env = store.ChildEnv()
+	b, err := cmd.Output()
+	var raw struct {
+		Streams []struct {
+			Type     string `json:"codec_type"`
+			Duration string `json:"duration"`
+			Frames   string `json:"nb_frames"`
+		} `json:"streams"`
+	}
+	if err != nil || json.Unmarshal(b, &raw) != nil {
+		return false, ctx.Err()
+	}
+	for _, s := range raw.Streams {
+		long, err := strconv.ParseFloat(s.Duration, 64)
+		if err != nil || s.Type != "audio" && s.Type != "video" {
+			continue
+		}
+		checked = true
+		room := gone / 2
+		if n, err := strconv.ParseFloat(s.Frames, 64); err == nil && n > 0 && s.Type == "video" {
+			room += float64(1+len(parts)) * long / n // the last frame of a part ends after it
+		}
+		if long > want+room {
+			what := map[string]string{"audio": "sound", "video": "picture"}[s.Type]
+			return true, fmt.Errorf("the pauses are still in the clip: its %s is %.1f s long, not %.1f s, with this ffmpeg; cut it without --cut-pauses, or install a newer ffmpeg", what, long, want)
+		}
+	}
+	return checked, nil
 }
 
 // balancedSum adds terms in pairs, in brackets: ffmpeg refuses an

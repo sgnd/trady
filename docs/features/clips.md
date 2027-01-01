@@ -461,8 +461,13 @@ not in the clip.
 A moment without word times keeps its pauses: Trady could not tell soft
 speech from silence there. That is so without a transcript, and with one
 imported from a subtitle file or made by v0.0.1. A clip whose sound ffmpeg
-could not read keeps them too. The clip is cut all the same, `clip list`
+could not read keeps them too. Those clips are cut all the same, `clip list`
 notes why, and `pauses_note` in the result counts those clips.
+
+After the cut Trady measures the clip with ffprobe. When the sound or the
+picture is still as long as with the pauses, it would not fit its
+captions, so that clip fails (`RENDER_FAILED`, exit 1) and says so. Without
+ffprobe the clip stays, with a note that it was not checked.
 
 ## Loudness
 
