@@ -188,8 +188,8 @@ when no `clip create` runs there.
 
 `clip list` shows one line for each clip: its path, or a short note that says
 why it was not cut. Of what ffmpeg printed that is the last line that may name
-the cause: progress and closing lines such as `Conversion failed!` are passed
-over. When no such line is left, or a signal ended ffmpeg, the note says how
+the cause: progress, statistics of the encoders and closing lines such as
+`Conversion failed!` are passed over. When no such line is left, or a signal ended ffmpeg, the note says how
 ffmpeg ended. `-o json` has the whole note, and the list says so when it
 shortened one. The clip that a `--stop` ended says that the run was stopped.
 

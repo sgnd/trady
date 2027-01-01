@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -1152,6 +1153,16 @@ func TestShortNoteNamesTheCause(t *testing.T) {
 	for _, c := range []struct{ name, note, want string }{
 		{"an encoder that fails", "ffmpeg: exit status 234: am #0:0 (h264)\n" + cause + "\n" + ending, "ffmpeg failed: " + cause},
 		{"sound only", "ffmpeg: exit status 1: x\n[af#0:0] Error\nsize=       0KiB time=N/A\nConversion failed!", "ffmpeg failed: [af#0:0] Error"},
+		{"statistics of the encoders after the cause", "ffmpeg: exit status 228: x\n[out#0/mp4 @ 0x2] Error writing trailer: No space left on device\n" +
+			"[out#0/mp4 @ 0x2] video:12KiB audio:3KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown\n" +
+			"frame=  90 fps=0.0 q=-1.0 Lsize=      32KiB time=00:00:03.60\n[libx264 @ 0x3] frame I:1     Avg QP:12.36  size:  3000\n" +
+			"[libx264 @ 0x3] i16 v,h,dc,p: 81% 14%  4%  0%\n[libx264 @ 0x3] i8c dc,h,v,p: 44% 18% 38%  1%\n[libx264 @ 0x3] kb/s:271.41\n" +
+			"[aac @ 0x4] Qavg: 0.172  Tr: 0.3%  TNS(L): 0.3%\nConversion failed!", "ffmpeg failed: [out#0/mp4 @ 0x2] Error writing trailer: No space left on device"},
+		{"an encoder's own error", "ffmpeg: exit status 187: x\n[libx264 @ 0x3] width not divisible by 2 (321x240)\n[aac @ 0x4] Qavg: nan\nConversion failed!", "ffmpeg failed: [libx264 @ 0x3] width not divisible by 2 (321x240)"},
+		{"parts that stop after the cause", "ffmpeg: exit status 234: x\n[Parsed_crop_0 @ 0x5] Failed to configure input pad on Parsed_crop_0\n[vf#0:0 @ 0x6] Error reinitializing filters!\n" +
+			"[vf#0:0 @ 0x6] Task finished with error: Invalid argument\n[vost#0:0/libx264 @ 0x7] Terminating thread with error: Invalid argument\n" + ending,
+			"ffmpeg failed: [Parsed_crop_0 @ 0x5] Failed to configure input pad on Parsed_crop_0"},
+		{"only parts that stop", "ffmpeg: exit status 1: \n[vf#0:0 @ 0x6] Terminating thread with error: Invalid argument\n" + ending, "ffmpeg failed: [vf#0:0 @ 0x6] Terminating thread with error: Invalid argument"},
 		{"the cause on the first line", "ffmpeg: exit status 1: No such filter: 'x'\nConversion failed!", "ffmpeg failed: No such filter: 'x'"},
 		{"no cause left", "ffmpeg: exit status 1: " + ending, "ffmpeg: exit status 1"},
 		{"nothing printed", "ffmpeg: exit status 1: ", "ffmpeg: exit status 1"},
@@ -1161,5 +1172,58 @@ func TestShortNoteNamesTheCause(t *testing.T) {
 		if got := shortNote(c.note); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// A real ffmpeg whose clip cannot grow, as on a full disk, leaves a note
+// that names the cause, and the row of `clip list` shows it.
+func TestRealFailedCutNamesTheCause(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs ulimit")
+	}
+	ffmpeg, ffprobe := media.LookPath()
+	if ffmpeg == "" || ffprobe == "" {
+		if os.Getenv("TRADY_REQUIRE_FFMPEG") == "1" {
+			t.Fatal("ffmpeg and ffprobe are required here")
+		}
+		t.Skip("ffmpeg or ffprobe not installed")
+	}
+	ctx, _ := withRecording(t, 600)
+	file := filepath.Join(t.TempDir(), "talk.mp4")
+	if b, err := exec.Command(ffmpeg, "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=10",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=10", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", file).CombinedOutput(); err != nil {
+		t.Fatalf("make the recording: %v\n%s", err, b)
+	}
+	src, err := inventory.AddSource(ctx, "talk", file, inventory.Source{DurationSec: 10, Width: 320, Height: 240})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pickWindow(t, src, 1, 9)
+	bin := t.TempDir()
+	// a write past the limit fails with an error, not with a signal
+	writeFile(t, filepath.Join(bin, "ffmpeg"), "#!/bin/sh\ntrap '' XFSZ\nulimit -f 64\nexec '"+ffmpeg+"' \"$@\"\n")
+	if err := os.Chmod(filepath.Join(bin, "ffmpeg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	code, env := trady(t, "clip", "create", "talk", "--captions", "off", "--to", t.TempDir())
+	if c, _, _ := errorOf(env); code != out.ExitError || c != codeRenderFailed {
+		t.Fatalf("exit %d, %v", code, env)
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	if len(clips) != 1 || !strings.Contains(clips[0].Note, "File too large") || strings.Contains(clips[0].Note, "Qavg:") {
+		t.Fatalf("clips %+v", clips)
+	}
+	if got := shortNote(clips[0].Note); !strings.HasPrefix(got, "ffmpeg failed: ") || !strings.Contains(got, "File too large") {
+		t.Errorf("the row says %q of %q", got, clips[0].Note)
+	}
+}
+
+// What went wrong with the transcript stays on the captions line.
+func TestCaptionsLineStaysOneLine(t *testing.T) {
+	got := clipCreateData{Source: "ep1", Captions: "off: transcription failed: open /media/a\nb.mp4"}.Text()
+	if !strings.Contains(got, `captions: off: transcription failed: open /media/a\nb.mp4`+"\nframe: ") {
+		t.Errorf("text %q", got)
 	}
 }

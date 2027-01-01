@@ -934,7 +934,7 @@ type clipCreateData struct {
 func (d clipCreateData) Text() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "cut %d of %d clips of %s into %s\nmoments: %s\ncaptions: %s\nframe: %s",
-		d.Rendered, d.MomentCount, out.SafeText(d.Source), pathLine(d.OutDir), d.Selection, d.Captions,
+		d.Rendered, d.MomentCount, out.SafeText(d.Source), pathLine(d.OutDir), d.Selection, pathLine(d.Captions),
 		frameText(d.Frame, d.Width, d.Height))
 	if d.Heading == modeOn {
 		b.WriteString("\nheading: on")
@@ -1122,17 +1122,34 @@ func shortNote(note string) string {
 	return note
 }
 
-// ffmpegCause is the last line of printed that is not empty, not progress,
-// and not one of the lines ffmpeg ends with after any failure; or "".
+// Lines ffmpeg prints after the cause. Notes of older runs have all of
+// them; a cut now prints errors only (media.Cut).
+var (
+	// ffmpegNoise says nothing of a failure: progress, the statistics of the
+	// encoders, and what ffmpeg ends with after any failure.
+	ffmpegNoise = regexp.MustCompile(`^(frame=|size=|Conversion failed!$|Last message repeated )` +
+		`|Nothing was written into output file|muxing overhead|\] Qavg: ` +
+		`|^\[libx264 @ [^\]]*\] (frame [IPB]:|mb [IPB] |8x8 transform |direct mvs |coded y|i16 v,|i8 v,|i4 v,|i8c dc,|Weighted P-Frames|ref [PB] |kb/s:|consecutive B-frames|final ratefactor|slice [IPB]:)`)
+	// ffmpegEnding says that a part of ffmpeg stopped, after the line that
+	// says why.
+	ffmpegEnding = regexp.MustCompile(`(Task finished|Terminating thread) with (error|return code)|Could not open encoder before EOF|Error reinitializing filters!`)
+)
+
+// ffmpegCause is the last line of printed that may name the cause: one
+// that is neither ffmpegNoise nor ffmpegEnding, else the last ffmpegEnding,
+// else "".
 func ffmpegCause(printed string) string {
+	ending := ""
 	lines := strings.FieldsFunc(printed, func(r rune) bool { return r == '\n' || r == '\r' })
 	for _, l := range slices.Backward(lines) {
 		l = strings.TrimSpace(l)
-		if l == "" || l == "Conversion failed!" || strings.HasPrefix(l, "frame=") || strings.HasPrefix(l, "size=") ||
-			strings.Contains(l, "Nothing was written into output file") {
-			continue
+		switch {
+		case l == "" || ffmpegNoise.MatchString(l):
+		case !ffmpegEnding.MatchString(l):
+			return l
+		case ending == "":
+			ending = l
 		}
-		return l
 	}
-	return ""
+	return ending
 }
