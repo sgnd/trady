@@ -313,6 +313,9 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 		}
 		args = append(args, joinParts(len(job.Parts), job.NoPicture, job.NoSound, chain, job.Loudness)...)
 	}
+	if !job.NoPicture && !job.NoSound && soundLost(ctx, ffmpeg, job.Src, job.Parts) {
+		args = soundFromStart(args, job.Src, job.Parts)
+	}
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
 		"-c:a", "aac", "-movflags", "+faststart",

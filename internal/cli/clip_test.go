@@ -52,6 +52,7 @@ func fakeFFmpegWithLibass(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		"if [ \"$1\" = -version ]; then echo 'ffmpeg version fake'; exit 0; fi\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then [ -n \"$FAKE_NO_ASS\" ] || printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
+		"case \"$*\" in *framecrc*) exit 0;; esac\n" + // Cut's look at where the sound begins
 		"[ -n \"$FAKE_ARGS\" ] && { : > \"$FAKE_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_ARGS\"; done; [ -f captions.ass ] && cp captions.ass \"$FAKE_ARGS.ass\"; [ -f heading.ass ] && cp heading.ass \"$FAKE_ARGS.heading.ass\"; }\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
 		"eval last=\\${$#}\n" +
