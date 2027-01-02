@@ -181,6 +181,9 @@ type CutResult struct {
 	Burned  bool
 	SRT     string
 	Heading bool
+	// PausesUnchecked says ffprobe gave no length, so whether ffmpeg took
+	// job.Cuts out is not known.
+	PausesUnchecked bool
 }
 
 // SRTPath is the path of the .srt beside the clip at clipPath.
@@ -193,7 +196,11 @@ type CutJob struct {
 	Src string // the recording
 	// Parts are the spans of the recording the clip plays, in order: the
 	// moment, or a teaser and then the moment.
-	Parts    []Span
+	Parts []Span
+	// Cuts are the pauses to take out of the parts (Pauses), in order, on
+	// the recording's clock. The captions and the heading are timed on what
+	// is left (Played).
+	Cuts     []Span
 	Out      string
 	Frame    Frame
 	Captions Captions // timed on the clip's own clock (ASS, SRT)
@@ -215,8 +222,8 @@ const Loudnorm = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
 // Cut cuts job.Out as MP4 (re-encode for reliability) in one ffmpeg run:
 // the spans of job.Parts, joined in order when there are more than one,
 // in frame job.Frame, with the captions and then the heading drawn on that
-// frame. The .srt beside the clip is written only once the cut worked, so
-// a failed cut leaves no file.
+// frame. job.Cuts are taken out of the parts first. The .srt beside the
+// clip is written only once the cut worked, so a failed cut leaves no file.
 //
 // ffmpeg and the .srt write into a new folder of trady's own beside the
 // clip, and the finished files are then moved into place (place): no write
@@ -292,16 +299,33 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	// only errors: what ffmpeg says of its progress and its encoders after a
 	// failure would push the cause out of the part run keeps
 	args := []string{"-y", "-v", "error"}
+	rate := 0.0
+	if len(job.Cuts) > 0 && !job.NoPicture {
+		rate = pictureRate(ctx, job.Src)
+	}
 	if len(job.Parts) == 1 {
 		p := job.Parts[0]
 		args = append(args, "-ss", fmt.Sprintf("%.3f", p.Start))
-		args = append(args, input(job.Src)...)
-		args = append(args, "-t", fmt.Sprintf("%.3f", p.End-p.Start))
-		if chain != "" {
+		length := []string{"-t", fmt.Sprintf("%.3f", p.End-p.Start)}
+		if len(job.Cuts) > 0 {
+			// the length of what is read, so a pause that stays makes the
+			// clip longer and checkPauses sees it
+			args = append(append(args, length...), input(job.Src)...)
+		} else {
+			args = append(append(args, input(job.Src)...), length...)
+		}
+		video, audio := pauseFilters(p, job.Cuts, rate, 0)
+		if job.NoPicture {
+			video = ""
+		}
+		if chain = joinFilters(video, chain); chain != "" {
 			args = append(args, "-vf", chain)
 		}
-		if job.Loudness && !job.NoSound {
-			args = append(args, "-af", Loudnorm)
+		if job.Loudness {
+			audio = joinFilters(audio, Loudnorm)
+		}
+		if audio != "" && !job.NoSound {
+			args = append(args, "-af", audio)
 		}
 	} else {
 		for _, p := range job.Parts {
@@ -311,7 +335,7 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 		if !draws {
 			chain = ""
 		}
-		args = append(args, joinParts(len(job.Parts), job.NoPicture, job.NoSound, chain, job.Loudness)...)
+		args = append(args, joinParts(job.Parts, job.Cuts, rate, job.NoPicture, job.NoSound, chain, job.Loudness)...)
 	}
 	args = append(args,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
@@ -320,6 +344,13 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	)
 	if err := run(ctx, dir, ffmpeg, args...); err != nil {
 		return res, err
+	}
+	if len(job.Cuts) > 0 {
+		checked, err := checkPauses(ctx, tmpOut, job.Parts, job.Cuts)
+		if err != nil {
+			return res, err
+		}
+		res.PausesUnchecked = !checked
 	}
 	if err := place(tmpOut, absOut, job.Replace); err != nil {
 		return res, err
@@ -343,47 +374,59 @@ func Cut(ctx context.Context, job CutJob) (CutResult, error) {
 	return res, nil
 }
 
-// joinParts are ffmpeg's arguments that join the n inputs, one span of the
-// recording each, in order with concat, then draw chain (the frame, the
-// captions, the heading; "" for none) on the joined picture, and with
-// loudness bring the joined sound to one level (Loudnorm). A recording
+// joinParts are ffmpeg's arguments that take cuts out of the inputs, one
+// of the parts of the recording each, join them in order with concat, then
+// draw chain (the frame, the captions, the heading; "" for none) on the
+// joined picture, and with loudness bring the joined sound to one level (Loudnorm). A recording
 // without a picture is joined as sound only, and one without sound as
 // picture only: concat fails when it asks for a stream that is not there.
-func joinParts(n int, noPicture, noSound bool, chain string, loudness bool) []string {
-	var in strings.Builder
-	for i := range n {
+func joinParts(parts, cuts []Span, rate float64, noPicture, noSound bool, chain string, loudness bool) []string {
+	n := len(parts)
+	var pre, in strings.Builder
+	for i, p := range parts {
+		v, a := fmt.Sprintf("[%d:v]", i), fmt.Sprintf("[%d:a]", i)
+		video, sound := pauseFilters(p, cuts, rate, i)
+		if video != "" && !noPicture {
+			fmt.Fprintf(&pre, "%s%s[pv%d];", v, video, i)
+			v = fmt.Sprintf("[pv%d]", i)
+		}
+		if sound != "" && !noSound {
+			fmt.Fprintf(&pre, "%s%s[pa%d];", a, sound, i)
+			a = fmt.Sprintf("[pa%d]", i)
+		}
 		switch {
 		case noPicture:
-			fmt.Fprintf(&in, "[%d:a]", i)
+			in.WriteString(a)
 		case noSound:
-			fmt.Fprintf(&in, "[%d:v]", i)
+			in.WriteString(v)
 		default:
-			fmt.Fprintf(&in, "[%d:v][%d:a]", i, i)
+			in.WriteString(v + a)
 		}
 	}
+	inputs := pre.String() + in.String()
 	audio, level := "[a]", ""
 	if loudness {
 		audio, level = "[a0]", ";[a0]"+Loudnorm+"[a]"
 	}
 	switch {
 	case noSound && chain == "":
-		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[v]", in.String(), n), "-map", "[v]"}
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[v]", inputs, n), "-map", "[v]"}
 	case noSound:
-		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[c];[c]%s[v]", in.String(), n, chain), "-map", "[v]"}
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=0[c];[c]%s[v]", inputs, n, chain), "-map", "[v]"}
 	case noPicture:
-		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=0:a=1%s%s", in.String(), n, audio, level), "-map", "[a]"}
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=0:a=1%s%s", inputs, n, audio, level), "-map", "[a]"}
 	case chain == "":
-		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[v]%s%s", in.String(), n, audio, level), "-map", "[v]", "-map", "[a]"}
+		return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[v]%s%s", inputs, n, audio, level), "-map", "[v]", "-map", "[a]"}
 	}
-	return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[c]%s%s;[c]%s[v]", in.String(), n, audio, level, chain), "-map", "[v]", "-map", "[a]"}
+	return []string{"-filter_complex", fmt.Sprintf("%sconcat=n=%d:v=1:a=1[c]%s%s;[c]%s[v]", inputs, n, audio, level, chain), "-map", "[v]", "-map", "[a]"}
 }
 
 // TeaserGraph is the -filter_complex of a clip with a teaser in frame f,
 // as `clip create --dry-run` shows it: the join, the frame and the
-// loudness, without the captions and the heading, which each clip has or
-// not.
+// loudness, without the pauses cut out, the captions and the heading, which
+// each clip has or not.
 func TeaserGraph(f Frame, noPicture, loudness bool) string {
-	return joinParts(2, noPicture, false, f.Filter(), loudness)[1]
+	return joinParts(make([]Span, 2), nil, 0, noPicture, false, f.Filter(), loudness)[1]
 }
 
 // WriteFile writes data to path the way Cut writes a clip: into a new

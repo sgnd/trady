@@ -86,6 +86,18 @@ func (l *runLog) step(ctx context.Context, format string, a ...any) {
 	})
 }
 
+// stopped says whether the run was told to stop: by its signal, or by the
+// record, which --stop writes before it sends the signal.
+func (l *runLog) stopped(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	// the signal can come during the read: it must not break the read, and
+	// it counts too
+	r, err := inventory.GetRun(context.WithoutCancel(ctx), l.id)
+	return ctx.Err() != nil || err == nil && r.StopAsked
+}
+
 // keep writes what the work has done up to now into the run's record. The
 // end of the run replaces it; a run that is killed leaves it.
 func (l *runLog) keep(ctx context.Context, data any) {
@@ -134,7 +146,7 @@ func runWorker(id string) int {
 		return out.ExitError
 	}
 	res := work(ctx, r, log)
-	if ctx.Err() != nil && res.status != "done" {
+	if res.status != "done" && log.stopped(ctx) {
 		// the data stays: it names the files the run wrote before the stop
 		res = workResult{status: "stopped", data: res.data, err: errc(codeRunStopped, "run %s was stopped", id)}
 	}

@@ -42,7 +42,8 @@ func TestClipCreateFailsWithoutFFmpeg(t *testing.T) {
 // it fails, as a bad cut would, for the cut that starts at that time. When
 // FAKE_HANG_START is set it writes a part of that cut and goes on for a minute. When
 // FAKE_ARGS is set it writes its arguments there, one a line, and the word
-// captions it was given beside them (FAKE_ARGS.ass).
+// captions it was given beside them (FAKE_ARGS.ass). When FAKE_SILENCES is
+// set it prints that as what silencedetect found.
 func fakeFFmpegWithLibass(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -53,6 +54,7 @@ func fakeFFmpegWithLibass(t *testing.T) {
 		"if [ \"$1\" = -version ]; then echo 'ffmpeg version fake'; exit 0; fi\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then [ -n \"$FAKE_NO_ASS\" ] || printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
 		"[ -n \"$FAKE_ARGS\" ] && { : > \"$FAKE_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_ARGS\"; done; [ -f captions.ass ] && cp captions.ass \"$FAKE_ARGS.ass\"; [ -f heading.ass ] && cp heading.ass \"$FAKE_ARGS.heading.ass\"; }\n" +
+		"case \"$*\" in *silencedetect*) [ -z \"$FAKE_SILENCES\" ] || { printf '%s\\n' \"$FAKE_SILENCES\" >&2; exit 0; } ;; esac\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_FAIL_START\" ] && [ \"$a\" = \"$FAKE_FAIL_START\" ] && { echo 'cut failed' >&2; exit 1; }; done\n" +
 		"eval last=\\${$#}\n" +
 		"for a in \"$@\"; do [ -n \"$FAKE_HANG_START\" ] && [ \"$a\" = \"$FAKE_HANG_START\" ] && { echo part > \"$last\"; exec sleep 60; }; done\n" +
@@ -463,6 +465,10 @@ func TestNoCaptionsNoteNamesWhatIsMissing(t *testing.T) {
 	t.Setenv("TRADY_WHISPER_MODEL", filepath.Join(t.TempDir(), "none.bin"))
 	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "`trady model install base`") || strings.Contains(why, "whisper-cli") {
 		t.Errorf("only the model missing: %q, %v", why, err)
+	}
+	t.Setenv("TRADY_WHISPER_MODEL", "models/base.bin")
+	if why, err := noCaptionsWhy(ctx, src); err != nil || !strings.Contains(why, "TRADY_WHISPER_MODEL is not an absolute path") {
+		t.Errorf("a relative path: %q, %v", why, err)
 	}
 	model := filepath.Join(t.TempDir(), "model.bin")
 	writeFile(t, model, "x")
@@ -907,7 +913,7 @@ func TestClipCreateKeepsAPathWithALineBreakOnOneLine(t *testing.T) {
 func TestSrtPlannedCaptionsOff(t *testing.T) {
 	ctx, src := withRecording(t, 600)
 	for _, teaser := range []bool{false, true} {
-		may, err := srtPlanned(ctx, captionsOff, src, teaser, true)
+		may, err := srtPlanned(ctx, captionsOff, src, teaser, false, true)
 		if err != nil {
 			t.Fatal(err)
 		}

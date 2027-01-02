@@ -563,3 +563,114 @@ func TestRunStartFailureNamesOnlyItsCause(t *testing.T) {
 		t.Fatalf("exit %d, %v", code, env)
 	}
 }
+
+// The signal of --stop can end ffmpeg before the worker sees it: the work
+// then fails while its context still goes. The record said before the
+// signal that the person asked, so the run reads as stopped, its clip says
+// so, and no other clip is started.
+func TestStoppedRunWhoseProgramEndedFirst(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	fakeFFmpegWithLibass(t)
+	pickWindow(t, src, 10, 40)
+	pickWindow(t, src, 100, 130)
+	t.Setenv("FAKE_FAIL_START", "10.000")
+	id, err := run.NewID()
+	if err == nil {
+		err = run.Make(id)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := map[string]string{"--to": t.TempDir(), "--style": "highlight", "--captions": captionsOff}
+	if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Flags: flags, Status: "starting", StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	// the stop comes while the first clip is cut
+	old := runKinds["clip create"]
+	t.Cleanup(func() { runKinds["clip create"] = old })
+	kind := old
+	kind.work = func(ctx context.Context, src inventory.Source, flags map[string]string, log *runLog) workResult {
+		log.w = &cancelAt{mark: "cutting clip 1 of 2", cancel: func() {
+			if _, err := inventory.UpdateRun(ctx, id, func(r *inventory.Run) error { r.StopAsked = true; return nil }); err != nil {
+				t.Error(err)
+			}
+		}}
+		return old.work(ctx, src, flags, log)
+	}
+	runKinds["clip create"] = kind
+	runWorker(id)
+	r, err := inventory.GetRun(ctx, id)
+	if err != nil || r.Status != "stopped" || !strings.Contains(string(r.Error), codeRunStopped) {
+		t.Errorf("%v, status %s, error %s; want stopped with RUN_STOPPED", err, r.Status, r.Error)
+	}
+	clips, _ := inventory.ListClips(ctx, src.ID)
+	if len(clips) != 1 || clips[0].Note != "the run was stopped before this clip was done" {
+		t.Errorf("clips %+v; want the first only, stopped", clips)
+	}
+}
+
+// --stop writes that it was asked before it sends the signal.
+func TestStopIsRecordedBeforeTheSignal(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	holdRuns(t)
+	id := startHeld(t, src)
+	waitRunning(t, id)
+	old := stopProcess
+	t.Cleanup(func() { stopProcess = old })
+	asked := false
+	stopProcess = func(pid int, hard bool) error {
+		if r, err := inventory.GetRun(ctx, id); err == nil {
+			asked = r.StopAsked
+		}
+		return old(pid, hard)
+	}
+	if code, env := trady(t, "clip", "create", "ep1", "--attach", id, "--stop"); code != 0 {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	if !asked {
+		t.Error("the signal was sent before the record said the person asked")
+	}
+}
+
+// cancelledAfter is a context that is cancelled once its Err was read, as
+// one whose signal comes right after that look.
+type cancelledAfter struct {
+	context.Context
+	looked bool
+}
+
+func (c *cancelledAfter) Done() <-chan struct{} {
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+func (c *cancelledAfter) Err() error {
+	if !c.looked {
+		c.looked = true
+		return nil
+	}
+	return context.Canceled
+}
+
+// A signal that comes while the worker reads the record counts as a stop,
+// whether the record says so or not; without either the run goes on.
+func TestStoppedWhenTheSignalComesDuringTheRead(t *testing.T) {
+	ctx, src := withRecording(t, 600)
+	for _, asked := range []bool{false, true} {
+		id, err := run.NewID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := inventory.AddRun(ctx, inventory.Run{ID: id, Kind: "clip create", SourceID: src.ID, Status: "running", StopAsked: asked, StartedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+		log := &runLog{w: io.Discard, id: id}
+		if !log.stopped(&cancelledAfter{Context: ctx}) {
+			t.Errorf("asked %v: the signal during the read does not count", asked)
+		}
+		if got := log.stopped(ctx); got != asked {
+			t.Errorf("asked %v, no signal: stopped %v", asked, got)
+		}
+	}
+}

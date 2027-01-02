@@ -36,6 +36,15 @@ var commonRates = []float64{24000.0 / 1001, 24, 25, 30000.0 / 1001, 30, 48, 50, 
 
 // FrameRate reads the frames a second of the picture of src with ffprobe.
 func FrameRate(ctx context.Context, src string) (float64, error) {
+	rate, err := averageRate(ctx, src)
+	if err != nil {
+		return 0, err
+	}
+	return editRate(rate)
+}
+
+// averageRate is the frames a second ffprobe counts over the picture of src.
+func averageRate(ctx context.Context, src string) (float64, error) {
 	_, ffprobe := LookPath()
 	if ffprobe == "" {
 		return 0, ErrNoFFprobe
@@ -47,10 +56,10 @@ func FrameRate(ctx context.Context, src string) (float64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("ffprobe: %w", err)
 	}
-	return parseFrameRate(b)
+	return parseAverageRate(b)
 }
 
-func parseFrameRate(b []byte) (float64, error) {
+func parseAverageRate(b []byte) (float64, error) {
 	var raw struct {
 		Streams []struct {
 			Rate string `json:"avg_frame_rate"`
@@ -68,13 +77,23 @@ func parseFrameRate(b []byte) (float64, error) {
 	if err1 != nil || err2 != nil || !(n > 0) || !(d > 0) {
 		return 0, ErrNoFrameRate
 	}
-	rate := n / d
+	return n / d, nil
+}
+
+// commonRate is the one of commonRates that rate is within 1% of, else rate.
+func commonRate(rate float64) float64 {
 	near, off := rate, rate/100
 	for _, c := range commonRates {
 		if d := math.Abs(c - rate); d < off {
 			near, off = c, d
 		}
 	}
+	return near
+}
+
+// editRate is rate as an edit list counts in it: 1 to 99 frames a second.
+func editRate(rate float64) (float64, error) {
+	near := commonRate(rate)
 	if near < 1 || near > 99 {
 		return 0, ErrNoFrameRate
 	}

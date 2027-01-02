@@ -35,17 +35,20 @@ func TestEDL(t *testing.T) {
 	}
 }
 
-func TestParseFrameRate(t *testing.T) {
+func TestEditRate(t *testing.T) {
 	for rate, want := range map[string]float64{
 		"25/1": 25, "30000/1001": 30000.0 / 1001, "30/1": 30, "24000/1001": 24000.0 / 1001, "2997/100": 30000.0 / 1001,
 		"2982/100": 30000.0 / 1001, "15/1": 15, "99/1": 99, "100/1": 0, "1/2": 0, "0/0": 0, "25": 0, "NaN/1": 0, "x/y": 0, "": 0,
 	} {
-		got, err := parseFrameRate([]byte(`{"streams":[{"avg_frame_rate":"` + rate + `"}]}`))
+		got, err := parseAverageRate([]byte(`{"streams":[{"avg_frame_rate":"` + rate + `"}]}`))
+		if err == nil {
+			got, err = editRate(got)
+		}
 		if math.Abs(got-want) > 1e-9 || (want == 0) != errors.Is(err, ErrNoFrameRate) {
 			t.Errorf("%q: %v, %v; want %v", rate, got, err, want)
 		}
 	}
-	if _, err := parseFrameRate([]byte(`{"streams":[]}`)); !errors.Is(err, ErrNoFrameRate) {
+	if _, err := parseAverageRate([]byte(`{"streams":[]}`)); !errors.Is(err, ErrNoFrameRate) {
 		t.Errorf("no picture: %v", err)
 	}
 }

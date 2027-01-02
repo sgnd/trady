@@ -231,7 +231,7 @@ func TestClipCreateTeaserRun(t *testing.T) {
 	if sc.Heading == nil || *sc.Heading != (sidecarHeading{Text: "The plan & why", StartSec: 2.2, EndSec: 5.2, Burned: true}) {
 		t.Errorf("sidecar heading %+v", sc.Heading)
 	}
-	if sc.Teaser == nil || *sc.Teaser != (sidecarTeaser{StartSec: 9.8, EndSec: 12}) || sc.StartSec != 5 || sc.EndSec != 40 {
+	if sc.Teaser == nil || *sc.Teaser != (sidecarSpan{StartSec: 9.8, EndSec: 12}) || sc.StartSec != 5 || sc.EndSec != 40 {
 		t.Errorf("sidecar teaser %+v, moment %v to %v", sc.Teaser, sc.StartSec, sc.EndSec)
 	}
 }

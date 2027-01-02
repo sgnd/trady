@@ -22,14 +22,15 @@ const (
 	SignalLoudness Signal = "loudness" // peaks of loudness: laughter, shouting, applause
 	SignalChat     Signal = "chat"     // spikes of a chat file's messages
 	SignalScene    Signal = "scene"    // changes of the picture: cuts, a new scene
+	SignalTopic    Signal = "topic"    // edges where the talk moves to another topic (TopicChanges)
 )
 
 // AllSignals are the signals in the order they are named and scored.
-var AllSignals = []Signal{SignalWords, SignalLoudness, SignalChat, SignalScene}
+var AllSignals = []Signal{SignalWords, SignalLoudness, SignalChat, SignalScene, SignalTopic}
 
 // signalWeight is how many points a signal at its strongest (part 1) adds
 // to a window's score. The words add their own points (scoreText).
-var signalWeight = map[Signal]float64{SignalLoudness: 15, SignalChat: 20, SignalScene: 10}
+var signalWeight = map[Signal]float64{SignalLoudness: 15, SignalChat: 20, SignalScene: 10, SignalTopic: 30}
 
 // baseScore is the score of a window with nothing in it.
 const baseScore = 40.0
@@ -45,7 +46,7 @@ func ParseSignals(s string) ([]Signal, error) {
 	for _, w := range strings.Split(s, ",") {
 		w = strings.TrimSpace(w)
 		if !slices.Contains(AllSignals, Signal(w)) {
-			return nil, fmt.Errorf("takes words, loudness, chat and scene, joined by commas; not %q", w)
+			return nil, fmt.Errorf("takes words, loudness, chat, scene and topic, joined by commas; not %q", w)
 		}
 		named[Signal(w)] = true
 	}
@@ -65,12 +66,15 @@ func ParseSignals(s string) ([]Signal, error) {
 type Signals struct {
 	NoWords bool                 // the words do not score (--signals without words)
 	Parts   map[Signal][]float64 // per second of the recording, 0 to 1, for each local signal that was read
+	Topics  []float64            // how clearly the topic changes at each edge of the segments (TopicChanges); nil when it does not score
 }
 
 // extra says whether signals were asked for, so the moments name theirs.
-func (s Signals) extra() bool { return s.NoWords || s.Parts != nil }
+func (s Signals) extra() bool { return s.NoWords || s.Parts != nil || s.Topics != nil }
 
-// Local are the local signals that were read, in the order of AllSignals.
+// Local are the local signals that were read per second, in the order of
+// AllSignals. The topic is none: it scores the edges of a window, and has
+// no peak a moment could sit on.
 func (s Signals) Local() []Signal {
 	var out []Signal
 	for _, sig := range AllSignals[1:] {
@@ -79,6 +83,26 @@ func (s Signals) Local() []Signal {
 		}
 	}
 	return out
+}
+
+// Beside are the signals that score beside the words: the local ones, and
+// the topic.
+func (s Signals) Beside() []Signal {
+	out := s.Local()
+	if s.Topics != nil {
+		out = append(out, SignalTopic)
+	}
+	return out
+}
+
+// topicPart is the topic's part in a window of the segments i to j, and
+// the points it adds: half for a clear change at each of its two edges.
+func (s Signals) topicPart(i, j int) (part, points float64) {
+	if s.Topics == nil {
+		return 0, 0
+	}
+	part = (s.Topics[i] + s.Topics[j+1]) / 2
+	return part, signalWeight[SignalTopic] * part
 }
 
 // windowParts are the parts of the local signals in the window from start

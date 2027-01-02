@@ -264,7 +264,7 @@ func TestMomentCreateTextShowsNotes(t *testing.T) {
 func TestSidecarCarriesSignals(t *testing.T) {
 	part := 0.5
 	m := inventory.Moment{ID: "m1", Signals: []inventory.MomentSignal{{Signal: "words", Points: 12.5}, {Signal: "chat", Part: &part, Points: 10}}}
-	b, err := sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil, false)
+	b, err := sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestSidecarCarriesSignals(t *testing.T) {
 		t.Errorf("sidecar %s", b)
 	}
 	m.Signals = nil
-	b, _ = sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil, false)
+	b, _ = sidecarJSON(inventory.Source{Name: "ep1"}, m, "/x/c.mp4", media.FrameOriginal, 0, 0, "off", media.DefaultStyle, "", false, "", nil, nil, nil, nil, false)
 	if strings.Contains(string(b), "signals") {
 		t.Errorf("sidecar without signals %s", b)
 	}
@@ -297,11 +297,66 @@ func TestWordsNoteNamesTheSignals(t *testing.T) {
 		{"id", media.Signals{Parts: parts(media.SignalLoudness)}, "scored from the transcript, with the cue words for id; also by loudness"},
 		{"de", media.Signals{Parts: parts(media.SignalScene)}, "scored from the transcript without cue words: Trady has cue words for en and id, not for de; also by scene"},
 		{"en", media.Signals{NoWords: true, Parts: parts(media.SignalChat)}, "scored from the transcript's windows by chat, not by its words"},
+		{"en", media.Signals{Parts: parts(media.SignalChat), Topics: []float64{0}}, "scored from the transcript; also by chat and topic"},
+		{"en", media.Signals{NoWords: true, Parts: parts(), Topics: []float64{0}}, "scored from the transcript's windows by topic, not by its words"},
 	}
 	for _, c := range cases {
 		if got := wordsNote(c.lang, c.sig); got != c.want {
 			t.Errorf("%q %+v: got %q\nwant %q", c.lang, c.sig, got, c.want)
 		}
+	}
+}
+
+// --signals topic reads the saved transcript, runs no ffmpeg for it, and
+// the saved moment names the topic; the dry run gives the same moments.
+func TestMomentCreateOnTopics(t *testing.T) {
+	ctx, src := withRecording(t, 100)
+	log := fakeFFmpegSignals(t)
+	bread := []string{"The bread needs flour and water.", "Mix the flour into a dough.", "The dough rests in a bowl.", "Bake the dough in the oven.", "The oven makes the bread crisp."}
+	train := []string{"The train left the station early.", "A ticket for the train is cheap.", "The station sells no ticket.", "My seat on the train was wet.", "The station had no seat."}
+	var segs []inventory.Segment
+	for i, text := range slices.Concat(bread, bread, train, train) {
+		segs = append(segs, inventory.Segment{StartSec: float64(i * 5), EndSec: float64(i*5 + 5), Text: text})
+	}
+	if _, err := inventory.SaveTranscript(ctx, src.ID, "test", "en", segs); err != nil {
+		t.Fatal(err)
+	}
+	_, plan := trady(t, "moment", "create", "ep1", "--signals", "words,topic", "--dry-run")
+	code, env := trady(t, "moment", "create", "ep1", "--signals", "words,topic")
+	d := dataOf(env)
+	if code != 0 || d["selection"] != "scored from the transcript; also by topic" || !slices.Equal(strs(d["signals"]), []string{"words", "topic"}) || d["signal_notes"] != nil {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	ms, _ := inventory.ListMoments(ctx, src.ID)
+	if len(ms) != 1 || ms[0].StartSec != 50 && ms[0].EndSec != 50 || len(ms[0].Signals) != 2 || ms[0].Signals[1].Signal != "topic" {
+		t.Fatalf("saved %+v; want one moment with an edge at 50 s and the topic's points", ms)
+	}
+	planned := dataOf(plan)["moments"].([]any)[0].(map[string]any)
+	if planned["start_sec"] != ms[0].StartSec || planned["end_sec"] != ms[0].EndSec {
+		t.Errorf("the dry run planned %v, the run saved %+v", planned, ms[0])
+	}
+	if n := len(runsOf(t, log, "ebur128")) + len(runsOf(t, log, "scdet")); n != 0 {
+		t.Errorf("%d signal runs of ffmpeg; want none", n)
+	}
+}
+
+// Without a transcript, or in one that keeps to one topic, the topic is a
+// note, not a failure.
+func TestMomentCreateNotesNoTopic(t *testing.T) {
+	_, _ = withFlatTranscript(t)
+	t.Setenv("PATH", t.TempDir())
+	code, env := trady(t, "moment", "create", "ep1", "--signals", "topic")
+	want := []string{"topic not used: the words of the transcript show no change of topic", "no signal could be read, so the words score instead"}
+	if d := dataOf(env); code != 0 || !slices.Equal(strs(d["signal_notes"]), want) || d["selection"] != "scored from the transcript" {
+		t.Errorf("one topic: exit %d, %v", code, env)
+	}
+	if code, env := trady(t, "transcript", "remove", "ep1"); code != 0 {
+		t.Fatalf("exit %d: %v", code, env)
+	}
+	code, env = trady(t, "moment", "create", "ep1", "--signals", "words,topic")
+	want = []string{"topic not used: the recording has no transcript, or no speech in it"}
+	if d := dataOf(env); code != 0 || !slices.Equal(strs(d["signal_notes"]), want) {
+		t.Errorf("no transcript: exit %d, %v", code, env)
 	}
 }
 
