@@ -425,6 +425,13 @@ one picture and one sound. `--dry-run` shows the graph (`graph`):
 [0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[c][a];[c]<the frame's filter>[v]
 ```
 
+A recording whose picture comes late, or has a frame only every few
+seconds, can have its sound stored before the place ffmpeg seeks to. Trady
+looks where the sound of each span begins before it cuts. When the seek
+would skip sound, the sound is read once more from the start of the
+recording, without a seek, and the clip keeps it. The picture is read as
+always, and `--dry-run` shows the graph without this.
+
 A recording without a picture is joined as sound only
 (`[0:a][1:a]concat=n=2:v=0:a=1[a]`). The sidecar names the teaser's span
 in the recording; the moment starts that many seconds into the clip.
