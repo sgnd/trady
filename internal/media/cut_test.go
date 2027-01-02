@@ -25,6 +25,7 @@ func fakeFFmpeg(t *testing.T) (record string) {
 	script := "#!/bin/sh\n" +
 		"export -p >> '" + record + ".env'\n" +
 		"if [ \"$1\" = -hide_banner ] && [ \"$2\" = -filters ]; then [ -n \"$FAKE_NO_ASS\" ] || printf ' ... ass               V->V       Render ASS subtitles\\n ... subtitles         V->V       Render text subtitles\\n'; exit 0; fi\n" +
+		"case \"$*\" in *framecrc*) exit 0;; esac\n" + // Cut's look at where the sound begins
 		"for a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + record + ".args'; done\n" +
 		"[ -n \"$FAKE_FAIL\" ] && { echo 'cut failed' >&2; exit 1; }\n" +
 		"[ -n \"$FAKE_PLANT\" ] && ln -s \"$FAKE_PLANT_TO\" \"$FAKE_PLANT\"\n" +
