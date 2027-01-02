@@ -58,7 +58,9 @@ func TestSoundFromStart(t *testing.T) {
 // TestCutKeepsSoundReal cuts recordings whose picture makes ffmpeg's seek
 // land after the sound: one whose first frame comes 5 s late, and one with
 // a frame every 10 s, stored after the sound of its time. The sound beeps
-// in every even second, so the clip shows which seconds it plays. CI sets
+// in every even second, so the clip shows which seconds it plays. Slides
+// get no teaser here: a slide that stands longer than the teaser makes the
+// joined clip longer, with or without a seek. CI sets
 // TRADY_REQUIRE_FFMPEG=1, so the test runs there.
 func TestCutKeepsSoundReal(t *testing.T) {
 	ffmpeg, ffprobe := LookPath()
@@ -94,16 +96,20 @@ func TestCutKeepsSoundReal(t *testing.T) {
 				t.Fatalf("make the recording: %v\n%s", err, b)
 			}
 			for _, tc := range []struct {
-				name   string
-				parts  []Span
-				job    CutJob
-				silent []Span
+				name  string
+				parts []Span
+				job   CutJob
+				beeps string // one sign a second of the clip: 1 for a beep
 			}{
-				{"from the start", []Span{{0, 7}}, CutJob{Frame: FrameOriginal}, []Span{{1, 2}, {3, 4}, {5, 6}}},
-				{"from second 1", []Span{{1, 7}}, CutJob{Frame: FrameCrop}, []Span{{0, 1}, {2, 3}, {4, 5}}},
-				{"with a teaser", []Span{{22, 24}, {1, 6}}, CutJob{Frame: FrameOriginal}, []Span{{1, 3}, {4, 5}, {6, 7}}},
-				{"with one sound level", []Span{{1, 7}}, CutJob{Frame: FrameOriginal, Loudness: true}, []Span{{0, 1}, {2, 3}, {4, 5}}},
+				{"from the start", []Span{{0, 7}}, CutJob{Frame: FrameOriginal}, "1010101"},
+				{"from second 1", []Span{{1, 7}}, CutJob{Frame: FrameCrop}, "010101"},
+				{"with one sound level", []Span{{1, 7}}, CutJob{Frame: FrameOriginal, Loudness: true}, "010101"},
+				{"with a pause cut out", []Span{{0, 7}}, CutJob{Frame: FrameOriginal, Cuts: []Span{{3, 4}}}, "101101"},
+				{"with a teaser", []Span{{22, 24}, {1, 6}}, CutJob{Frame: FrameOriginal}, "1001010"},
 			} {
+				if len(tc.parts) > 1 && rec.name == "slides.mkv" {
+					continue
+				}
 				if got := soundLost(ctx, ffmpeg, src, tc.parts); got != rec.lost {
 					t.Errorf("%s: the seek loses sound: %v, want %v", tc.name, got, rec.lost)
 				}
@@ -113,15 +119,33 @@ func TestCutKeepsSoundReal(t *testing.T) {
 					t.Errorf("%s: %v", tc.name, err)
 					continue
 				}
-				got, err := Silences(ctx, job.Out, 0, 7)
-				same := err == nil && len(got) == len(tc.silent)
-				for i := 0; same && i < len(got); i++ {
-					same = math.Abs(got[i].Start-tc.silent[i].Start) < 0.15 && math.Abs(got[i].End-tc.silent[i].End) < 0.15
-				}
-				if !same {
-					t.Errorf("%s: the clip is silent in %v (%v), want %v", tc.name, got, err, tc.silent)
+				if got := beepsIn(t, ffmpeg, job.Out); got != tc.beeps {
+					t.Errorf("%s: the clip beeps in %s, want %s", tc.name, got, tc.beeps)
 				}
 			}
 		})
 	}
+}
+
+// beepsIn reads the sound of clip from its first second on, a late start as
+// silence, and gives 1 for each second with a beep in its middle and 0 for
+// each without.
+func beepsIn(t *testing.T, ffmpeg, clip string) string {
+	t.Helper()
+	const rate = 8000
+	b, err := exec.Command(ffmpeg, "-v", "error", "-i", clip, "-vn", "-af", "aresample=8000:async=1:first_pts=0", "-ac", "1", "-f", "u8", "-").Output()
+	if err != nil {
+		t.Fatalf("read the clip's sound: %v", err)
+	}
+	var out []byte
+	for at := rate / 4; at+rate/2 <= len(b); at += rate {
+		loud := byte('0')
+		for _, v := range b[at : at+rate/2] {
+			if v > 128+13 { // a tenth of full scale
+				loud = '1'
+			}
+		}
+		out = append(out, loud)
+	}
+	return string(out)
 }
