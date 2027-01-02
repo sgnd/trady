@@ -79,7 +79,7 @@ func scored(ctx context.Context, src inventory.Source, segs []inventory.Segment,
 // wordsNote says how the windows of a transcript in the language lang were
 // scored with sig.
 func wordsNote(lang string, sig media.Signals) string {
-	local := sig.Local()
+	local := sig.Beside()
 	if sig.NoWords {
 		return "scored from the transcript's windows by " + andList(local) + ", not by its words"
 	}
@@ -154,10 +154,11 @@ func readChat(path string) (media.ChatCounts, error) {
 }
 
 // readSignals reads the local signals of src that named lists, one ffmpeg
-// run for loudness and one for scene, and the chat counts. A signal it
+// run for loudness and one for scene, the chat counts, and the topic
+// changes of its transcript segs. A signal it
 // cannot read is left out with a note that says why; when none is read
 // and the words were left out, the words score after all.
-func readSignals(ctx context.Context, src inventory.Source, named []media.Signal, chat media.ChatCounts) (media.Signals, []string) {
+func readSignals(ctx context.Context, src inventory.Source, segs []inventory.Segment, named []media.Signal, chat media.ChatCounts) (media.Signals, []string) {
 	sig := media.Signals{NoWords: !slices.Contains(named, media.SignalWords), Parts: map[media.Signal][]float64{}}
 	var notes []string
 	for _, s := range named {
@@ -173,6 +174,13 @@ func readSignals(ctx context.Context, src inventory.Source, named []media.Signal
 			if chat.Skipped > 0 {
 				notes = append(notes, fmt.Sprintf("chat: %s of the file skipped: broken, or a time before the recording or past 48 hours", plural(chat.Skipped, "line")))
 			}
+		case media.SignalTopic:
+			if sig.Topics = media.TopicChanges(segs); sig.Topics == nil {
+				err = errNoTopics
+				if len(segs) == 0 {
+					err = errTopicNoTranscript
+				}
+			}
 		default:
 			continue
 		}
@@ -180,9 +188,11 @@ func readSignals(ctx context.Context, src inventory.Source, named []media.Signal
 			notes = append(notes, fmt.Sprintf("%s not used: %s", s, signalWhy(err)))
 			continue
 		}
-		sig.Parts[s] = parts
+		if s != media.SignalTopic {
+			sig.Parts[s] = parts
+		}
 	}
-	if len(sig.Parts) == 0 && sig.NoWords {
+	if len(sig.Beside()) == 0 && sig.NoWords {
 		sig.NoWords = false
 		notes = append(notes, "no signal could be read, so the words score instead")
 	}
@@ -210,6 +220,12 @@ func scoredBy(moments []inventory.Moment) []media.Signal {
 // errNoChat says the chat file holds no message in the recording's time.
 var errNoChat = errors.New("the chat file holds no message within the recording")
 
+// Why the topic signal has nothing to score with.
+var (
+	errNoTopics          = errors.New("the words of the transcript show no change of topic")
+	errTopicNoTranscript = errors.New("the recording has no transcript, or no speech in it")
+)
+
 // chatSignal is the chat signal of a recording of durationSec seconds
 // (unknown when 0): the messages after its end do not count, and it covers
 // at most 48 hours (media.SignalSeconds), whatever length the recording
@@ -232,7 +248,7 @@ func chatSignal(chat media.ChatCounts, durationSec float64) ([]float64, error) {
 // signalWhy is why a signal could not be read, in words for the note:
 // what ffmpeg said stays out.
 func signalWhy(err error) string {
-	for _, known := range []error{media.ErrNoFFmpeg, media.ErrNoSound, media.ErrNoPicture, media.ErrSilent, media.ErrNoLoudness, media.ErrNoScenes, errNoChat} {
+	for _, known := range []error{media.ErrNoFFmpeg, media.ErrNoSound, media.ErrNoPicture, media.ErrSilent, media.ErrNoLoudness, media.ErrNoScenes, errNoChat, errNoTopics, errTopicNoTranscript} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -321,7 +337,7 @@ func momentCreate(c call) int {
 	var shown signalsShown
 	extra := !slices.Equal(named, []media.Signal{media.SignalWords})
 	if extra {
-		sig, shown.SignalNotes = readSignals(c.ctx, src, named, chat)
+		sig, shown.SignalNotes = readSignals(c.ctx, src, segs, named, chat)
 	}
 	if c.on("--dry-run") {
 		out.P.DryRun()

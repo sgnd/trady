@@ -397,6 +397,16 @@ func stopRun(c call, r inventory.Run, src inventory.Source) int {
 	if r.PID == 0 {
 		return c.fail(errc(codeRunStopFailed, "run %s has no process ID yet", r.ID).WithHint("run it again in a moment"))
 	}
+	// the signal ends the worker's ffmpeg too, maybe before the worker sees
+	// it was told to stop: the record says so first. A store that does not
+	// take it does not keep the run going.
+	_, _ = inventory.UpdateRun(c.ctx, r.ID, func(r *inventory.Run) error {
+		if r.FinishedAt != nil {
+			return errEnded
+		}
+		r.StopAsked = true
+		return nil
+	})
 	if !stopAndWait(r.ID, r.PID, false) && !stopAndWait(r.ID, r.PID, true) {
 		return c.fail(errc(codeRunStopFailed, "run %s still runs after it was told to stop", r.ID).
 			WithHint("see it with `trady status`; if it stays, end process " + strconv.Itoa(r.PID) + " yourself"))
@@ -429,9 +439,12 @@ func stopNotKept(id, attach string, err error) *out.Error {
 		WithHint(first + "; the run does not go on, and `" + attach + "` reads how far it got")
 }
 
+// stopProcess sends the signal of --stop; a test looks at the record then.
+var stopProcess = run.Stop
+
 // stopAndWait stops pid and says whether run id ended within stopWait.
 func stopAndWait(id string, pid int, hard bool) bool {
-	if err := run.Stop(pid, hard); err != nil {
+	if err := stopProcess(pid, hard); err != nil {
 		return false
 	}
 	for end := time.Now().Add(stopWait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {

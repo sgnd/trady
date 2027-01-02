@@ -414,7 +414,7 @@ func TestRecordingIsReadAsALocalFileOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TRADY_WHISPER_MODEL", model)
-	if _, err := Transcribe(context.Background(), media, ""); err != nil {
+	if _, err := Transcribe(context.Background(), media, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	readsLocalFilesOnly(t, argLines(t, rec+".args"), media)
@@ -455,13 +455,13 @@ func TestJoinPartsWithoutSound(t *testing.T) {
 		{"crop=ih*9/16:ih", true, []string{"-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[c];[c]crop=ih*9/16:ih[v]", "-map", "[v]"}},
 	}
 	for _, c := range cases {
-		if got := joinParts(2, false, true, c.chain, c.loudness); !slices.Equal(got, c.want) {
+		if got := joinParts(make([]Span, 2), nil, 0, false, true, c.chain, c.loudness); !slices.Equal(got, c.want) {
 			t.Errorf("chain %q, loudness %v: got %q, want %q", c.chain, c.loudness, got, c.want)
 		}
 	}
 	// with sound the join is as before
 	want := []string{"-filter_complex", "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]"}
-	if got := joinParts(2, false, false, "", false); !slices.Equal(got, want) {
+	if got := joinParts(make([]Span, 2), nil, 0, false, false, "", false); !slices.Equal(got, want) {
 		t.Errorf("with sound: got %q, want %q", got, want)
 	}
 }

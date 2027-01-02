@@ -30,7 +30,8 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
     (such as `id`), then `moment create NAME`. Cue words exist for English and Indonesian; `selection` says when none were used.
 12. For a stream or a game, `moment create NAME --signals words,loudness,scene` adds loud peaks and changes of the picture, and
     `--chat FILE` (yt-dlp's live_chat.json, or one message a line with its time first) adds chat spikes. A signal that cannot be read
-    is a note in `signal_notes`, not a failure. `CHAT_INVALID` (exit 2) means the chat file is over 1 GiB, or none of its lines is a
+    is a note in `signal_notes`, not a failure. For a talk with several topics, `--signals words,topic` prefers moments that start
+    and end where the topic changes. `CHAT_INVALID` (exit 2) means the chat file is over 1 GiB, or none of its lines is a
     chat message in a form Trady reads; a path that is not a file is `FILE_NOT_FOUND` (exit 3). Each moment's `signals` says what scored it.
 13. A link (`source add [NAME] LINK`) works only after the human turned links on with `trady config set links on` at their terminal.
     `LINKS_ON_REQUIRED` (exit 6) means links are off: ask the human; never try to turn links on yourself, never set or fake
@@ -50,17 +51,17 @@ the person's yt-dlp fetches a YouTube or TikTok link (`docs/features/links.md`).
 - `trady source show`: show a recording with its transcript, moments and clips
 - `trady source read`: read what yt-dlp saved beside a recording (title, chapters, most replayed parts, subtitles, live chat), with the command that uses each file; changes nothing
 - `trady source remove`: take a recording and its records out of Trady's list (files on disk stay; for a link, the folder Trady made for it goes)
-- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally; a long run
+- `trady transcript create`: make the timed text of a recording with whisper.cpp, locally (`--language CODE`, `--voice-detection on|off` to leave out the parts without speech); a long run
 - `trady transcript import`: use an .srt or .vtt file as the transcript (`--from FILE`, `--language CODE`), in place of the one it has; it has no word times
 - `trady transcript read`: print the transcript
 - `trady transcript export`: write the subtitles of the whole recording to one .srt file (`--to FILE`, `--overwrite`)
 - `trady transcript remove`: remove the transcript
-- `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene` adds local signals, `--chat FILE` a chat file
+- `trady moment create`: score the transcript and save the best moments (picks stay); `--signals words,loudness,chat,scene,topic` adds local signals, `--chat FILE` a chat file
 - `trady moment add`: pick a moment yourself (`--start SEC --end SEC [--title TEXT]`)
 - `trady moment list`: list the moments of a recording
 - `trady moment export`: write the moments `clip create` would cut to one edit list for a video editor (`--to FILE.edl` or `FILE.csv`, `--overwrite`)
 - `trady moment remove`: remove one moment (`ITEM`), the picks (`--picked`) or every moment (`--all`)
-- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME|FILE`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--heading on|off` with `--heading-text TEXT` and `--heading-for SEC|all` for a line at the top, `--teaser on|off` for the moment's peak before the clip, `--loudness on|off` for one sound level, `--sidecar on|off`, `--overwrite`); a long run whose result has the full path of every file it wrote (`files`)
+- `trady clip create`: cut the moments into clips with captions, each with a `.json` beside it (`--to DIR`, `--style NAME|FILE`, `--captions burn|file|off`, `--frame original|crop|blur` for vertical 9:16, `--heading on|off` with `--heading-text TEXT` and `--heading-for SEC|all` for a line at the top, `--teaser on|off` for the moment's peak before the clip, `--cut-pauses on|off` to cut the silences between words short, `--loudness on|off` for one sound level, `--sidecar on|off`, `--overwrite`); a long run whose result has the full path of every file it wrote (`files`)
 - `trady style list`: list the caption styles
 - `trady style show`: show how a caption style looks, built in or in a file
 - `trady style export`: write a caption style to a new file (`--to FILE`) that the person changes and gives to `--style FILE`

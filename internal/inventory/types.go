@@ -65,7 +65,7 @@ type Moment struct {
 
 // MomentSignal is what one signal added to the score of a scored moment.
 type MomentSignal struct {
-	Signal string   `json:"signal"`         // words, loudness, chat or scene
+	Signal string   `json:"signal"`         // words, loudness, chat, scene or topic
 	Part   *float64 `json:"part,omitempty"` // how strong it is in the moment, 0 to 1; none for the words
 	Points float64  `json:"points"`         // what it added to the score
 }
@@ -128,7 +128,10 @@ type Run struct {
 	PID        int        `json:"pid,omitempty"` // the worker's process ID, written by the worker
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	ExitCode   *int       `json:"exit_code,omitempty"`
+	// StopAsked says --stop was given. It is written before the signal, so a
+	// worker that sees its program end first knows why.
+	StopAsked bool `json:"stop_asked,omitempty"`
+	ExitCode  *int `json:"exit_code,omitempty"`
 	// Result is the command's data when the run ended well; Error its error
 	// envelope (code, message, hint) when it did not.
 	Result json.RawMessage `json:"result,omitempty"`

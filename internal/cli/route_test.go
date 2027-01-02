@@ -344,13 +344,16 @@ func writeFile(t *testing.T, path, body string) {
 // fakeWhisper puts a whisper-cli on PATH that writes one spoken line, and a
 // model file where trady looks for it. Call it after fakeFFmpegWithLibass.
 // With FAKE_WHISPER_ARGS set it writes its arguments there, one a line;
+// with FAKE_WHISPER_HELP set its help says that too;
+// with FAKE_WHISPER_FAIL set it says that and fails;
 // with FAKE_WHISPER_LANG set its JSON says it found that language.
 func fakeWhisper(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = -h ]; then echo 'usage: whisper-cli [options] file0'; exit 0; fi\n" +
+		"if [ \"$1\" = -h ]; then echo \"usage: whisper-cli [options] file0 $FAKE_WHISPER_HELP\"; exit 0; fi\n" +
 		"[ -n \"$FAKE_WHISPER_ARGS\" ] && { : > \"$FAKE_WHISPER_ARGS\"; for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$FAKE_WHISPER_ARGS\"; done; }\n" +
+		"[ -n \"$FAKE_WHISPER_FAIL\" ] && { echo \"$FAKE_WHISPER_FAIL\" >&2; exit 10; }\n" +
 		"while [ $# -gt 0 ]; do [ \"$1\" = -of ] && base=$2; shift; done\n" +
 		"res=; [ -n \"$FAKE_WHISPER_LANG\" ] && res=\"\\\"result\\\":{\\\"language\\\":\\\"$FAKE_WHISPER_LANG\\\"},\"\n" +
 		"printf '{%s\"transcription\":[{\"offsets\":{\"from\":0,\"to\":2000},\"text\":\" hello there\"}]}' \"$res\" > \"$base.json\"\n"

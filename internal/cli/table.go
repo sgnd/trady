@@ -41,10 +41,12 @@ var (
 	flagHeadingText = flag{"--heading-text", "TEXT", "the heading of every clip instead of its moment's title: plain text, at most 120 characters; turns --heading on"}
 	flagHeadingFor  = flag{"--heading-for", "SEC", "how long the heading stands from where the moment starts (after a teaser, when the clip has one): 1 to 60 seconds, or all for the whole moment; the caption style's heading.for_sec when not given (3 in highlight); turns --heading on"}
 	flagLanguage    = flag{"--language", "CODE", "the language of the speech, as a code whisper.cpp knows, such as en or id; when not given, whisper.cpp finds it (auto), and an imported file's is not known"}
-	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat) and scene (changes of the picture); words when not given"}
+	flagVoice       = flag{"--voice-detection", "MODE", "on (whisper-cli leaves out the parts it hears no voice in, so silence gets no false captions; needs a voice detection model, whose path is in TRADY_VAD_MODEL) or off; off when not given"}
+	flagSignals     = flag{"--signals", "LIST", "what scores the moments, joined by commas: words (the transcript's words), loudness (loud peaks: laughter, shouting, applause), chat (spikes in the chat file of --chat), scene (changes of the picture) and topic (clips that start and end where the talk moves to another topic, by the words of the transcript); words when not given"}
 	flagChat        = flag{"--chat", "FILE", "the chat of the recording, as yt-dlp's live_chat.json or a text file with one message a line, its time first; only the times are read; turns the chat signal on"}
 	flagLoudness    = flag{"--loudness", "MODE", "on (the sound of each clip brought to one level with ffmpeg's loudnorm, -14 LUFS) or off; off when not given"}
 	flagTeaser      = flag{"--teaser", "MODE", "on (the moment's 2 to 3 seconds of speech that score highest, played before the clip) or off; off when not given"}
+	flagCutPauses   = flag{"--cut-pauses", "MODE", "on (each silence of 0.7 seconds or more between the words of a clip cut to 0.3 seconds) or off; off when not given"}
 	flagKeepInfo    = flag{"--keep-info", "", "for a link: also keep yt-dlp's info file (cut to title, uploader, date, length, chapters, most replayed parts, language and link) and the subtitles beside the video"}
 )
 
@@ -191,10 +193,10 @@ func init() {
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagDryRun},
 			Examples: []string{"trady source remove ep1", "trady source remove ep1 --dry-run"}, run: sourceRemove},
 
-		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--language CODE] [--wait DURATION] [--dry-run]"),
+		{Path: "transcript create", Usage: runUsage("trady transcript create NAME [--language CODE] [--voice-detection MODE] [--wait DURATION] [--dry-run]"),
 			Short: "Make the timed text of a recording with whisper.cpp", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagLanguage}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
-			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
+			Flags: append([]flag{flagLanguage, flagVoice}, runFlags...), Engines: []string{"ffmpeg", "whisper-cli"},
+			Examples: []string{"trady transcript create ep1", "trady transcript create ep1 --language id", "trady transcript create ep1 --voice-detection on", "trady transcript create ep1 --wait 0", "trady transcript create ep1 --dry-run"}, Experimental: windowsRuns, run: transcriptCreate},
 		{Path: "transcript import", Usage: []string{"trady transcript import NAME --from FILE [--language CODE] [--dry-run]"},
 			Short: "Use an .srt or .vtt file as the transcript of a recording", Tier: tierChange, Agent: agentMayRun,
 			Flags:    []flag{flagFrom, flagLanguage, flagDryRun},
@@ -212,7 +214,7 @@ func init() {
 
 		{Path: "moment create", Usage: []string{"trady moment create NAME [--signals LIST] [--chat FILE] [--dry-run]"}, Short: "Score the transcript and save the best moments",
 			Tier: tierChange, Agent: agentMayRun, Flags: []flag{flagSignals, flagChat, flagDryRun},
-			Examples: []string{"trady moment create ep1", "trady moment create ep1 --signals words,loudness,scene", "trady moment create ep1 --chat ./ep1.live_chat.json --dry-run", "trady moment create ep1 --dry-run"}, run: momentCreate},
+			Examples: []string{"trady moment create ep1", "trady moment create ep1 --signals words,loudness,scene", "trady moment create ep1 --signals words,topic", "trady moment create ep1 --chat ./ep1.live_chat.json --dry-run", "trady moment create ep1 --dry-run"}, run: momentCreate},
 		{Path: "moment add", Usage: []string{"trady moment add NAME --start SEC --end SEC [--title TEXT] [--dry-run]"},
 			Short: "Pick a moment of a recording yourself", Tier: tierChange, Agent: agentMayRun,
 			Flags:    []flag{flagStart, flagEnd, flagTitle, flagDryRun},
@@ -230,10 +232,10 @@ func init() {
 			Flags:    []flag{flagPicked, flagAll, flagYes, flagDryRun},
 			Examples: []string{"trady moment remove ep1 3f2a9c1d", "trady moment remove ep1 --picked", "trady moment remove ep1 --all --dry-run"}, run: momentRemove},
 
-		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style STYLE] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--loudness MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
+		{Path: "clip create", Usage: runUsage("trady clip create NAME [--to DIR] [--style STYLE] [--captions MODE] [--frame MODE] [--heading MODE] [--heading-text TEXT] [--heading-for SEC] [--teaser MODE] [--cut-pauses MODE] [--loudness MODE] [--sidecar MODE] [--overwrite] [--wait DURATION] [--dry-run]"),
 			Short: "Cut the moments of a recording into captioned clips", Tier: tierChange, Agent: agentMayRun,
-			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagLoudness, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
-			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --style karaoke", "trady clip create ep1 --style ./brand.json", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --loudness on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
+			Flags: append([]flag{flagTo, flagStyle, flagCaptions, flagFrame, flagHeading, flagHeadingText, flagHeadingFor, flagTeaser, flagCutPauses, flagLoudness, flagSidecar, flagOverwrite}, runFlags...), Engines: []string{"ffmpeg"},
+			Examples: []string{"trady clip create ep1", "trady clip create ep1 --to ./clips --wait 0", "trady clip create ep1 --captions file --overwrite", "trady clip create ep1 --frame blur", "trady clip create ep1 --style karaoke", "trady clip create ep1 --style ./brand.json", "trady clip create ep1 --frame crop --heading on --teaser on", "trady clip create ep1 --cut-pauses on", "trady clip create ep1 --loudness on", "trady clip create ep1 --heading-text \"Watch this\" --heading-for all", "trady clip create ep1 --sidecar off", "trady clip create ep1 --dry-run"}, Experimental: windowsRuns, run: clipCreate},
 		{Path: "clip list", Usage: []string{"trady clip list NAME [--limit N]"}, Short: "List the clips of a recording",
 			Tier: tierRead, Agent: agentMayRun, Flags: []flag{flagLimit},
 			Examples: []string{"trady clip list ep1"}, run: clipList},

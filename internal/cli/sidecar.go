@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"path/filepath"
 	"strings"
 
@@ -39,8 +40,9 @@ type clipSidecar struct {
 	Height   int             `json:"height,omitempty"` // 0 when the recording's size is unknown
 	Captions sidecarCaptions `json:"captions"`
 	Heading  *sidecarHeading `json:"heading,omitempty"`  // the heading at the top of the clip; none without one
-	Teaser   *sidecarTeaser  `json:"teaser,omitempty"`   // the span played before the moment; none without one
+	Teaser   *sidecarSpan    `json:"teaser,omitempty"`   // the span played before the moment; none without one
 	Loudness string          `json:"loudness,omitempty"` // the ffmpeg filter that brought the sound to one level; none without one
+	Pauses   []sidecarSpan   `json:"pauses,omitempty"`   // the pauses cut out of the clip (--cut-pauses), in the recording's time
 	Text     string          `json:"text"`               // the words spoken in the moment; "" without a transcript
 
 	// Signals say what each signal added to the moment's score, when
@@ -55,9 +57,9 @@ type sidecarHeading struct {
 	Burned   bool    `json:"burned"`    // it is in the picture
 }
 
-// sidecarTeaser is where the teaser is in the recording; the moment starts
-// end_sec - start_sec seconds into the clip.
-type sidecarTeaser struct {
+// sidecarSpan is a span of the recording. The moment starts as many seconds
+// into the clip as its teaser is long, less the pauses cut inside it.
+type sidecarSpan struct {
 	StartSec float64 `json:"start_sec"`
 	EndSec   float64 `json:"end_sec"`
 }
@@ -72,15 +74,19 @@ type sidecarCaptions struct {
 	SRT       string `json:"srt,omitempty"` // the .srt's file name, in this folder
 }
 
+// tenthMS rounds sec to tenths of a millisecond, as pauses are cut.
+func tenthMS(sec float64) float64 { return math.Round(sec*10_000) / 10_000 }
+
 // sidecarPath is the path of the .json beside the clip at clipPath.
 func sidecarPath(clipPath string) string {
 	return strings.TrimSuffix(clipPath, filepath.Ext(clipPath)) + ".json"
 }
 
 // sidecarJSON is the sidecar of the clip at path, cut from moment m of src,
-// with its heading, its teaser and its loudness when it has them.
+// with its heading, its teaser, the pauses cut out and its loudness when it
+// has them.
 func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame media.Frame, width, height int,
-	mode string, style media.Style, styleFile string, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span, loudness bool) ([]byte, error) {
+	mode string, style media.Style, styleFile string, burned bool, srt string, segs []inventory.Segment, heading *sidecarHeading, teaser *media.Span, pauses []media.Span, loudness bool) ([]byte, error) {
 	sc := clipSidecar{
 		Contract: sidecarContract, Version: Version, Clip: filepath.Base(path), Source: src.Name,
 		Moment: m.ID, Title: m.Title, Category: m.Category, Score: m.Score, Picked: m.Picked, Signals: m.Signals,
@@ -90,7 +96,10 @@ func sidecarJSON(src inventory.Source, m inventory.Moment, path string, frame me
 		Text:     media.SpokenText(segs, m.StartSec, m.EndSec),
 	}
 	if teaser != nil {
-		sc.Teaser = &sidecarTeaser{StartSec: teaser.Start, EndSec: teaser.End}
+		sc.Teaser = &sidecarSpan{StartSec: teaser.Start, EndSec: teaser.End}
+	}
+	for _, p := range pauses {
+		sc.Pauses = append(sc.Pauses, sidecarSpan{StartSec: tenthMS(p.Start), EndSec: tenthMS(p.End)})
 	}
 	if loudness {
 		sc.Loudness = media.Loudnorm

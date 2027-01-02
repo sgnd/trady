@@ -156,7 +156,7 @@ func TestTranscribeReal(t *testing.T) {
 		}
 		t.Skip("whisper-cli, a model or TRADY_TEST_SPEECH missing")
 	}
-	tr, err := Transcribe(context.Background(), speech, "")
+	tr, err := Transcribe(context.Background(), speech, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,5 +171,76 @@ func TestTranscribeReal(t *testing.T) {
 	}
 	if model == "" || !strings.Contains(text.String(), "clip") {
 		t.Fatalf("model %q, transcript %q: want the word clip", model, text.String())
+	}
+}
+
+// TestTranscribeVoiceReal runs whisper-cli with its voice detection on
+// speech between two silences of 15 seconds: the words keep their times in
+// the recording, and silence alone gives no text. CI has the model
+// (TRADY_VAD_MODEL); elsewhere the test is skipped without one.
+func TestTranscribeVoiceReal(t *testing.T) {
+	speech, voice, ctx := os.Getenv("TRADY_TEST_SPEECH"), VoiceModelPath(), context.Background()
+	if speech == "" || voice == "" || ModelPath() == "" || !WhisperHasVoice(ctx) {
+		if os.Getenv("TRADY_REQUIRE_WHISPER") == "1" {
+			t.Fatal("a whisper-cli with voice detection, both models and TRADY_TEST_SPEECH are required here")
+		}
+		t.Skip("whisper-cli with voice detection, a model or TRADY_TEST_SPEECH missing")
+	}
+	ffmpeg, _ := LookPath()
+	make := func(name string, args ...string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), name)
+		if b, err := exec.Command(ffmpeg, append(append([]string{"-y"}, args...), file)...).CombinedOutput(); err != nil {
+			t.Fatalf("make %s: %v\n%s", name, err, b)
+		}
+		return file
+	}
+	said, err := Probe(ctx, speech)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Transcribe(ctx, make("between.wav", "-i", speech, "-vn", "-af", "adelay=15000:all=1,apad=pad_dur=15"), "en", voice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for _, s := range tr.Segments {
+		text.WriteString(strings.ToLower(s.Text) + " ")
+		if s.StartSec < 14 || s.StartSec > 16+said.DurationSec {
+			t.Errorf("%q starts at %.2f s; the speech is from 15 to %.2f s", s.Text, s.StartSec, 15+said.DurationSec)
+		}
+	}
+	if !strings.Contains(text.String(), "clip") {
+		t.Errorf("transcript %q: want the word clip", text.String())
+	}
+	tr, err = Transcribe(ctx, make("silence.wav", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=20"), "en", voice)
+	if err != nil || len(tr.Segments) != 0 {
+		t.Errorf("silence: %+v, %v; want no text", tr.Segments, err)
+	}
+}
+
+// With voice detection whisper.cpp stretches the last word before a part it
+// left out to the next speech: the word ends where the silence starts, and
+// a full stop of its own with it. Times of a transcription without it stay.
+func TestVoiceWordsEndAtTheSilence(t *testing.T) {
+	b := []byte(`{"transcription":[
+		{"offsets":{"from":18000,"to":18600},"text":" the"},
+		{"offsets":{"from":18600,"to":31330},"text":" end"},
+		{"offsets":{"from":19500,"to":31330},"text":"."},
+		{"offsets":{"from":31330,"to":32000},"text":" Next"},
+		{"offsets":{"from":32000,"to":33000},"text":" one."}]}`)
+	ends := func(silent []Span) []float64 {
+		segs, err := parseWhisper(b, silent)
+		if err != nil || len(segs) != 2 || segs[0].Text != "the end." || segs[1].StartSec != 31.33 {
+			t.Fatalf("%+v, %v", segs, err)
+		}
+		return []float64{segs[0].Words[0].EndSec, segs[0].EndSec, segs[0].Words[1].EndSec, segs[1].EndSec}
+	}
+	// the short silence at 18.7 s is a stop inside the word
+	if got := ends([]Span{{18.7, 18.9}, {19.1, 31.2}}); !nearAll(got, []float64{18.6, 19.25, 19.25, 33}) {
+		t.Errorf("with the silences: %v", got)
+	}
+	if got := ends(nil); !nearAll(got, []float64{18.6, 31.33, 31.33, 33}) {
+		t.Errorf("without: %v", got)
 	}
 }
